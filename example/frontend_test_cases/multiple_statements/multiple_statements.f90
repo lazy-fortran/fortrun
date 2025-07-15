@@ -1,6 +1,6 @@
 program main
     implicit none
-    integer :: x
+    integer(4) :: x
 
     x = 42
     print *, x
