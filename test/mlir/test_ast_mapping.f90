@@ -52,14 +52,14 @@ contains
         call backend%generate_code(arena, prog_idx, options, output, error_msg)
 
         if (len_trim(error_msg) == 0) then
-            ! Check for FIR alloca or global declaration
-            if (index(output, "fir.alloca") > 0 .or. &
-                index(output, "fir.global") > 0 .or. &
+            ! Check for HLFIR declaration or memref allocation
+            if (index(output, "hlfir.declare") > 0 .or. &
+                index(output, "memref.alloca") > 0 .or. &
                 index(output, "i32") > 0) then
-                print *, "PASS: Variable declaration generates FIR allocation/global"
+                print *, "PASS: Variable declaration generates HLFIR/memref allocation"
                 passed = .true.
             else
-                print *, "FAIL: No FIR allocation found for variable declaration"
+                print *, "FAIL: No HLFIR declaration found for variable declaration"
                 print *, "Output:"
                 print *, output
             end if
@@ -95,9 +95,9 @@ contains
             ! Check for arithmetic operations
             if (index(output, "arith.addi") > 0 .or. &
                 index(output, "arith.addf") > 0 .or. &
-                index(output, "fir.load") > 0 .or. &
-                index(output, "fir.store") > 0) then
-                print *, "PASS: Arithmetic operations generate FIR/arith dialect"
+                index(output, "memref.load") > 0 .or. &
+                index(output, "memref.store") > 0) then
+                print *, "PASS: Arithmetic operations generate memref/arith dialect"
                 passed = .true.
             else
                 print *, "FAIL: No arithmetic operations found"
@@ -132,9 +132,8 @@ contains
 
         if (len_trim(error_msg) == 0) then
             ! Check for SCF for loop
-            if (index(output, "scf.for") > 0 .or. &
-                index(output, "fir.do_loop") > 0) then
-                print *, "PASS: Loop generation produces SCF/FIR loop constructs"
+            if (index(output, "scf.for") > 0) then
+                print *, "PASS: Loop generation produces SCF loop constructs"
                 passed = .true.
             else
                 print *, "FAIL: No loop constructs found"
@@ -202,10 +201,9 @@ contains
         call backend%generate_code(arena, prog_idx, options, output, error_msg)
 
         if (len_trim(error_msg) == 0) then
-            ! Check for FIR call
-            if (index(output, "fir.call") > 0 .or. &
-                index(output, "func.call") > 0) then
-                print *, "PASS: Function calls generate FIR call operations"
+            ! Check for func call
+            if (index(output, "func.call") > 0) then
+                print *, "PASS: Function calls generate func.call operations"
                 passed = .true.
             else
                 print *, "FAIL: No function call operations found"
