@@ -196,10 +196,10 @@ test_backend_error_handling()
 **Effort**: 5 days
 
 #### Acceptance Criteria
-- [ ] Current Fortran codegen moved to new backend structure
-- [ ] No behavioral changes to existing functionality
-- [ ] All existing tests pass
-- [ ] Clean separation from frontend
+- [x] Current Fortran codegen moved to new backend structure
+- [x] No behavioral changes to existing functionality
+- [x] All existing tests pass
+- [x] Clean separation from frontend
 
 #### Test Cases
 ```fortran
@@ -222,10 +222,10 @@ test_error_messages_preserved()
 **Effort**: 2 days
 
 #### Acceptance Criteria
-- [ ] Backend factory for creating backend instances
-- [ ] Registration mechanism for new backends
-- [ ] Runtime backend selection based on options
-- [ ] Clear error messages for unsupported backends
+- [x] Backend factory for creating backend instances
+- [x] Registration mechanism for new backends
+- [x] Runtime backend selection based on options
+- [x] Clear error messages for unsupported backends
 
 #### Test Cases
 ```fortran
