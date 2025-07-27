@@ -209,6 +209,10 @@ contains
             mlir = generate_mlir_write_statement(backend, arena, node, indent_str)
         type is (read_statement_node)
             mlir = generate_mlir_read_statement(backend, arena, node, indent_str)
+        type is (module_node)
+            mlir = generate_mlir_module_node(backend, arena, node, indent_str)
+        type is (use_statement_node)
+            mlir = generate_mlir_use_statement(backend, arena, node, indent_str)
         class default
             mlir = indent_str//"// Unsupported node type"//new_line('a')
         end select
@@ -1322,6 +1326,83 @@ contains
             mlir = indent_str//"call @fortran_read_line("//trim(unit_str)//") : (i32) -> ()"//new_line('a')
         end if
     end function generate_mlir_read_statement
+
+    ! Generate MLIR for module node
+    function generate_mlir_module_node(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(module_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: decl_mlir, proc_mlir
+        integer :: i
+
+        mlir = ""
+
+        ! Generate module comment and structure
+        mlir = indent_str//"// Module: "//trim(node%name)//new_line('a')
+
+        ! Generate module declarations
+        if (allocated(node%declaration_indices)) then
+            mlir = mlir//indent_str//"// Module declarations"//new_line('a')
+            do i = 1, size(node%declaration_indices)
+                if (node%declaration_indices(i) > 0 .and. node%declaration_indices(i) <= arena%size) then
+                    decl_mlir = generate_mlir_node(backend, arena, node%declaration_indices(i), len(indent_str)/2)
+                    mlir = mlir//decl_mlir
+                end if
+            end do
+        end if
+
+        ! Generate module procedures if contains section exists
+        if (node%has_contains .and. allocated(node%procedure_indices)) then
+       mlir = mlir//indent_str//"// Module procedures (contains section)"//new_line('a')
+            do i = 1, size(node%procedure_indices)
+   if (node%procedure_indices(i) > 0 .and. node%procedure_indices(i) <= arena%size) then
+                    proc_mlir = generate_mlir_node(backend, arena, node%procedure_indices(i), len(indent_str)/2)
+                    mlir = mlir//proc_mlir
+                end if
+            end do
+        end if
+
+        ! For now, we don't generate separate MLIR modules since Fortran modules
+        ! are more like namespaces and their contents are included in the main module
+    end function generate_mlir_module_node
+
+    ! Generate MLIR for use statement
+    function generate_mlir_use_statement(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(use_statement_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        integer :: i
+
+        mlir = ""
+
+        ! Generate import comment - MLIR doesn't have direct module imports like Fortran
+        ! but we can generate comments to document dependencies
+        mlir = indent_str//"// use "//trim(node%module_name)
+
+        if (node%has_only .and. allocated(node%only_list)) then
+            mlir = mlir//", only: "
+            do i = 1, size(node%only_list)
+                if (i > 1) mlir = mlir//", "
+                mlir = mlir//trim(node%only_list(i)%s)
+            end do
+        end if
+
+        if (allocated(node%rename_list) .and. size(node%rename_list) > 0) then
+            mlir = mlir//" (with renames)"
+        end if
+
+        mlir = mlir//new_line('a')
+
+        ! In a full implementation, we would:
+        ! 1. Resolve the module symbols
+        ! 2. Import the necessary declarations
+        ! 3. Handle visibility and name mapping
+        ! For now, we just generate a comment
+    end function generate_mlir_use_statement
 
     ! Generate MLIR for call_or_subscript node (handles array access and function calls)
  function generate_mlir_call_or_subscript(backend, arena, node, indent_str) result(mlir)
