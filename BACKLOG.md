@@ -244,11 +244,11 @@ test_backend_selection_logic()
 **Effort**: 5 days
 
 #### Acceptance Criteria
-- [ ] Generate valid MLIR module structure for CPU execution
-- [ ] Basic FIR function emission targeting CPU
+- [x] Generate valid MLIR module structure for CPU execution
+- [x] Basic FIR function emission targeting CPU
 - [ ] MLIR syntax validation with `mlir-opt --verify-each`
 - [ ] Round-trip testing (text → bytecode → text)
-- [ ] No GPU or optimization features initially
+- [x] No GPU or optimization features initially
 
 #### Test Cases
 ```bash

@@ -58,14 +58,21 @@ contains
 
         passed = .false.
 
-        ! Test creating MLIR backend (not yet implemented)
+        ! Test creating MLIR backend
         call create_backend("mlir", backend, error_msg)
 
-        if (.not. allocated(backend) .and. len_trim(error_msg) > 0) then
-            print *, "PASS: MLIR backend not yet implemented (expected)"
-            passed = .true.
+        if (allocated(backend)) then
+            if (backend%get_name() == "MLIR") then
+                print *, "PASS: Created MLIR backend successfully"
+                passed = .true.
+            else
+                print *, "FAIL: MLIR backend has wrong name"
+            end if
         else
-            print *, "FAIL: Unexpected result for MLIR backend"
+            print *, "FAIL: Failed to create MLIR backend"
+            if (len_trim(error_msg) > 0) then
+                print *, "Error: ", trim(error_msg)
+            end if
         end if
     end function test_create_mlir_backend
 

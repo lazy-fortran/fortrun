@@ -2,6 +2,7 @@ module backend_factory
     use backend_interface
     use backend_constants
     use fortran_backend
+    use mlir_backend
     implicit none
     private
 
@@ -18,7 +19,7 @@ module backend_factory
     ! Registry of available backends
     type(backend_registration_t), dimension(3) :: backend_registry = [ &
                           backend_registration_t(name="fortran", is_available=.true.), &
-                            backend_registration_t(name="mlir", is_available=.false.), &
+                             backend_registration_t(name="mlir", is_available=.true.), &
                                 backend_registration_t(name="c", is_available=.false.) &
                                                   ]
 
@@ -37,7 +38,7 @@ contains
             allocate (fortran_backend_t :: backend_instance)
 
         case ("mlir")
-            error_msg = "MLIR backend not yet implemented"
+            allocate (mlir_backend_t :: backend_instance)
 
         case ("c")
             error_msg = "C backend not yet implemented"
