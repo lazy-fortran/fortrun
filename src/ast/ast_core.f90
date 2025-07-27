@@ -278,6 +278,7 @@ module ast_core
     ! Do loop node
     type, extends(ast_node), public :: do_loop_node
         character(len=:), allocatable :: var_name     ! Loop variable
+        character(len=:), allocatable :: label        ! Loop label (optional)
         integer :: start_expr_index = 0               ! Start expression arena index
         integer :: end_expr_index = 0                 ! End expression arena index
         integer :: step_expr_index = 0                ! Step expression arena index (optional)
@@ -1893,6 +1894,7 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
         call json%add(obj, 'line', this%line)
         call json%add(obj, 'column', this%column)
         call json%add(obj, 'var_name', this%var_name)
+        if (allocated(this%label)) call json%add(obj, 'label', this%label)
         call json%add(parent, obj)
     end subroutine do_loop_to_json
 
@@ -2593,6 +2595,7 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
 
         ! Copy specific components
         lhs%var_name = rhs%var_name
+        if (allocated(rhs%label)) lhs%label = rhs%label
         lhs%start_expr_index = rhs%start_expr_index
         lhs%end_expr_index = rhs%end_expr_index
         lhs%step_expr_index = rhs%step_expr_index
