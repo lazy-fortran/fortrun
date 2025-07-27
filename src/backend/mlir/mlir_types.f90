@@ -66,7 +66,7 @@ contains
                     mlir_type = "memref<?xi8>"
                 end if
             else
-                mlir_type = "!fir.char<1>"
+                mlir_type = "!hlfir.char<1>"
             end if
         case ("complex")
             if (use_compile_mode) then
@@ -80,7 +80,7 @@ contains
                     mlir_type = "!llvm.struct<(f32, f32)>"
                 end select
             else
-                mlir_type = "!fir.complex<4>"
+                mlir_type = "!hlfir.complex<4>"
             end if
         case default
             mlir_type = "i32"  ! Default fallback
@@ -137,7 +137,7 @@ contains
         if (compile_mode) then
             mlir_type = "memref<"//dim_spec//"x"//element_type//">"
         else
-            mlir_type = "!fir.array<"//dim_spec//"x"//element_type//">"
+            mlir_type = "!hlfir.array<"//dim_spec//"x"//element_type//">"
         end if
     end function fortran_array_to_mlir_type
 

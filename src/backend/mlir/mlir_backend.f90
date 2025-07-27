@@ -626,7 +626,7 @@ contains
  mlir_type = fortran_to_mlir_type(node%type_name, node%kind_value, backend%compile_mode)
         end if
 
-        ! Generate alloca for local variable
+        ! Generate HLFIR declare for variable
         ! For arrays, use a name-based SSA value for easier tracking
         if (node%is_array) then
             ssa_val = "%"//trim(node%var_name)//"_ptr"
@@ -634,8 +634,14 @@ contains
             ssa_val = backend%next_ssa_value()
         end if
 
-        ! Always use memref.alloca for standard MLIR
-        mlir = indent_str//ssa_val//" = memref.alloca() : memref<"//mlir_type//">"//new_line('a')
+        ! For HLFIR, we need to allocate memory first, then declare
+        ! First allocate memory
+        backend%ssa_counter = backend%ssa_counter + 1
+        mlir = indent_str//"%alloc_"//int_to_str(backend%ssa_counter)//" = memref.alloca() : memref<"//mlir_type//">"//new_line('a')
+
+        ! Then use hlfir.declare to give it a name and metadata
+        mlir = mlir//indent_str//ssa_val//" = hlfir.declare %alloc_"//int_to_str(backend%ssa_counter)// &
+               " {uniq_name = """//trim(node%var_name)//"""} : (memref<"//mlir_type//">) -> memref<"//mlir_type//">"//new_line('a')
     end function generate_mlir_declaration
 
     ! Generate MLIR for assignment
@@ -822,7 +828,7 @@ contains
                 ssa_val = backend%next_ssa_value()
                 backend%last_ssa_value = ssa_val
                 mlir = mlir//indent_str//ssa_val//" = func.call @string_concat("//left_ssa//", "//right_ssa//") : "// &
-                       "(!fir.char<1>, !fir.char<1>) -> !fir.char<1>"//new_line('a')
+                     "(!hlfir.char<1>, !hlfir.char<1>) -> !hlfir.char<1>"//new_line('a')
                 return
             case default
                 ! Check if this is complex arithmetic
@@ -1276,8 +1282,8 @@ mlir = mlir//indent_str//"%in_range = arith.andi %ge_start, %le_end : i1"//new_l
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
 
-        ! Generate FIR call
-        mlir = indent_str//"fir.call @"//trim(node%name)//"() : () -> ()"//new_line('a')
+        ! Generate call (using func.call for now, HLFIR doesn't have a specific call op)
+       mlir = indent_str//"func.call @"//trim(node%name)//"() : () -> ()"//new_line('a')
     end function generate_mlir_subroutine_call
 
     ! Generate MLIR for identifier
@@ -1333,9 +1339,9 @@ mlir = mlir//indent_str//"%in_range = arith.andi %ge_start, %le_end : i1"//new_l
             case (LITERAL_REAL)
                 mlir_type = "f32"
             case (LITERAL_STRING)
-                mlir_type = "!fir.char<1>"
+                mlir_type = "!hlfir.char<1>"
             case (LITERAL_COMPLEX)
-                mlir_type = "!fir.complex<4>"
+                mlir_type = "!hlfir.complex<4>"
             case default
                 mlir_type = "i32"
             end select

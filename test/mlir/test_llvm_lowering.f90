@@ -172,8 +172,7 @@ contains
         if (len_trim(error_msg) == 0) then
             ! Check for external function declarations or runtime calls
             if (index(output, "func.func") > 0 .and. &
-                (index(output, "fir.call") > 0 .or. &
-                 index(output, "func.call") > 0)) then
+                index(output, "func.call") > 0) then
                 print *, "PASS: Runtime library linking supported"
                 passed = .true.
             else
