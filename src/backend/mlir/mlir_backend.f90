@@ -198,6 +198,14 @@ contains
             mlir = generate_mlir_do_while(backend, arena, node, indent_str)
         type is (forall_node)
             mlir = generate_mlir_forall(backend, arena, node, indent_str)
+        type is (select_case_node)
+            mlir = generate_mlir_select_case(backend, arena, node, indent_str)
+        type is (case_block_node)
+            mlir = generate_mlir_case_block(backend, arena, node, indent_str)
+        type is (case_range_node)
+            mlir = generate_mlir_case_range(backend, arena, node, indent_str)
+        type is (case_default_node)
+            mlir = generate_mlir_case_default(backend, arena, node, indent_str)
         type is (if_node)
             mlir = generate_mlir_if(backend, arena, node, indent_str)
         type is (subroutine_call_node)
@@ -970,6 +978,143 @@ contains
 
         mlir = mlir//indent_str//"}"//new_line('a')
     end function generate_mlir_forall
+
+    ! Generate MLIR for select case statement
+    function generate_mlir_select_case(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(select_case_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: selector_val, case_content, default_content
+        integer :: i
+        logical :: has_default
+
+        mlir = ""
+        has_default = (node%default_index > 0)
+
+        ! Generate selector expression
+selector_val = generate_mlir_expression(backend, arena, node%selector_index, indent_str)
+        mlir = mlir//selector_val
+
+        ! For integer types, we can use cf.switch
+        ! For other types, we generate a series of conditionals
+        mlir = mlir//indent_str//"// Select case construct"//new_line('a')
+
+        ! Generate cases as chained conditionals
+        if (allocated(node%case_indices)) then
+            do i = 1, size(node%case_indices)
+                if (i == 1) then
+                    mlir = mlir//indent_str//"scf.if "
+                else
+                    mlir = mlir//indent_str//"} else {"//new_line('a')
+                    mlir = mlir//indent_str//"scf.if "
+                end if
+
+                ! Generate case condition and body
+              case_content = generate_mlir_node(backend, arena, node%case_indices(i), 2)
+                mlir = mlir//case_content
+            end do
+        end if
+
+        ! Handle default case
+        if (has_default) then
+            mlir = mlir//indent_str//"} else {"//new_line('a')
+            default_content = generate_mlir_node(backend, arena, node%default_index, 2)
+            mlir = mlir//default_content
+        end if
+
+        ! Close the conditional structure
+        mlir = mlir//indent_str//"}"//new_line('a')
+    end function generate_mlir_select_case
+
+    ! Generate MLIR for case block
+    function generate_mlir_case_block(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(case_block_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: condition, body_content
+        integer :: i
+
+        mlir = ""
+
+        ! Generate condition for case values
+        if (allocated(node%value_indices) .and. size(node%value_indices) > 0) then
+            ! Generate comparison with first value
+          condition = "%selector_eq_val"//int_to_str(1)//" = arith.cmpi eq, %selector, "
+            condition = condition//generate_mlir_expression(backend, arena, node%value_indices(1), "")//new_line('a')
+            mlir = mlir//indent_str//condition
+
+            ! For multiple values, OR them together
+            if (size(node%value_indices) > 1) then
+                do i = 2, size(node%value_indices)
+          condition = "%selector_eq_val"//int_to_str(i)//" = arith.cmpi eq, %selector, "
+                    condition = condition//generate_mlir_expression(backend, arena, node%value_indices(i), "")//new_line('a')
+                    mlir = mlir//indent_str//condition
+                end do
+
+                ! OR all conditions together
+                mlir = mlir//indent_str//"%case_condition = arith.ori %selector_eq_val1"
+                do i = 2, size(node%value_indices)
+                    mlir = mlir//", %selector_eq_val"//int_to_str(i)
+                end do
+                mlir = mlir//new_line('a')
+            else
+           mlir = mlir//indent_str//"%case_condition = %selector_eq_val1"//new_line('a')
+            end if
+
+            mlir = mlir//"%case_condition {"//new_line('a')
+        end if
+
+        ! Generate case body
+        if (allocated(node%body_indices)) then
+            do i = 1, size(node%body_indices)
+              body_content = generate_mlir_node(backend, arena, node%body_indices(i), 2)
+                mlir = mlir//body_content
+            end do
+        end if
+    end function generate_mlir_case_block
+
+    ! Generate MLIR for case range
+    function generate_mlir_case_range(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(case_range_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+
+        mlir = ""
+
+        ! Generate range condition: selector >= start && selector <= end
+        mlir = mlir//indent_str//"%range_start = arith.constant "//int_to_str(node%start_value)//" : i32"//new_line('a')
+        mlir = mlir//indent_str//"%range_end = arith.constant "//int_to_str(node%end_value)//" : i32"//new_line('a')
+        mlir = mlir//indent_str//"%ge_start = arith.cmpi sge, %selector, %range_start : i32"//new_line('a')
+        mlir = mlir//indent_str//"%le_end = arith.cmpi sle, %selector, %range_end : i32"//new_line('a')
+mlir = mlir//indent_str//"%in_range = arith.andi %ge_start, %le_end : i1"//new_line('a')
+    end function generate_mlir_case_range
+
+    ! Generate MLIR for case default
+    function generate_mlir_case_default(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(case_default_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: body_content
+        integer :: i
+
+        mlir = ""
+
+        ! Generate default case body
+        if (allocated(node%body_indices)) then
+            do i = 1, size(node%body_indices)
+              body_content = generate_mlir_node(backend, arena, node%body_indices(i), 1)
+                mlir = mlir//body_content
+            end do
+        end if
+    end function generate_mlir_case_default
 
     ! Generate MLIR for if statement
     function generate_mlir_if(backend, arena, node, indent_str) result(mlir)

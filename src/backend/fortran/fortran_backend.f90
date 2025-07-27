@@ -991,17 +991,9 @@ contains
         character(len=:), allocatable :: expr_code, case_code, body_code
         integer :: i, j
 
-        ! Generate select expression
-        if (allocated(node%expr)) then
-            ! Generate code for the expression
-            select type (expr => node%expr)
-            type is (identifier_node)
-                expr_code = expr%name
-            type is (literal_node)
-                expr_code = generate_code_literal(expr)
-            class default
-                expr_code = "???"
-            end select
+        ! Generate select expression (using new AST structure)
+        if (node%selector_index > 0 .and. node%selector_index <= arena%size) then
+            expr_code = generate_code_from_arena(arena, node%selector_index)
         else
             expr_code = "???"
         end if
@@ -1009,61 +1001,18 @@ contains
         code = with_indent("select case ("//expr_code//")")//new_line('a')
         call increase_indent()
 
-        ! Generate case blocks
-        if (allocated(node%cases)) then
-            do i = 1, size(node%cases)
-                ! Generate case statement
-                if (allocated(node%cases(i)%case_type)) then
-                    if (node%cases(i)%case_type == "case_default") then
-                        code = code//with_indent("case default")//new_line('a')
-                    else
-                        ! Generate case value
-                        if (allocated(node%cases(i)%value)) then
-                            select type (value => node%cases(i)%value)
-                            type is (identifier_node)
-                                case_code = value%name
-                            type is (literal_node)
-                                case_code = generate_code_literal(value)
-                            class default
-                                case_code = "???"
-                            end select
-                        else
-                            case_code = "???"
-                        end if
-                       code = code//with_indent("case ("//case_code//")")//new_line('a')
-                    end if
-                end if
-
-                call increase_indent()
-                ! Generate case body
-                if (allocated(node%cases(i)%body)) then
-                    do j = 1, size(node%cases(i)%body)
-                        if (allocated(node%cases(i)%body(j)%node)) then
-                            select type (stmt => node%cases(i)%body(j)%node)
-                            type is (identifier_node)
-                                body_code = stmt%name
-                            type is (literal_node)
-                                body_code = generate_code_literal(stmt)
-                            type is (assignment_node)
-                                ! Find arena index for this assignment node
-                                block
-                                    integer :: arena_index
-                                    arena_index = find_node_index_in_arena(arena, stmt)
-                                    if (arena_index > 0) then
-                                body_code = generate_code_from_arena(arena, arena_index)
-                                    else
-                                        body_code = "! unknown assignment"
-                                    end if
-                                end block
-                            class default
-                                body_code = "! unknown case body"
-                            end select
-                            code = code//with_indent(body_code)//new_line('a')
-                        end if
-                    end do
-                end if
-                call decrease_indent()
+        ! Generate case blocks (using new AST structure)
+        if (allocated(node%case_indices)) then
+            do i = 1, size(node%case_indices)
+                ! Generate case blocks from indices
+                case_code = generate_code_from_arena(arena, node%case_indices(i))
+                code = code//case_code
             end do
+        end if
+
+        ! Handle default case
+        if (node%default_index > 0) then
+            code = code//generate_code_from_arena(arena, node%default_index)
         end if
 
         call decrease_indent()

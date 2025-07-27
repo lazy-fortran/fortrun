@@ -331,6 +331,50 @@ module ast_core
         integer, allocatable :: body_indices(:)       ! Elseif body arena indices
     end type elseif_wrapper
 
+    ! Select case construct node
+    type, extends(ast_node), public :: select_case_node
+        integer :: selector_index = 0                 ! Selector expression arena index
+        integer, allocatable :: case_indices(:)       ! Case block arena indices
+        integer :: default_index = 0                  ! Default case arena index (optional)
+    contains
+        procedure :: accept => select_case_accept
+        procedure :: to_json => select_case_to_json
+        procedure :: assign => select_case_assign
+        generic :: assignment(=) => assign
+    end type select_case_node
+
+    ! Case block node (case (values) body)
+    type, extends(ast_node), public :: case_block_node
+        integer, allocatable :: value_indices(:)      ! Case value arena indices
+        integer, allocatable :: body_indices(:)       ! Case body arena indices
+    contains
+        procedure :: accept => case_block_accept
+        procedure :: to_json => case_block_to_json
+        procedure :: assign => case_block_assign
+        generic :: assignment(=) => assign
+    end type case_block_node
+
+    ! Case range node (for ranges like 1:5)
+    type, extends(ast_node), public :: case_range_node
+        integer :: start_value = 0                    ! Start value
+        integer :: end_value = 0                      ! End value
+    contains
+        procedure :: accept => case_range_accept
+        procedure :: to_json => case_range_to_json
+        procedure :: assign => case_range_assign
+        generic :: assignment(=) => assign
+    end type case_range_node
+
+    ! Case default node (case default body)
+    type, extends(ast_node), public :: case_default_node
+        integer, allocatable :: body_indices(:)       ! Default case body arena indices
+    contains
+        procedure :: accept => case_default_accept
+        procedure :: to_json => case_default_to_json
+        procedure :: assign => case_default_assign
+        generic :: assignment(=) => assign
+    end type case_default_node
+
     ! Derived type definition node
     type, extends(ast_node), public :: derived_type_node
         character(len=:), allocatable :: name          ! Type name
@@ -343,15 +387,6 @@ module ast_core
         procedure :: accept => derived_type_accept
         procedure :: to_json => derived_type_to_json
     end type derived_type_node
-
-    ! Select case node
-    type, extends(ast_node), public :: select_case_node
-        class(ast_node), allocatable :: expr          ! Expression to match
-        type(case_wrapper), allocatable :: cases(:)   ! Case statements
-    contains
-        procedure :: accept => select_case_accept
-        procedure :: to_json => select_case_to_json
-    end type select_case_node
 
     ! Interface block node
     type, extends(ast_node), public :: interface_block_node
@@ -418,13 +453,6 @@ module ast_core
         procedure :: to_json => where_to_json
     end type where_node
 
-    ! Case statement wrapper
-    type, public :: case_wrapper
-        character(len=:), allocatable :: case_type    ! "case", "case_default"
-        class(ast_node), allocatable :: value         ! Case value (optional for default)
-        type(ast_node_wrapper), allocatable :: body(:) ! Case body
-    end type case_wrapper
-
     ! Wrapper type for polymorphic arrays - BUT NOW BACKED BY STACK
     type, public :: ast_node_wrapper
         class(ast_node), allocatable :: node
@@ -445,7 +473,7 @@ module ast_core
     public :: create_identifier, create_literal, create_array_literal
     public :: create_use_statement, create_include_statement, create_print_statement, &
               create_write_statement, create_read_statement
-    public :: create_declaration, create_do_loop, create_do_while, create_if, create_select_case
+    public :: create_declaration, create_do_loop, create_do_while, create_if
     public :: create_derived_type, create_interface_block, create_module
     public :: create_stop, create_return
     public :: create_cycle, create_exit
@@ -1156,23 +1184,6 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
         if (present(line)) node%line = line
         if (present(column)) node%column = column
     end function create_if
-
-    function create_select_case(expr, cases, line, column) result(node)
-        class(ast_node), intent(in) :: expr
-        type(case_wrapper), intent(in), optional :: cases(:)
-        integer, intent(in), optional :: line, column
-        type(select_case_node) :: node
-
-        allocate (node%expr, source=expr)
-
-        if (present(cases) .and. size(cases) > 0) then
-            allocate (node%cases(size(cases)))
-            node%cases = cases
-        end if
-
-        if (present(line)) node%line = line
-        if (present(column)) node%column = column
-    end function create_select_case
 
    function create_derived_type(name, components, parameters, line, column) result(node)
         character(len=*), intent(in) :: name
@@ -1999,19 +2010,6 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
         call json%add(parent, obj)
     end subroutine if_to_json
 
-    subroutine select_case_to_json(this, json, parent)
-        class(select_case_node), intent(in) :: this
-        type(json_core), intent(inout) :: json
-        type(json_value), pointer, intent(in) :: parent
-        type(json_value), pointer :: obj
-
-        call json%create_object(obj, '')
-        call json%add(obj, 'type', 'select_case')
-        call json%add(obj, 'line', this%line)
-        call json%add(obj, 'column', this%column)
-        call json%add(parent, obj)
-    end subroutine select_case_to_json
-
     subroutine derived_type_to_json(this, json, parent)
         class(derived_type_node), intent(in) :: this
         type(json_core), intent(inout) :: json
@@ -2397,12 +2395,6 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
         ! Basic accept implementation - can be overridden
     end subroutine if_accept
 
-    subroutine select_case_accept(this, visitor)
-        class(select_case_node), intent(in) :: this
-        class(*), intent(inout) :: visitor
-        ! Basic accept implementation - can be overridden
-    end subroutine select_case_accept
-
     subroutine derived_type_accept(this, visitor)
         class(derived_type_node), intent(in) :: this
         class(*), intent(inout) :: visitor
@@ -2673,5 +2665,175 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
         class(*), intent(inout) :: visitor
         ! Stub implementation - visitor pattern not fully implemented yet
     end subroutine forall_accept
+
+    ! JSON serialization for select_case_node
+    subroutine select_case_to_json(this, json, parent)
+        class(select_case_node), intent(in) :: this
+        type(json_core), intent(inout) :: json
+        type(json_value), pointer, intent(in) :: parent
+        type(json_value), pointer :: obj
+
+        call json%create_object(obj, '')
+        call json%add(obj, 'type', 'select_case')
+        call json%add(obj, 'line', this%line)
+        call json%add(obj, 'column', this%column)
+        call json%add(obj, 'selector_index', this%selector_index)
+     if (this%default_index > 0) call json%add(obj, 'default_index', this%default_index)
+        call json%add(parent, obj)
+    end subroutine select_case_to_json
+
+    ! Assignment operator for select_case_node (deep copy)
+    subroutine select_case_assign(lhs, rhs)
+        class(select_case_node), intent(out) :: lhs
+        type(select_case_node), intent(in) :: rhs
+
+        ! Copy base class components
+        lhs%line = rhs%line
+        lhs%column = rhs%column
+        if (allocated(rhs%inferred_type)) then
+            allocate (lhs%inferred_type, source=rhs%inferred_type)
+        end if
+
+        ! Copy specific components
+        lhs%selector_index = rhs%selector_index
+        lhs%default_index = rhs%default_index
+
+        ! Deep copy allocatable array
+        if (allocated(rhs%case_indices)) then
+            allocate (lhs%case_indices(size(rhs%case_indices)))
+            lhs%case_indices = rhs%case_indices
+        end if
+    end subroutine select_case_assign
+
+    ! Visitor accept for select_case_node (stub implementation)
+    subroutine select_case_accept(this, visitor)
+        class(select_case_node), intent(in) :: this
+        class(*), intent(inout) :: visitor
+        ! Stub implementation - visitor pattern not fully implemented yet
+    end subroutine select_case_accept
+
+    ! JSON serialization for case_block_node
+    subroutine case_block_to_json(this, json, parent)
+        class(case_block_node), intent(in) :: this
+        type(json_core), intent(inout) :: json
+        type(json_value), pointer, intent(in) :: parent
+        type(json_value), pointer :: obj
+
+        call json%create_object(obj, '')
+        call json%add(obj, 'type', 'case_block')
+        call json%add(obj, 'line', this%line)
+        call json%add(obj, 'column', this%column)
+        call json%add(parent, obj)
+    end subroutine case_block_to_json
+
+    ! Assignment operator for case_block_node (deep copy)
+    subroutine case_block_assign(lhs, rhs)
+        class(case_block_node), intent(out) :: lhs
+        type(case_block_node), intent(in) :: rhs
+
+        ! Copy base class components
+        lhs%line = rhs%line
+        lhs%column = rhs%column
+        if (allocated(rhs%inferred_type)) then
+            allocate (lhs%inferred_type, source=rhs%inferred_type)
+        end if
+
+        ! Deep copy allocatable arrays
+        if (allocated(rhs%value_indices)) then
+            allocate (lhs%value_indices(size(rhs%value_indices)))
+            lhs%value_indices = rhs%value_indices
+        end if
+        if (allocated(rhs%body_indices)) then
+            allocate (lhs%body_indices(size(rhs%body_indices)))
+            lhs%body_indices = rhs%body_indices
+        end if
+    end subroutine case_block_assign
+
+    ! Visitor accept for case_block_node (stub implementation)
+    subroutine case_block_accept(this, visitor)
+        class(case_block_node), intent(in) :: this
+        class(*), intent(inout) :: visitor
+        ! Stub implementation - visitor pattern not fully implemented yet
+    end subroutine case_block_accept
+
+    ! JSON serialization for case_range_node
+    subroutine case_range_to_json(this, json, parent)
+        class(case_range_node), intent(in) :: this
+        type(json_core), intent(inout) :: json
+        type(json_value), pointer, intent(in) :: parent
+        type(json_value), pointer :: obj
+
+        call json%create_object(obj, '')
+        call json%add(obj, 'type', 'case_range')
+        call json%add(obj, 'line', this%line)
+        call json%add(obj, 'column', this%column)
+        call json%add(obj, 'start_value', this%start_value)
+        call json%add(obj, 'end_value', this%end_value)
+        call json%add(parent, obj)
+    end subroutine case_range_to_json
+
+    ! Assignment operator for case_range_node (deep copy)
+    subroutine case_range_assign(lhs, rhs)
+        class(case_range_node), intent(out) :: lhs
+        type(case_range_node), intent(in) :: rhs
+
+        ! Copy base class components
+        lhs%line = rhs%line
+        lhs%column = rhs%column
+        if (allocated(rhs%inferred_type)) then
+            allocate (lhs%inferred_type, source=rhs%inferred_type)
+        end if
+
+        ! Copy specific components
+        lhs%start_value = rhs%start_value
+        lhs%end_value = rhs%end_value
+    end subroutine case_range_assign
+
+    ! Visitor accept for case_range_node (stub implementation)
+    subroutine case_range_accept(this, visitor)
+        class(case_range_node), intent(in) :: this
+        class(*), intent(inout) :: visitor
+        ! Stub implementation - visitor pattern not fully implemented yet
+    end subroutine case_range_accept
+
+    ! JSON serialization for case_default_node
+    subroutine case_default_to_json(this, json, parent)
+        class(case_default_node), intent(in) :: this
+        type(json_core), intent(inout) :: json
+        type(json_value), pointer, intent(in) :: parent
+        type(json_value), pointer :: obj
+
+        call json%create_object(obj, '')
+        call json%add(obj, 'type', 'case_default')
+        call json%add(obj, 'line', this%line)
+        call json%add(obj, 'column', this%column)
+        call json%add(parent, obj)
+    end subroutine case_default_to_json
+
+    ! Assignment operator for case_default_node (deep copy)
+    subroutine case_default_assign(lhs, rhs)
+        class(case_default_node), intent(out) :: lhs
+        type(case_default_node), intent(in) :: rhs
+
+        ! Copy base class components
+        lhs%line = rhs%line
+        lhs%column = rhs%column
+        if (allocated(rhs%inferred_type)) then
+            allocate (lhs%inferred_type, source=rhs%inferred_type)
+        end if
+
+        ! Deep copy allocatable array
+        if (allocated(rhs%body_indices)) then
+            allocate (lhs%body_indices(size(rhs%body_indices)))
+            lhs%body_indices = rhs%body_indices
+        end if
+    end subroutine case_default_assign
+
+    ! Visitor accept for case_default_node (stub implementation)
+    subroutine case_default_accept(this, visitor)
+        class(case_default_node), intent(in) :: this
+        class(*), intent(inout) :: visitor
+        ! Stub implementation - visitor pattern not fully implemented yet
+    end subroutine case_default_accept
 
 end module ast_core

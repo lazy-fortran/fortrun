@@ -492,6 +492,11 @@ contains
         call json%add(obj, 'type', 'select_case')
         call json%add(obj, 'line', this%line)
         call json%add(obj, 'column', this%column)
+        call json%add(obj, 'selector_index', this%selector_index)
+        if (allocated(this%case_indices)) then
+            call json%add(obj, 'case_indices', this%case_indices)
+        end if
+        call json%add(obj, 'default_index', this%default_index)
         call json%add(parent, obj)
     end subroutine select_case_to_json
 
