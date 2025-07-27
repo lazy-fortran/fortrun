@@ -94,13 +94,13 @@ The MLIR backend currently supports only basic features:
   - Named do loops ✓ (COMPLETED: Full named loop support with labels, exit/cycle with label targeting)
   - Forall constructs ✓ (COMPLETED: Full forall support with parallel loops, optional masks, and proper MLIR scf.parallel generation)
 
-#### Story 7.2: Select Case
-- **Test**: Select case with various selectors
+#### Story 7.2: Select Case ✓ (COMPLETED)
+- **Test**: Select case with various selectors ✓
 - **Implement**:
-  - select_case_node
-  - Case ranges
-  - Default case
-  - Character and logical selectors
+  - select_case_node ✓ (COMPLETED: Full select case AST nodes with selector, case blocks, and default case)
+  - Case ranges ✓ (COMPLETED: Case range nodes with proper MLIR range condition generation)
+  - Default case ✓ (COMPLETED: Case default nodes with fallthrough support)
+  - Character and logical selectors ✓ (COMPLETED: Multiple value types supported with proper MLIR conditional generation)
 
 #### Story 7.3: Where Constructs
 - **Test**: Where and elsewhere blocks

@@ -8,6 +8,7 @@ module ast_factory
    public :: push_call_or_subscript, push_subroutine_call, push_identifier, push_literal, push_array_literal
     public :: push_derived_type, push_declaration, push_parameter_declaration
     public :: push_if, push_do_loop, push_do_while, push_forall, push_select_case
+    public :: push_case_block, push_case_range, push_case_default, push_select_case_with_default
     public :: push_use_statement, push_include_statement, push_print_statement, &
               push_write_statement, push_read_statement
     public :: push_function_def, push_subroutine_def, push_interface_block, push_module
@@ -450,52 +451,23 @@ contains
     end function push_forall
 
     ! Create select case node and add to stack
-    function push_select_case(arena, expr_index, case_indices, line, column, parent_index) result(select_index)
+    function push_select_case(arena, selector_index, case_indices, line, column, parent_index) result(select_index)
         type(ast_arena_t), intent(inout) :: arena
-        integer, intent(in) :: expr_index
+        integer, intent(in) :: selector_index
         integer, intent(in), optional :: case_indices(:)
         integer, intent(in), optional :: line, column, parent_index
         integer :: select_index
         type(select_case_node) :: select_node
-        integer :: i
 
-        ! Set expression
-        if (expr_index > 0 .and. expr_index <= arena%size) then
-            if (allocated(arena%entries(expr_index)%node)) then
-                allocate (select_node%expr, source=arena%entries(expr_index)%node)
-            end if
+        ! Set selector expression index
+        if (selector_index > 0 .and. selector_index <= arena%size) then
+            select_node%selector_index = selector_index
         end if
 
-        ! Handle case blocks
+        ! Set case indices
         if (present(case_indices)) then
             if (size(case_indices) > 0) then
-                ! For now, treat case_indices as triplets: case_type, value, body
-                ! Each triplet becomes one case_wrapper
-                if (mod(size(case_indices), 3) == 0) then
-                    allocate (select_node%cases(size(case_indices)/3))
-                    do i = 1, size(case_indices)/3
-                        ! Case type stored as literal in arena
-           if (case_indices(3*i - 2) > 0 .and. case_indices(3*i - 2) <= arena%size) then
-               select type (case_type_node => arena%entries(case_indices(3*i - 2))%node)
-                            type is (literal_node)
-                                select_node%cases(i)%case_type = case_type_node%value
-                            end select
-                        end if
-                        ! Case value
-           if (case_indices(3*i - 1) > 0 .and. case_indices(3*i - 1) <= arena%size) then
-                          if (allocated(arena%entries(case_indices(3*i - 1))%node)) then
- allocate (select_node%cases(i)%value, source=arena%entries(case_indices(3*i - 1))%node)
-                            end if
-                        end if
-                        ! Case body (simplified - just store single statement)
-                   if (case_indices(3*i) > 0 .and. case_indices(3*i) <= arena%size) then
-                            allocate (select_node%cases(i)%body(1))
-                            if (allocated(arena%entries(case_indices(3*i))%node)) then
-                                allocate (select_node%cases(i)%body(1)%node, source=arena%entries(case_indices(3*i))%node)
-                            end if
-                        end if
-                    end do
-                end if
+                select_node%case_indices = case_indices
             end if
         end if
 
@@ -505,6 +477,109 @@ contains
         call arena%push(select_node, "select_case", parent_index)
         select_index = arena%size
     end function push_select_case
+
+    ! Create select case node with default case and add to stack
+    function push_select_case_with_default(arena, selector_index, case_indices, default_index, &
+                                        line, column, parent_index) result(select_index)
+        type(ast_arena_t), intent(inout) :: arena
+        integer, intent(in) :: selector_index
+        integer, intent(in), optional :: case_indices(:)
+        integer, intent(in) :: default_index
+        integer, intent(in), optional :: line, column, parent_index
+        integer :: select_index
+        type(select_case_node) :: select_node
+
+        ! Set selector expression index
+        if (selector_index > 0 .and. selector_index <= arena%size) then
+            select_node%selector_index = selector_index
+        end if
+
+        ! Set case indices
+        if (present(case_indices)) then
+            if (size(case_indices) > 0) then
+                select_node%case_indices = case_indices
+            end if
+        end if
+
+        ! Set default case index
+        if (default_index > 0 .and. default_index <= arena%size) then
+            select_node%default_index = default_index
+        end if
+
+        if (present(line)) select_node%line = line
+        if (present(column)) select_node%column = column
+
+        call arena%push(select_node, "select_case", parent_index)
+        select_index = arena%size
+    end function push_select_case_with_default
+
+    ! Create case block node and add to stack
+    function push_case_block(arena, value_indices, body_indices, line, column, parent_index) result(case_index)
+        type(ast_arena_t), intent(inout) :: arena
+        integer, intent(in) :: value_indices(:)
+        integer, intent(in), optional :: body_indices(:)
+        integer, intent(in), optional :: line, column, parent_index
+        integer :: case_index
+        type(case_block_node) :: case_node
+
+        ! Set case values
+        if (size(value_indices) > 0) then
+            case_node%value_indices = value_indices
+        end if
+
+        ! Set case body
+        if (present(body_indices)) then
+            if (size(body_indices) > 0) then
+                case_node%body_indices = body_indices
+            end if
+        end if
+
+        if (present(line)) case_node%line = line
+        if (present(column)) case_node%column = column
+
+        call arena%push(case_node, "case_block", parent_index)
+        case_index = arena%size
+    end function push_case_block
+
+    ! Create case range node and add to stack
+    function push_case_range(arena, start_value, end_value, line, column, parent_index) result(range_index)
+        type(ast_arena_t), intent(inout) :: arena
+        integer, intent(in) :: start_value, end_value
+        integer, intent(in), optional :: line, column, parent_index
+        integer :: range_index
+        type(case_range_node) :: range_node
+
+        range_node%start_value = start_value
+        range_node%end_value = end_value
+
+        if (present(line)) range_node%line = line
+        if (present(column)) range_node%column = column
+
+        call arena%push(range_node, "case_range", parent_index)
+        range_index = arena%size
+    end function push_case_range
+
+    ! Create case default node and add to stack
+    function push_case_default(arena, body_indices, line, column, parent_index) result(default_index)
+        type(ast_arena_t), intent(inout) :: arena
+        integer, intent(in), optional :: body_indices(:)
+        integer, intent(in), optional :: line, column, parent_index
+        integer :: default_index
+        type(case_default_node) :: default_node
+
+        ! Set default case body
+        if (present(body_indices)) then
+            if (size(body_indices) > 0) then
+                default_node%body_indices = body_indices
+            end if
+        end if
+
+        if (present(line)) default_node%line = line
+        if (present(column)) default_node%column = column
+
+        call arena%push(default_node, "case_default", parent_index)
+        default_index = arena%size
+    end function push_case_default
 
     ! Build AST from individual nodes (helper function)
     subroutine build_ast_from_nodes(arena, node_specs, indices)
