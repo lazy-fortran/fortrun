@@ -15,14 +15,22 @@ fortran --compile -o program program.f90
 
 ### Backend Selection
 - **Default behavior**: All existing paths use the Fortran codegen backend
-- **--compile mode**: Automatically selects the MLIR backend
+- **--compile mode**: Automatically selects the MLIR backend with HLFIR targeting
 - **Architecture**: Pipeline orchestrator handles backend selection based on CLI flags
 
-### Implementation Priority
-1. **CPU-only**: Start with simplest CPU target implementation
-2. **Optimization**: Add MLIR optimization passes
-3. **GPU support**: Extend to GPU targets
-4. **Autodiff**: Integrate automatic differentiation via Enzyme
+### HLFIR Implementation Priority
+**CRITICAL**: All MLIR backend development must target HLFIR (High-Level Fortran IR) instead of FIR directly.
+
+1. **CPU-only**: Start with HLFIR-based CPU target implementation
+2. **Optimization**: Add HLFIR optimization passes before lowering to FIR
+3. **GPU support**: Extend HLFIR to GPU targets
+4. **Autodiff**: Integrate automatic differentiation via Enzyme at HLFIR level
+
+### HLFIR Benefits
+- Higher-level abstraction for better optimization
+- Simplified expression handling with `!hlfir.expr` types
+- Enhanced array operation support via `hlfir.elemental`
+- More semantic preservation for Fortran-specific optimizations
 
 ## Testing Guidelines
 
