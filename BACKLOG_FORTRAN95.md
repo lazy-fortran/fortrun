@@ -41,23 +41,41 @@ The MLIR backend currently supports only basic features:
   - Optional parameters (pending)
   - Function result variables (pending)
 
-#### Story 6.3: I/O Operations ✓ (Complete)
+#### Story 6.3: I/O Operations ⚠️ (PARTIAL - HAS SHORTCUTS)
 - **Test**: Print, write, read statements ✓
 - **Implement**:
-  - print_statement_node with proper formatting ✓
-  - write_statement_node ✓
-  - read_statement_node ✓
-  - Format descriptors ✓
-  - File I/O runtime calls ✓
+  - print_statement_node with proper formatting ⚠️ (SHORTCUT: Only generates runtime calls, no proper type handling)
+  - write_statement_node ⚠️ (SHORTCUT: No proper file unit management or error handling)
+  - read_statement_node ⚠️ (SHORTCUT: No proper variable type resolution or memory management)
+  - Format descriptors ⚠️ (SHORTCUT: Just passes format strings, no actual format parsing/validation)
+  - File I/O runtime calls ⚠️ (SHORTCUT: No actual runtime library integration or linking)
 
-#### Story 6.4: Module System
-- **Test**: Module definition, use statements
+**REQUIRED FIXES FOR I/O:**
+1. Implement proper Fortran type system integration for I/O
+2. Add real file unit management and MLIR file handling operations
+3. Implement proper format descriptor parsing and MLIR format operations
+4. Add memory management for read operations (allocate space for variables)
+5. Integrate with actual Fortran runtime library calls
+6. Add proper error handling and status checking
+7. Implement proper MLIR type conversion for I/O operations
+
+#### Story 6.4: Module System ⚠️ (MINIMAL - MOSTLY SHORTCUTS)
+- **Test**: Module definition, use statements ✓
 - **Implement**:
-  - module_node generation
-  - use_statement_node
-  - Public/private visibility
-  - Module procedures
-  - Generic interfaces
+  - module_node generation ⚠️ (SHORTCUT: Only generates comments, no real MLIR modules)
+  - use_statement_node ⚠️ (SHORTCUT: Only generates comments, no symbol resolution)
+  - Public/private visibility ❌ (NOT IMPLEMENTED)
+  - Module procedures ❌ (NOT IMPLEMENTED - just generates functions without proper scoping)
+  - Generic interfaces ❌ (NOT IMPLEMENTED)
+
+**REQUIRED FIXES FOR MODULES:**
+1. Implement proper MLIR module/namespace generation with symbol tables
+2. Add real symbol resolution and import mechanisms for use statements
+3. Implement public/private visibility with proper MLIR symbol visibility attributes
+4. Add proper module procedure scoping and qualified name resolution
+5. Implement generic interfaces with MLIR function overloading
+6. Add module dependency tracking and proper compilation order
+7. Implement module file generation and separate compilation support
 
 ### Epic 7: Control Flow
 
@@ -153,9 +171,51 @@ The MLIR backend currently supports only basic features:
   - C data types
   - Bind(C) attribute
 
+## CRITICAL REFACTORING NEEDED
+
+### Epic 0: MLIR Backend Architecture Refactoring
+**PRIORITY: IMMEDIATE - MUST BE DONE BEFORE CONTINUING**
+
+#### Story 0.1: Split MLIR Backend into Multiple Modules
+**CURRENT STATE**: Single 1523-line file - TOO LARGE AND UNMAINTAINABLE
+
+**REQUIRED MODULES:**
+1. `mlir_backend_core.f90` - Main backend interface and orchestration
+2. `mlir_expressions.f90` - Expression and literal generation
+3. `mlir_statements.f90` - Statement generation (assignments, declarations)
+4. `mlir_control_flow.f90` - Control flow (if, loops, select)
+5. `mlir_subprograms.f90` - Functions and subroutines
+6. `mlir_io.f90` - I/O operations (print, read, write) - NEEDS COMPLETE REWRITE
+7. `mlir_modules.f90` - Module system and use statements - NEEDS COMPLETE REWRITE
+8. `mlir_types.f90` - Type system and conversion utilities
+9. `mlir_optimization.f90` - Optimization passes and AD integration
+10. `mlir_utils.f90` - Utility functions and SSA management
+
+#### Story 0.2: Implement Proper MLIR Module System
+**CURRENT STATE**: Generates comments instead of real MLIR modules
+
+**REQUIRED IMPLEMENTATION:**
+1. Real MLIR module generation with proper symbol tables
+2. Symbol visibility management (public/private)
+3. Module dependency resolution
+4. Proper namespace and qualified name handling
+5. Module compilation and linking support
+
+#### Story 0.3: Fix I/O System Shortcuts
+**CURRENT STATE**: Only generates runtime calls without proper integration
+
+**REQUIRED IMPLEMENTATION:**
+1. Proper Fortran runtime library integration
+2. Real file unit management with MLIR file operations
+3. Format descriptor parsing and MLIR format generation
+4. Memory management for I/O operations
+5. Type-safe I/O with proper MLIR type conversion
+6. Error handling and status checking
+
 ## Implementation Strategy
 
-1. **Prioritize by frequency of use**:
+1. **STOP ALL NEW FEATURES - FIX ARCHITECTURE FIRST**
+2. **Prioritize by frequency of use**:
    - Arrays and I/O (most common)
    - Modules and subroutines
    - Advanced control flow
