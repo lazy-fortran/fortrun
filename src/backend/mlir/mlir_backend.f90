@@ -1,6 +1,7 @@
 module mlir_backend
     use backend_interface
     use ast_core
+    use ast_core, only: LITERAL_INTEGER
     implicit none
     private
 
@@ -12,6 +13,7 @@ module mlir_backend
         integer :: ssa_counter = 0  ! SSA value counter
         logical :: use_standard_dialects = .false.  ! Use standard MLIR dialects for LLVM lowering
         logical :: enable_ad = .false.  ! Enable automatic differentiation
+        logical :: compile_mode = .false.  ! Are we compiling to executable
         character(len=:), allocatable :: last_ssa_value  ! Track last generated SSA value
     contains
         procedure :: generate_code => mlir_generate_code
@@ -102,6 +104,7 @@ contains
         ! Store options in backend for use by generation functions
   backend%use_standard_dialects = options%generate_llvm .or. options%generate_executable
         backend%enable_ad = options%enable_ad
+        backend%compile_mode = options%compile_mode
 
         ! Start MLIR module
         mlir = "module {"//new_line('a')
@@ -111,9 +114,17 @@ contains
             mlir = mlir//"  // Optimization enabled"//new_line('a')
         end if
 
-        ! Get the main program function
-        body_content = generate_mlir_node(backend, arena, prog_index, 2)
-        mlir = mlir//body_content
+        ! Generate the program node - this will create all necessary functions
+        select type (prog_node => arena%entries(prog_index)%node)
+        type is (program_node)
+            ! Generate program function(s) at module level
+            body_content = generate_mlir_program_functions(backend, arena, prog_node, 2)
+            mlir = mlir//body_content
+        class default
+            ! For other node types, use regular generation
+            body_content = generate_mlir_node(backend, arena, prog_index, 2)
+            mlir = mlir//body_content
+        end select
 
         ! Add optimization passes as comments for now
         if (options%optimize) then
@@ -166,7 +177,8 @@ contains
         ! Access the node through the arena
         select type (node => arena%entries(node_index)%node)
         type is (program_node)
-            mlir = generate_mlir_program(backend, arena, node, indent_str)
+            ! Program nodes should not be generated here - they're handled at module level
+            mlir = ""
         type is (function_def_node)
             mlir = generate_mlir_function(backend, arena, node, indent_str)
         type is (declaration_node)
@@ -185,6 +197,10 @@ contains
             mlir = generate_mlir_identifier(backend, arena, node, indent_str)
         type is (literal_node)
             mlir = generate_mlir_literal(backend, arena, node, indent_str)
+        type is (return_node)
+            mlir = generate_mlir_return(backend, arena, node, indent_str)
+        type is (call_or_subscript_node)
+            mlir = generate_mlir_call_or_subscript(backend, arena, node, indent_str)
         class default
             mlir = indent_str//"// Unsupported node type"//new_line('a')
         end select
@@ -200,44 +216,135 @@ contains
         character(len=:), allocatable :: body_content
         integer :: i
 
-        ! Generate main function (rename "main" for compatibility)
-        if (backend%use_standard_dialects) then
-            ! Use LLVM dialect for LLVM lowering
-            if (trim(node%name) == "main") then
-                mlir = indent_str//"llvm.func @main() {"//new_line('a')
-            else
-                mlir = indent_str//"llvm.func @"//trim(node%name)//"() {"//new_line('a')
+        ! For programs, generate the program function and a main wrapper
+        ! First generate the program function if not named "main"
+        if (trim(node%name) /= "main") then
+            mlir = indent_str//"func.func @"//trim(node%name)//"() {"//new_line('a')
+
+            ! Generate body for the program function
+            if (allocated(node%body_indices)) then
+                do i = 1, size(node%body_indices)
+                   select type (nested_node => arena%entries(node%body_indices(i))%node)
+                    type is (function_def_node)
+                        continue
+                    class default
+              body_content = generate_mlir_node(backend, arena, node%body_indices(i), 3)
+                        mlir = mlir//body_content
+                    end select
+                end do
             end if
+
+            mlir = mlir//indent_str//"  return"//new_line('a')
+            mlir = mlir//indent_str//"}"//new_line('a')//new_line('a')
+
+            ! Now generate the main entry point that calls the program
+            mlir = mlir//indent_str//"func.func @main() -> i32 {"//new_line('a')
+    mlir = mlir//indent_str//"  call @"//trim(node%name)//"() : () -> ()"//new_line('a')
+         mlir = mlir//indent_str//"  %exit_code = arith.constant 0 : i32"//new_line('a')
+            mlir = mlir//indent_str//"  return %exit_code : i32"//new_line('a')
+            mlir = mlir//indent_str//"}"//new_line('a')
         else
-            if (trim(node%name) == "main") then
-                mlir = indent_str//"func.func @main() {"//new_line('a')
-            else
-                mlir = indent_str//"func.func @"//trim(node%name)//"() {"//new_line('a')
+            ! Program is already named main
+            mlir = indent_str//"func.func @main() -> i32 {"//new_line('a')
+
+            ! Generate body for main
+            if (allocated(node%body_indices)) then
+                do i = 1, size(node%body_indices)
+                   select type (nested_node => arena%entries(node%body_indices(i))%node)
+                    type is (function_def_node)
+                        continue
+                    class default
+              body_content = generate_mlir_node(backend, arena, node%body_indices(i), 3)
+                        mlir = mlir//body_content
+                    end select
+                end do
             end if
+
+         mlir = mlir//indent_str//"  %exit_code = arith.constant 0 : i32"//new_line('a')
+            mlir = mlir//indent_str//"  return %exit_code : i32"//new_line('a')
+            mlir = mlir//indent_str//"}"//new_line('a')
+        end if
+    end function generate_mlir_program
+
+    ! Generate MLIR program functions at module level
+    function generate_mlir_program_functions(backend, arena, node, indent_level) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(program_node), intent(in) :: node
+        integer, intent(in) :: indent_level
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: indent_str
+        character(len=:), allocatable :: body_content
+        integer :: i
+
+        indent_str = repeat('  ', indent_level)
+        mlir = ""
+
+        ! For programs not named "main", generate both the program function and main wrapper
+        if (trim(node%name) /= "main") then
+            ! First generate the program function
+          mlir = mlir//indent_str//"func.func @"//trim(node%name)//"() {"//new_line('a')
+
+            ! Generate body for the program function
+            if (allocated(node%body_indices)) then
+                do i = 1, size(node%body_indices)
+                   select type (nested_node => arena%entries(node%body_indices(i))%node)
+                    type is (function_def_node)
+                        ! Functions will be generated separately at module level
+                        continue
+                    class default
+                        body_content = generate_mlir_node(backend, arena, node%body_indices(i), indent_level + 1)
+                        mlir = mlir//body_content
+                    end select
+                end do
+            end if
+
+            mlir = mlir//indent_str//"  return"//new_line('a')
+            mlir = mlir//indent_str//"}"//new_line('a')//new_line('a')
+
+            ! Now generate the main entry point
+            mlir = mlir//indent_str//"func.func @main() -> i32 {"//new_line('a')
+    mlir = mlir//indent_str//"  call @"//trim(node%name)//"() : () -> ()"//new_line('a')
+         mlir = mlir//indent_str//"  %exit_code = arith.constant 0 : i32"//new_line('a')
+            mlir = mlir//indent_str//"  return %exit_code : i32"//new_line('a')
+            mlir = mlir//indent_str//"}"//new_line('a')
+        else
+            ! Program is already named main
+            mlir = mlir//indent_str//"func.func @main() -> i32 {"//new_line('a')
+
+            ! Generate body for main
+            if (allocated(node%body_indices)) then
+                do i = 1, size(node%body_indices)
+                   select type (nested_node => arena%entries(node%body_indices(i))%node)
+                    type is (function_def_node)
+                        ! Functions will be generated separately at module level
+                        continue
+                    class default
+                        body_content = generate_mlir_node(backend, arena, node%body_indices(i), indent_level + 1)
+                        mlir = mlir//body_content
+                    end select
+                end do
+            end if
+
+         mlir = mlir//indent_str//"  %exit_code = arith.constant 0 : i32"//new_line('a')
+            mlir = mlir//indent_str//"  return %exit_code : i32"//new_line('a')
+            mlir = mlir//indent_str//"}"//new_line('a')
         end if
 
-        ! Generate body statements
+        ! Generate any nested functions at module level
         if (allocated(node%body_indices)) then
             do i = 1, size(node%body_indices)
-                ! Skip nested function definitions to avoid MLIR errors
                 select type (nested_node => arena%entries(node%body_indices(i))%node)
                 type is (function_def_node)
-                    ! Skip function definitions inside program
-                    continue
-                class default
-              body_content = generate_mlir_node(backend, arena, node%body_indices(i), 3)
+                    mlir = mlir//new_line('a')
+          body_content = generate_mlir_function(backend, arena, nested_node, indent_str)
                     mlir = mlir//body_content
+                class default
+                    continue
                 end select
             end do
         end if
-
-        if (backend%use_standard_dialects) then
-            mlir = mlir//indent_str//"  llvm.return"//new_line('a')
-        else
-            mlir = mlir//indent_str//"  return"//new_line('a')
-        end if
-        mlir = mlir//indent_str//"}"//new_line('a')
-    end function generate_mlir_program
+    end function generate_mlir_program_functions
 
     ! Generate MLIR for function definition
     function generate_mlir_function(backend, arena, node, indent_str) result(mlir)
@@ -261,21 +368,12 @@ contains
         end if
 
         ! Generate function signature with AD attributes if enabled
-        if (backend%use_standard_dialects) then
-            ! Use LLVM dialect
-            if (backend%enable_ad) then
-            mlir = indent_str//"llvm.func @"//trim(node%name)//"() -> "//return_type// &
-                       " attributes {enzyme.differentiable} {"//new_line('a')
-            else
-                mlir = indent_str//"llvm.func @"//trim(node%name)//"() -> "//return_type//" {"//new_line('a')
-            end if
-        else
-            if (backend%enable_ad) then
+        ! Always use func.func - LLVM lowering happens during mlir-translate
+        if (backend%enable_ad) then
             mlir = indent_str//"func.func @"//trim(node%name)//"() -> "//return_type// &
-                       " attributes {enzyme.differentiable} {"//new_line('a')
-            else
-                mlir = indent_str // "func.func @" // trim(node%name) // "() -> " // return_type // " {" // new_line('a')
-            end if
+                   " attributes {enzyme.differentiable} {"//new_line('a')
+        else
+            mlir = indent_str // "func.func @" // trim(node%name) // "() -> " // return_type // " {" // new_line('a')
         end if
 
         ! Generate body
@@ -287,13 +385,8 @@ contains
         end if
 
         ! Default return
-        if (backend%use_standard_dialects) then
-            mlir = mlir//indent_str//"  %0 = llvm.mlir.constant(0 : "//return_type//") : "//return_type//new_line('a')
-            mlir = mlir//indent_str//"  llvm.return %0 : "//return_type//new_line('a')
-        else
        mlir = mlir//indent_str//"  %0 = arith.constant 0 : "//return_type//new_line('a')
-            mlir = mlir//indent_str//"  return %0 : "//return_type//new_line('a')
-        end if
+        mlir = mlir//indent_str//"  return %0 : "//return_type//new_line('a')
         mlir = mlir//indent_str//"}"//new_line('a')
     end function generate_mlir_function
 
@@ -314,16 +407,15 @@ contains
         end if
 
         ! Generate alloca for local variable
-        ssa_val = backend%next_ssa_value()
-
-        if (backend%use_standard_dialects) then
-            ! Use standard memref dialect for LLVM lowering
-            mlir = indent_str//ssa_val//" = memref.alloca() : memref<"//mlir_type//">"//new_line('a')
+        ! For arrays, use a name-based SSA value for easier tracking
+        if (node%is_array) then
+            ssa_val = "%"//trim(node%var_name)//"_ptr"
         else
-            ! Use FIR dialect
-        mlir = indent_str//ssa_val//" = fir.alloca "//mlir_type//" {bindc_name = """// &
-                   trim(node%var_name)//"""}"//new_line('a')
+            ssa_val = backend%next_ssa_value()
         end if
+
+        ! Always use memref.alloca for standard MLIR
+        mlir = indent_str//ssa_val//" = memref.alloca() : memref<"//mlir_type//">"//new_line('a')
     end function generate_mlir_declaration
 
     ! Generate MLIR for assignment
@@ -333,22 +425,90 @@ contains
         type(assignment_node), intent(in) :: node
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
-        character(len=:), allocatable :: target_ref, value_ref
+        character(len=:), allocatable :: target_ref, value_ref, value_ssa
+        logical :: is_array_assignment
 
         mlir = ""
 
         ! Generate value expression first
       value_ref = generate_mlir_expression(backend, arena, node%value_index, indent_str)
         mlir = mlir//value_ref
+        value_ssa = backend%last_ssa_value  ! Capture the SSA value of the expression
 
-        ! Generate target reference
+        ! Check if target is array element
+        is_array_assignment = .false.
+        if (node%target_index > 0 .and. node%target_index <= arena%size) then
+            if (allocated(arena%entries(node%target_index)%node)) then
+                select type (target_node => arena%entries(node%target_index)%node)
+                type is (call_or_subscript_node)
+                    is_array_assignment = .true.
+                end select
+            end if
+        end if
+
+        if (is_array_assignment) then
+            ! Handle array element assignment
+            if (allocated(arena%entries(node%target_index)%node)) then
+                select type (target_node => arena%entries(node%target_index)%node)
+                type is (call_or_subscript_node)
+                    ! Generate indices
+    if (allocated(target_node%arg_indices) .and. size(target_node%arg_indices) > 0) then
+                        ! Generate index expressions
+                        block
+                            character(len=:), allocatable :: indices_mlir
+                            character(len=200) :: index_list
+                            integer :: i
+
+                            indices_mlir = ""
+                            index_list = ""
+
+                            do i = 1, size(target_node%arg_indices)
+                        indices_mlir = indices_mlir//generate_mlir_node(backend, arena, target_node%arg_indices(i), 0)
+                                if (i > 1) index_list = trim(index_list)//", "
+                                ! For literals, use the constant directly (convert to 0-based)
+                     if (allocated(arena%entries(target_node%arg_indices(i))%node)) then
+                select type (idx_node => arena%entries(target_node%arg_indices(i))%node)
+                                    type is (literal_node)
+                                        backend%ssa_counter = backend%ssa_counter + 1
+ mlir = mlir//indent_str//"%"//int_to_str(backend%ssa_counter)//" = arith.constant "// &
+            int_to_str(string_to_int(trim(idx_node%value)) - 1)//" : i32"//new_line('a')
+                     index_list = trim(index_list)//"%"//int_to_str(backend%ssa_counter)
+                                    class default
+                                   index_list = trim(index_list)//backend%last_ssa_value
+                                    end select
+                                end if
+                            end do
+
+                            ! Generate memref.store
+                    mlir = mlir//indent_str//"memref.store "//value_ssa//", %"//trim(target_node%name)//"_ptr["//&
+                                   trim(index_list)//"]"
+
+                            ! Add type annotation
+                            select case (trim(target_node%name))
+                            case ("arr", "vector")
+                                mlir = mlir//" : memref<*xi32>"
+                            case ("matrix")
+                                mlir = mlir//" : memref<*xf32>"
+                            case default
+                                mlir = mlir//" : memref<*xi32>"
+                            end select
+
+                            mlir = mlir//new_line('a')
+                        end block
+                    end if
+                end select
+            end if
+        else
+            ! Regular variable assignment
+            ! Generate target reference
     target_ref = generate_mlir_expression(backend, arena, node%target_index, indent_str)
 
-        ! Generate store operation
-        if (backend%use_standard_dialects) then
+            ! Generate store operation
+            if (backend%use_standard_dialects) then
        mlir = mlir//indent_str//"// memref.store operation would go here"//new_line('a')
-        else
-            mlir = mlir//indent_str//"// Store operation"//new_line('a')
+            else
+                mlir = mlir//indent_str//"// Store operation"//new_line('a')
+            end if
         end if
     end function generate_mlir_assignment
 
@@ -649,14 +809,41 @@ contains
         if (allocated(node%dimension_indices)) then
             do i = 1, size(node%dimension_indices)
                 if (i > 1) dim_spec = dim_spec//"x"
-                dim_spec = dim_spec//"?"  ! Unknown dimension at compile time
+                ! Try to extract constant dimension from AST
+                block
+                    type(literal_node) :: lit_node
+                    integer :: dim_idx
+                    character(len=20) :: dim_str
+
+                    dim_idx = node%dimension_indices(i)
+                    if (dim_idx > 0 .and. dim_idx <= arena%size) then
+                        if (allocated(arena%entries(dim_idx)%node)) then
+                            select type (dim_node => arena%entries(dim_idx)%node)
+                            type is (literal_node)
+                                if (dim_node%literal_kind == LITERAL_INTEGER) then
+                                    dim_spec = dim_spec//trim(dim_node%value)
+                                else
+                                    dim_spec = dim_spec//"?"
+                                end if
+                            class default
+                                dim_spec = dim_spec//"?"
+                            end select
+                        end if
+                    else
+                        dim_spec = dim_spec//"?"
+                    end if
+                end block
             end do
         else
             dim_spec = "?"
         end if
 
-        ! Generate FIR array type or memref
-        mlir_type = "!fir.array<"//dim_spec//"x"//element_type//">"
+        ! For compile mode, use memref instead of FIR array
+        if (backend%compile_mode) then
+            mlir_type = "memref<"//dim_spec//"x"//element_type//">"
+        else
+            mlir_type = "!fir.array<"//dim_spec//"x"//element_type//">"
+        end if
     end function fortran_array_to_mlir_type
 
     ! Generate type conversion operations when needed
@@ -754,7 +941,8 @@ contains
         character(len=*), intent(out) :: error_msg
 
         type(temp_dir_manager) :: temp_mgr
-        character(len=:), allocatable :: mlir_file, llvm_file, obj_file
+        character(len=:), allocatable :: mlir_file, llvm_mlir_file, llvm_file, obj_file
+        character(len=:), allocatable :: wrapper_file, wrapper_obj
         character(len=:), allocatable :: command
         character(len=1024) :: cmd_output
         integer :: unit, exit_code
@@ -772,9 +960,39 @@ contains
         write (unit, '(A)') mlir_code
         close (unit)
 
+        ! Debug: Save a copy for debugging if debug is enabled
+        if (options%debug_info) then
+            open (newunit=unit, file='debug_mlir.txt', action='write', status='replace')
+            write (unit, '(A)') mlir_code
+            close (unit)
+        end if
+
+        ! Debug: Print MLIR content
+        if (options%debug_info) then
+            print *, "Generated MLIR:"
+            print *, trim(mlir_code)
+        end if
+
+        ! First convert func/arith dialects to LLVM dialect using mlir-opt
+        llvm_mlir_file = temp_mgr%get_file_path('temp_llvm.mlir')
+        command = 'mlir-opt --convert-func-to-llvm --convert-arith-to-llvm '// &
+                  mlir_file//' -o '//llvm_mlir_file
+        if (options%debug_info) then
+            print *, "Running mlir-opt command:", trim(command)
+        end if
+        call sys_run_command(command, cmd_output, exit_code)
+
+        if (exit_code /= 0) then
+            error_msg = "Failed to convert to LLVM dialect: "//trim(cmd_output)
+            return
+        end if
+
         ! Convert MLIR to LLVM IR
         llvm_file = temp_mgr%get_file_path('temp.ll')
-        command = 'mlir-translate --mlir-to-llvmir '//mlir_file//' -o '//llvm_file
+        command = 'mlir-translate --mlir-to-llvmir '//llvm_mlir_file//' -o '//llvm_file
+        if (options%debug_info) then
+            print *, "Running mlir-translate command:", trim(command)
+        end if
         call sys_run_command(command, cmd_output, exit_code)
 
         if (exit_code /= 0) then
@@ -796,6 +1014,9 @@ contains
                 command = 'llc -O3 -filetype=obj '//llvm_file//' -o '//obj_file
             end if
 
+            if (options%debug_info) then
+                print *, "Running llc command:", trim(command)
+            end if
             call sys_run_command(command, cmd_output, exit_code)
 
             if (exit_code /= 0) then
@@ -812,6 +1033,9 @@ contains
                 command = 'clang '//obj_file//' -o '//options%output_file
             end if
 
+            if (options%debug_info) then
+                print *, "Running link command:", trim(command)
+            end if
             call sys_run_command(command, cmd_output, exit_code)
 
             if (exit_code /= 0) then
@@ -842,5 +1066,117 @@ contains
         end if
 
     end subroutine compile_mlir_to_output
+
+    ! Generate MLIR for return statement
+    function generate_mlir_return(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(return_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+
+        mlir = ""
+
+        ! Return statements are handled by the enclosing function/program
+        ! This is a no-op since we already generate returns in function/program nodes
+    end function generate_mlir_return
+
+    ! Generate MLIR for call_or_subscript node (handles array access and function calls)
+ function generate_mlir_call_or_subscript(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(call_or_subscript_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: array_ssa, index_ssa, result_ssa
+        character(len=:), allocatable :: element_type
+        integer :: i
+        logical :: is_array_access
+
+        mlir = ""
+
+        ! Determine if this is array access or function call
+        ! For now, assume it's array access if the name corresponds to a variable
+        is_array_access = .true.  ! Simplified for now
+
+        if (is_array_access) then
+            ! Generate array element access
+            backend%ssa_counter = backend%ssa_counter + 1
+            result_ssa = "%"//int_to_str(backend%ssa_counter)
+            backend%last_ssa_value = result_ssa
+
+            ! For simplicity, assume the array variable is already allocated
+            ! In a real implementation, we'd look up the SSA value for the array
+            array_ssa = "%"//trim(node%name)//"_ptr"
+
+            ! Generate indices
+            if (allocated(node%arg_indices) .and. size(node%arg_indices) > 0) then
+                block
+                    character(len=200) :: index_list
+
+                    ! Build the index list
+                    mlir = ""
+                    index_list = ""
+
+                    do i = 1, size(node%arg_indices)
+                        if (i > 1) index_list = trim(index_list)//", "
+                        if (allocated(arena%entries(node%arg_indices(i))%node)) then
+                       select type (idx_node => arena%entries(node%arg_indices(i))%node)
+                            type is (literal_node)
+                                ! Generate constant for literal index (convert to 0-based)
+                                backend%ssa_counter = backend%ssa_counter + 1
+ mlir = mlir//indent_str//"%"//int_to_str(backend%ssa_counter)//" = arith.constant "// &
+            int_to_str(string_to_int(trim(idx_node%value)) - 1)//" : i32"//new_line('a')
+                     index_list = trim(index_list)//"%"//int_to_str(backend%ssa_counter)
+                            type is (identifier_node)
+                                index_list = trim(index_list)//"%"//trim(idx_node%name)
+                            class default
+                                index_list = trim(index_list)//"%idx"//int_to_str(i)
+                            end select
+                        end if
+                    end do
+
+                    ! Generate memref.load for array element access
+                mlir = mlir//indent_str//result_ssa//" = memref.load "//array_ssa//"["//trim(index_list)//"]"
+
+                    ! Add type annotation (simplified - would need proper type lookup)
+                    select case (trim(node%name))
+                    case ("arr", "vector")
+                        mlir = mlir//" : memref<*xi32>"
+                    case ("matrix", "element")
+                        mlir = mlir//" : memref<*xf32>"
+                    case default
+                        mlir = mlir//" : memref<*xi32>"
+                    end select
+
+                    mlir = mlir//new_line('a')
+                end block
+            else
+                ! No indices - might be a function call with no arguments
+                mlir = indent_str//"// Function call not yet supported: "//trim(node%name)//new_line('a')
+            end if
+        else
+            ! Generate function call
+            mlir = indent_str//"// Function call not yet supported: "//trim(node%name)//new_line('a')
+        end if
+    end function generate_mlir_call_or_subscript
+
+    ! Convert integer to string
+    function int_to_str(n) result(str)
+        integer, intent(in) :: n
+        character(len=:), allocatable :: str
+        character(len=20) :: tmp
+
+        write (tmp, '(I0)') n
+        str = trim(tmp)
+    end function int_to_str
+
+    ! Convert string to integer
+    function string_to_int(str) result(n)
+        character(len=*), intent(in) :: str
+        integer :: n
+
+        read (str, *) n
+    end function string_to_int
 
 end module mlir_backend

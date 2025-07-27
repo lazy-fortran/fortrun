@@ -35,8 +35,8 @@ contains
         character(len=:), allocatable :: mlir_code
         character(len=256) :: error_msg
         type(temp_dir_manager) :: temp_mgr
-        character(len=:), allocatable :: mlir_file, llvm_file, object_file, exe_file
-        integer :: unit, exit_code
+        character(len=:), allocatable :: exe_file
+        integer :: exit_code
         integer :: prog_idx, body_idx
 
         print *, "Testing simple executable generation..."
@@ -52,6 +52,7 @@ contains
         backend_opts%compile_mode = .true.
         backend_opts%generate_llvm = .true.
         backend_opts%generate_executable = .true.
+        backend_opts%debug_info = .true.  ! Enable debug output
         backend_opts%output_file = temp_mgr%get_file_path('test_exe')
 
         ! Create MLIR backend
@@ -61,54 +62,17 @@ contains
             return
         end if
 
-        ! Generate MLIR code
+        ! Generate code and compile to executable
+        ! When compile_mode is true, the backend handles the entire compilation
         call backend%generate_code(arena, prog_idx, backend_opts, mlir_code, error_msg)
 
         if (len_trim(error_msg) > 0) then
-            print *, "FAIL: Error generating MLIR:", trim(error_msg)
-            return
-        end if
-
-        ! Save MLIR to file
-        mlir_file = temp_mgr%get_file_path('test.mlir')
-        open (newunit=unit, file=mlir_file, action='write')
-        write (unit, '(A)') mlir_code
-        close (unit)
-
-        ! Lower MLIR to LLVM IR
-        llvm_file = temp_mgr%get_file_path('test.ll')
-        call execute_command_line( &
-            'mlir-translate --mlir-to-llvmir '//mlir_file//' -o '//llvm_file, &
-            exitstat=exit_code)
-
-        if (exit_code /= 0) then
-            print *, "FAIL: mlir-translate failed"
-            return
-        end if
-
-        ! Compile LLVM IR to object code
-        object_file = temp_mgr%get_file_path('test.o')
-        call execute_command_line( &
-            'llc -filetype=obj '//llvm_file//' -o '//object_file, &
-            exitstat=exit_code)
-
-        if (exit_code /= 0) then
-            print *, "FAIL: llc failed"
-            return
-        end if
-
-        ! Link object to executable
-        exe_file = backend_opts%output_file
-        call execute_command_line( &
-            'clang '//object_file//' -o '//exe_file, &
-            exitstat=exit_code)
-
-        if (exit_code /= 0) then
-            print *, "FAIL: Linking failed with exit code:", exit_code
+            print *, "FAIL: Error during compilation:", trim(error_msg)
             return
         end if
 
         ! Check if executable was created
+        exe_file = backend_opts%output_file
         inquire (file=exe_file, exist=passed)
 
         if (passed) then
@@ -126,8 +90,8 @@ contains
         character(len=:), allocatable :: mlir_code
         character(len=256) :: error_msg
         type(temp_dir_manager) :: temp_mgr
-        character(len=:), allocatable :: mlir_file, llvm_file, object_file, exe_file
-        integer :: unit, exit_code
+        character(len=:), allocatable :: exe_file
+        integer :: exit_code
         integer :: prog_idx, body_idx
 
         print *, "Testing executable with runtime library..."
@@ -154,55 +118,23 @@ contains
             return
         end if
 
-        ! Generate MLIR code
+        ! Generate code and compile to executable
+        ! When compile_mode is true, the backend handles the entire compilation
         call backend%generate_code(arena, prog_idx, backend_opts, mlir_code, error_msg)
 
         if (len_trim(error_msg) > 0) then
-            print *, "FAIL: Error generating MLIR:", trim(error_msg)
+            print *, "FAIL: Error during compilation:", trim(error_msg)
             return
         end if
 
-        ! Save and compile
-        mlir_file = temp_mgr%get_file_path('hello.mlir')
-        open (newunit=unit, file=mlir_file, action='write')
-        write (unit, '(A)') mlir_code
-        close (unit)
-
-        llvm_file = temp_mgr%get_file_path('hello.ll')
-        call execute_command_line( &
-            'mlir-translate --mlir-to-llvmir '//mlir_file//' -o '//llvm_file, &
-            exitstat=exit_code)
-
-        if (exit_code /= 0) then
-            print *, "FAIL: mlir-translate failed"
-            return
-        end if
-
-        object_file = temp_mgr%get_file_path('hello.o')
-        call execute_command_line( &
-            'llc -filetype=obj '//llvm_file//' -o '//object_file, &
-            exitstat=exit_code)
-
-        if (exit_code /= 0) then
-            print *, "FAIL: llc failed"
-            return
-        end if
-
-        ! Link with Fortran runtime libraries
+        ! Check if executable was created
         exe_file = backend_opts%output_file
-        call execute_command_line( &
-            'gfortran '//object_file//' -o '//exe_file, &
-            exitstat=exit_code)
+        inquire (file=exe_file, exist=passed)
 
-        if (exit_code == 0) then
-            inquire (file=exe_file, exist=passed)
-            if (passed) then
-                print *, "PASS: Successfully created executable with runtime"
-            else
-                print *, "FAIL: Executable not created"
-            end if
+        if (passed) then
+            print *, "PASS: Successfully created executable with runtime"
         else
-            print *, "FAIL: Linking with runtime failed"
+            print *, "FAIL: Executable not created"
         end if
     end function test_executable_with_runtime
 
@@ -214,9 +146,8 @@ contains
         character(len=:), allocatable :: mlir_code
         character(len=256) :: error_msg
         type(temp_dir_manager) :: temp_mgr
-        character(len=:), allocatable :: mlir_file, llvm_file, object_file, exe_file
-        character(len=256) :: output_line
-        integer :: unit, exit_code, io_status
+        character(len=:), allocatable :: exe_file
+        integer :: exit_code
         integer :: prog_idx, body_idx
 
         print *, "Testing executable execution..."
@@ -241,48 +172,21 @@ contains
             return
         end if
 
-        ! Generate MLIR code
+        ! Generate code and compile to executable
+        ! When compile_mode is true, the backend handles the entire compilation
         call backend%generate_code(arena, prog_idx, backend_opts, mlir_code, error_msg)
 
         if (len_trim(error_msg) > 0) then
-            print *, "FAIL: Error generating MLIR:", trim(error_msg)
+            print *, "FAIL: Error during compilation:", trim(error_msg)
             return
         end if
 
-        ! Save and compile
-        mlir_file = temp_mgr%get_file_path('run.mlir')
-        open (newunit=unit, file=mlir_file, action='write')
-        write (unit, '(A)') mlir_code
-        close (unit)
-
-        llvm_file = temp_mgr%get_file_path('run.ll')
-        call execute_command_line( &
-            'mlir-translate --mlir-to-llvmir '//mlir_file//' -o '//llvm_file, &
-            exitstat=exit_code)
-
-        if (exit_code /= 0) then
-            print *, "FAIL: mlir-translate failed"
-            return
-        end if
-
-        object_file = temp_mgr%get_file_path('run.o')
-        call execute_command_line( &
-            'llc -filetype=obj '//llvm_file//' -o '//object_file, &
-            exitstat=exit_code)
-
-        if (exit_code /= 0) then
-            print *, "FAIL: llc failed"
-            return
-        end if
-
-        ! Link executable
+        ! Check if executable was created
         exe_file = backend_opts%output_file
-        call execute_command_line( &
-            'clang '//object_file//' -o '//exe_file, &
-            exitstat=exit_code)
+        inquire (file=exe_file, exist=passed)
 
-        if (exit_code /= 0) then
-            print *, "FAIL: Linking failed"
+        if (.not. passed) then
+            print *, "FAIL: Executable not created"
             return
         end if
 
@@ -294,6 +198,7 @@ contains
             passed = .true.
         else
             print *, "FAIL: Executable failed with exit code:", exit_code
+            passed = .false.
         end if
     end function test_executable_execution
 
