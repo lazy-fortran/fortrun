@@ -1,7 +1,7 @@
 module mlir_backend
     use backend_interface
     use ast_core
-    use ast_core, only: LITERAL_INTEGER
+    use ast_core, only: LITERAL_INTEGER, LITERAL_REAL, LITERAL_STRING
     use mlir_utils
     use mlir_types
     use mlir_compile
@@ -216,6 +216,8 @@ contains
             mlir = generate_mlir_module_node(backend, arena, node, indent_str)
         type is (use_statement_node)
             mlir = generate_mlir_use_statement(backend, arena, node, indent_str)
+        type is (array_literal_node)
+            mlir = generate_mlir_array_literal(backend, arena, node, indent_str)
         class default
             mlir = indent_str//"// Unsupported node type"//new_line('a')
         end select
@@ -549,15 +551,41 @@ contains
                 end select
             end if
         else
-            ! Regular variable assignment
-            ! Generate target reference
+            ! Regular variable assignment or full array assignment
+            ! Check if value is an array literal
+            if (node%value_index > 0 .and. node%value_index <= arena%size) then
+                select type (value_node => arena%entries(node%value_index)%node)
+                type is (array_literal_node)
+                    ! Handle array literal assignment
+                   if (node%target_index > 0 .and. node%target_index <= arena%size) then
+                      select type (target_node => arena%entries(node%target_index)%node)
+                        type is (identifier_node)
+                            ! Use memref.copy for full array assignment
+                            mlir = mlir//indent_str//"memref.copy "//value_ssa//", %"
+                            mlir = mlir//trim(target_node%name)//"_ptr : memref<"
+
+                            ! Get array size from literal
+                            if (allocated(value_node%element_indices)) then
+                               mlir = mlir//int_to_str(size(value_node%element_indices))
+                            else
+                                mlir = mlir//"?"
+                            end if
+                            mlir = mlir//"xi32>"//new_line('a')
+                        class default
+           mlir = mlir//indent_str//"// Unknown target for array literal"//new_line('a')
+                        end select
+                    end if
+                class default
+                    ! Generate target reference
     target_ref = generate_mlir_expression(backend, arena, node%target_index, indent_str)
 
-            ! Generate store operation
-            if (backend%use_standard_dialects) then
+                    ! Generate store operation
+                    if (backend%use_standard_dialects) then
        mlir = mlir//indent_str//"// memref.store operation would go here"//new_line('a')
-            else
-                mlir = mlir//indent_str//"// Store operation"//new_line('a')
+                    else
+                        mlir = mlir//indent_str//"// Store operation"//new_line('a')
+                    end if
+                end select
             end if
         end if
     end function generate_mlir_assignment
@@ -1269,6 +1297,73 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
             end if
         end if
     end function generate_mlir_call_or_subscript
+
+    ! Generate MLIR for array literal
+    function generate_mlir_array_literal(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(array_literal_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: elem_values, elem_type
+        integer :: i, num_elements
+        logical :: is_integer
+
+        mlir = ""
+
+        ! Check if we have elements
+        if (.not. allocated(node%element_indices)) then
+            mlir = indent_str//"// Empty array literal"//new_line('a')
+            return
+        end if
+
+        num_elements = size(node%element_indices)
+        elem_values = ""
+        is_integer = .true.
+
+        ! Generate values for each element
+        do i = 1, num_elements
+       if (node%element_indices(i) > 0 .and. node%element_indices(i) <= arena%size) then
+                select type (elem_node => arena%entries(node%element_indices(i))%node)
+                type is (literal_node)
+                    if (i > 1) elem_values = elem_values//", "
+                    elem_values = elem_values//trim(elem_node%value)
+
+                    ! Check element type
+                    if (elem_node%literal_kind /= LITERAL_INTEGER) then
+                        is_integer = .false.
+                    end if
+                class default
+                    ! For non-literal elements, we need more complex handling
+                    if (i > 1) elem_values = elem_values//", "
+                    elem_values = elem_values//"0"  ! Placeholder
+                end select
+            end if
+        end do
+
+        ! Determine element type
+        if (is_integer) then
+            elem_type = "i32"
+        else
+            elem_type = "f32"  ! Default to float for non-integers
+        end if
+
+        ! Generate dense constant
+        backend%ssa_counter = backend%ssa_counter + 1
+        backend%last_ssa_value = "%"//int_to_str(backend%ssa_counter)
+
+        mlir = indent_str//backend%last_ssa_value//" = arith.constant dense<["
+ mlir = mlir//elem_values//"]> : tensor<"//int_to_str(num_elements)//"x"//elem_type//">"
+        mlir = mlir//new_line('a')
+
+        ! Convert tensor to memref for compatibility
+        backend%ssa_counter = backend%ssa_counter + 1
+        mlir = mlir//indent_str//"%"//int_to_str(backend%ssa_counter)
+        mlir = mlir//" = bufferization.to_memref "//backend%last_ssa_value
+ mlir = mlir//" : memref<"//int_to_str(num_elements)//"x"//elem_type//">"//new_line('a')
+
+        backend%last_ssa_value = "%"//int_to_str(backend%ssa_counter)
+    end function generate_mlir_array_literal
 
     ! Helper function to generate I/O error checking
     function generate_io_error_check(backend, status_var, zero_var, c0_var, indent_str) result(mlir)
