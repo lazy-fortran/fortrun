@@ -378,7 +378,7 @@ contains
         type(function_def_node), intent(in) :: node
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
-        character(len=:), allocatable :: return_type, body_content
+        character(len=:), allocatable :: return_type, body_content, param_list
         integer :: i
 
         ! Determine return type
@@ -392,13 +392,16 @@ contains
             return_type = "i32"  ! Default
         end if
 
+        ! Generate parameter list
+        param_list = generate_function_parameter_list(backend, arena, node%param_indices)
+
         ! Generate function signature with AD attributes if enabled
         ! Always use func.func - LLVM lowering happens during mlir-translate
         if (backend%enable_ad) then
-            mlir = indent_str//"func.func @"//trim(node%name)//"() -> "//return_type// &
+            mlir = indent_str//"func.func @"//trim(node%name)//"("//trim(param_list)//") -> "//return_type// &
                    " attributes {enzyme.differentiable} {"//new_line('a')
         else
-            mlir = indent_str // "func.func @" // trim(node%name) // "() -> " // return_type // " {" // new_line('a')
+            mlir = indent_str // "func.func @" // trim(node%name) // "(" // trim(param_list) // ") -> " // return_type // " {" // new_line('a')
         end if
 
         ! Generate body
@@ -422,12 +425,15 @@ contains
         type(subroutine_def_node), intent(in) :: node
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
-        character(len=:), allocatable :: body_content
+        character(len=:), allocatable :: body_content, param_list
         integer :: i
+
+        ! Generate parameter list
+        param_list = generate_function_parameter_list(backend, arena, node%param_indices)
 
         ! Generate subroutine signature - subroutines have no return value
         ! Always use func.func - LLVM lowering happens during mlir-translate
-        mlir = indent_str//"func.func @"//trim(node%name)//"() {"//new_line('a')
+        mlir = indent_str//"func.func @"//trim(node%name)//"("//trim(param_list)//") {"//new_line('a')
 
         ! Generate body
         if (allocated(node%body_indices)) then
@@ -441,6 +447,146 @@ contains
         mlir = mlir//indent_str//"  return"//new_line('a')
         mlir = mlir//indent_str//"}"//new_line('a')
     end function generate_mlir_subroutine
+
+    ! Generate parameter list for function/subroutine signatures
+    function generate_function_parameter_list(backend, arena, param_indices) result(param_list)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        integer, intent(in), optional :: param_indices(:)
+        character(len=:), allocatable :: param_list
+        character(len=:), allocatable :: param_type, param_name
+        integer :: i
+
+        param_list = ""
+        
+        if (.not. present(param_indices)) return
+        if (size(param_indices) == 0) return
+
+        do i = 1, size(param_indices)
+            if (param_indices(i) > 0 .and. param_indices(i) <= arena%size) then
+                select type (param_node => arena%entries(param_indices(i))%node)
+                type is (declaration_node)
+                    ! Convert Fortran type to MLIR type
+                    if (backend%use_standard_dialects) then
+                        param_type = fortran_to_llvm_type(param_node%type_name, 4)
+                    else
+                        param_type = fortran_to_mlir_type(param_node%type_name, 4)
+                    end if
+                    
+                    ! Generate parameter entry: %param_name : type
+                    param_name = trim(param_node%var_name)
+                    
+                    if (i > 1) then
+                        param_list = param_list // ", "
+                    end if
+                    param_list = param_list // "%" // param_name // " : " // param_type
+                    
+                type is (parameter_declaration_node)
+                    ! Handle parameter declaration nodes
+                    if (backend%use_standard_dialects) then
+                        param_type = fortran_to_llvm_type(param_node%type_name, 4)
+                    else
+                        param_type = fortran_to_mlir_type(param_node%type_name, 4)
+                    end if
+                    
+                    param_name = trim(param_node%name)
+                    
+                    if (i > 1) then
+                        param_list = param_list // ", "
+                    end if
+                    param_list = param_list // "%" // param_name // " : " // param_type
+                    
+                class default
+                    ! Skip unsupported parameter types
+                    continue
+                end select
+            end if
+        end do
+    end function generate_function_parameter_list
+
+    ! Generate function call with arguments
+    function generate_function_call_with_args(backend, arena, node, result_ssa, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(call_or_subscript_node), intent(in) :: node
+        character(len=*), intent(in) :: result_ssa
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: arg_list, arg_types, arg_mlir
+        integer :: i
+
+        mlir = ""
+        arg_list = ""
+        arg_types = ""
+
+        ! Generate arguments
+        do i = 1, size(node%arg_indices)
+            if (node%arg_indices(i) > 0 .and. node%arg_indices(i) <= arena%size) then
+                ! Generate the argument expression first
+                arg_mlir = generate_mlir_expression(backend, arena, node%arg_indices(i), indent_str)
+                mlir = mlir // arg_mlir
+                
+                ! Add to argument list
+                if (i > 1) then
+                    arg_list = arg_list // ", "
+                    arg_types = arg_types // ", "
+                end if
+                
+                arg_list = arg_list // trim(backend%last_ssa_value)
+                
+                ! Determine argument type (simple heuristic for now)
+                select type (arg_node => arena%entries(node%arg_indices(i))%node)
+                type is (literal_node)
+                    select case (arg_node%literal_kind)
+                    case (LITERAL_INTEGER)
+                        arg_types = arg_types // "i32"
+                    case (LITERAL_REAL)
+                        arg_types = arg_types // "f32"
+                    case (LITERAL_STRING)
+                        arg_types = arg_types // "!llvm.ptr<i8>"
+                    case default
+                        arg_types = arg_types // "i32"
+                    end select
+                class default
+                    ! Default to i32 for other types
+                    arg_types = arg_types // "i32"
+                end select
+            end if
+        end do
+
+        ! Generate the function call
+        mlir = mlir // indent_str // result_ssa // " = call @" // trim(node%name) // "(" // &
+               trim(arg_list) // ") : (" // trim(arg_types) // ") -> i32" // new_line('a')
+    end function generate_function_call_with_args
+
+    ! Check if a name corresponds to a function definition in the current scope
+    function is_function_name(backend, arena, name) result(is_function)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        character(len=*), intent(in) :: name
+        logical :: is_function
+        integer :: i
+
+        is_function = .false.
+
+        ! Search through all arena entries for function definitions with this name
+        do i = 1, arena%size
+            if (allocated(arena%entries(i)%node)) then
+                select type (node => arena%entries(i)%node)
+                type is (function_def_node)
+                    if (trim(node%name) == trim(name)) then
+                        is_function = .true.
+                        return
+                    end if
+                type is (subroutine_def_node)
+                    if (trim(node%name) == trim(name)) then
+                        is_function = .true.  ! Treat subroutines as functions for this purpose
+                        return
+                    end if
+                end select
+            end if
+        end do
+    end function is_function_name
 
     ! Generate MLIR for variable declaration
     function generate_mlir_declaration(backend, arena, node, indent_str) result(mlir)
@@ -1221,10 +1367,9 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
         end if
 
         ! Determine if this is array access or function call
-        ! Simple heuristic: if there are arguments, it could be array access
-        ! For function calls with no args, arg_indices is allocated but empty
-        ! In practice, we'd need symbol table lookup
-        is_array_access = allocated(node%arg_indices) .and. size(node%arg_indices) > 0
+        ! Better heuristic: check if there's a function definition with this name
+        ! If there is, treat it as a function call; otherwise, array access
+        is_array_access = .not. is_function_name(backend, arena, trim(node%name))
 
         if (is_array_access) then
             ! Generate array element access
@@ -1292,8 +1437,9 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
                 backend%ssa_counter = backend%ssa_counter + 1
                 result_ssa = "%"//int_to_str(backend%ssa_counter)
                 backend%last_ssa_value = result_ssa
-                ! For now, generate simple call with arguments - would need proper type handling
-                mlir = indent_str//result_ssa//" = call @"//trim(node%name)//"(...) : (...) -> i32"//new_line('a')
+                
+                ! Generate function call with proper arguments
+                mlir = mlir // generate_function_call_with_args(backend, arena, node, result_ssa, indent_str)
             else
                 ! No arguments
                 backend%ssa_counter = backend%ssa_counter + 1
