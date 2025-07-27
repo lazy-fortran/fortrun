@@ -234,6 +234,8 @@ contains
             mlir = generate_mlir_use_statement(backend, arena, node, indent_str)
         type is (array_literal_node)
             mlir = generate_mlir_array_literal(backend, arena, node, indent_str)
+        type is (where_node)
+            mlir = generate_mlir_where_construct(backend, arena, node, indent_str)
         class default
             mlir = indent_str//"// Unsupported node type"//new_line('a')
         end select
@@ -1115,6 +1117,49 @@ mlir = mlir//indent_str//"%in_range = arith.andi %ge_start, %le_end : i1"//new_l
             end do
         end if
     end function generate_mlir_case_default
+
+    ! Generate MLIR for WHERE construct
+   function generate_mlir_where_construct(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(where_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: mask_expr, where_body, elsewhere_body
+        integer :: i
+
+        mlir = ""
+
+        ! Generate mask expression
+        if (node%mask_expr_index > 0) then
+  mask_expr = generate_mlir_expression(backend, arena, node%mask_expr_index, indent_str)
+            mlir = mlir//mask_expr
+        end if
+
+        mlir = mlir//indent_str//"// WHERE construct"//new_line('a')
+
+        ! Generate WHERE condition with mask evaluation
+        mlir = mlir//indent_str//"scf.if %mask_condition {"//new_line('a')
+
+        ! Generate WHERE body
+        if (allocated(node%where_body_indices)) then
+            do i = 1, size(node%where_body_indices)
+          where_body = generate_mlir_node(backend, arena, node%where_body_indices(i), 2)
+                mlir = mlir//where_body
+            end do
+        end if
+
+        ! Generate ELSEWHERE body if present
+        if (allocated(node%elsewhere_body_indices)) then
+            mlir = mlir//indent_str//"} else {"//new_line('a')
+            do i = 1, size(node%elsewhere_body_indices)
+  elsewhere_body = generate_mlir_node(backend, arena, node%elsewhere_body_indices(i), 2)
+                mlir = mlir//elsewhere_body
+            end do
+        end if
+
+        mlir = mlir//indent_str//"}"//new_line('a')
+    end function generate_mlir_where_construct
 
     ! Generate MLIR for if statement
     function generate_mlir_if(backend, arena, node, indent_str) result(mlir)

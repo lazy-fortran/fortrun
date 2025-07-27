@@ -14,7 +14,7 @@ module ast_factory
     public :: push_function_def, push_subroutine_def, push_interface_block, push_module
     public :: push_stop, push_return
     public :: push_cycle, push_exit
-    public :: push_where
+    public :: push_where, push_where_construct, push_where_construct_with_elsewhere
     public :: build_ast_from_nodes
 
 contains
@@ -858,5 +858,33 @@ contains
         call arena%push(where_stmt, "where_node", parent_index)
         where_index = arena%size
     end function push_where
+
+    ! Create WHERE construct node and add to stack (simplified interface)
+    function push_where_construct(arena, mask_expr_index, where_body_indices, &
+                                  line, column, parent_index) result(where_index)
+        type(ast_arena_t), intent(inout) :: arena
+        integer, intent(in) :: mask_expr_index
+        integer, intent(in), optional :: where_body_indices(:)
+        integer, intent(in), optional :: line, column, parent_index
+        integer :: where_index
+
+        where_index = push_where(arena, mask_expr_index, where_body_indices, &
+                                 line=line, column=column, parent_index=parent_index)
+    end function push_where_construct
+
+    ! Create WHERE construct with ELSEWHERE and add to stack
+    function push_where_construct_with_elsewhere(arena, mask_expr_index, where_body_indices, &
+                                   elsewhere_body_indices, line, column, parent_index) &
+        result(where_index)
+        type(ast_arena_t), intent(inout) :: arena
+        integer, intent(in) :: mask_expr_index
+        integer, intent(in), optional :: where_body_indices(:)
+        integer, intent(in), optional :: elsewhere_body_indices(:)
+        integer, intent(in), optional :: line, column, parent_index
+        integer :: where_index
+
+        where_index = push_where(arena, mask_expr_index, where_body_indices, &
+                                 elsewhere_body_indices, line, column, parent_index)
+    end function push_where_construct_with_elsewhere
 
 end module ast_factory

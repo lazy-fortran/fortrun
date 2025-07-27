@@ -453,6 +453,13 @@ module ast_core
         procedure :: to_json => where_to_json
     end type where_node
 
+    ! Case statement wrapper (temporary for parser compatibility)
+    type, public :: case_wrapper
+        character(len=:), allocatable :: case_type    ! "case", "case_default"
+        class(ast_node), allocatable :: value         ! Case value (optional for default)
+        type(ast_node_wrapper), allocatable :: body(:) ! Case body
+    end type case_wrapper
+
     ! Wrapper type for polymorphic arrays - BUT NOW BACKED BY STACK
     type, public :: ast_node_wrapper
         class(ast_node), allocatable :: node
@@ -473,7 +480,7 @@ module ast_core
     public :: create_identifier, create_literal, create_array_literal
     public :: create_use_statement, create_include_statement, create_print_statement, &
               create_write_statement, create_read_statement
-    public :: create_declaration, create_do_loop, create_do_while, create_if
+    public :: create_declaration, create_do_loop, create_do_while, create_if, create_select_case
     public :: create_derived_type, create_interface_block, create_module
     public :: create_stop, create_return
     public :: create_cycle, create_exit
@@ -1184,6 +1191,18 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
         if (present(line)) node%line = line
         if (present(column)) node%column = column
     end function create_if
+
+    function create_select_case(expr, cases, line, column) result(node)
+        class(ast_node), intent(in) :: expr
+        type(case_wrapper), intent(in), optional :: cases(:)
+        integer, intent(in), optional :: line, column
+        type(select_case_node) :: node
+
+        ! This is a placeholder implementation for parser compatibility
+        ! The actual select case logic uses the new AST design in factory functions
+        if (present(line)) node%line = line
+        if (present(column)) node%column = column
+    end function create_select_case
 
    function create_derived_type(name, components, parameters, line, column) result(node)
         character(len=*), intent(in) :: name

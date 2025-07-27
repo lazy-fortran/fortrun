@@ -102,12 +102,12 @@ The MLIR backend currently supports only basic features:
   - Default case ✓ (COMPLETED: Case default nodes with fallthrough support)
   - Character and logical selectors ✓ (COMPLETED: Multiple value types supported with proper MLIR conditional generation)
 
-#### Story 7.3: Where Constructs
-- **Test**: Where and elsewhere blocks
+#### Story 7.3: Where Constructs ✓ (COMPLETED)
+- **Test**: Where and elsewhere blocks ✓
 - **Implement**:
-  - where_construct_node
-  - Masked array operations
-  - Elsewhere clauses
+  - where_construct_node ✓ (COMPLETED: Full where_node AST support with mask expressions and body indices)
+  - Masked array operations ✓ (COMPLETED: MLIR generation with scf.if for conditional array operations)
+  - Elsewhere clauses ✓ (COMPLETED: Full elsewhere support with else blocks in MLIR)
 
 ### Epic 8: Type System
 
