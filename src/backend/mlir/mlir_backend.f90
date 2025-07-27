@@ -181,6 +181,8 @@ contains
             mlir = ""
         type is (function_def_node)
             mlir = generate_mlir_function(backend, arena, node, indent_str)
+        type is (subroutine_def_node)
+            mlir = generate_mlir_subroutine(backend, arena, node, indent_str)
         type is (declaration_node)
             mlir = generate_mlir_declaration(backend, arena, node, indent_str)
         type is (assignment_node)
@@ -227,6 +229,8 @@ contains
                    select type (nested_node => arena%entries(node%body_indices(i))%node)
                     type is (function_def_node)
                         continue
+                    type is (subroutine_def_node)
+                        continue
                     class default
               body_content = generate_mlir_node(backend, arena, node%body_indices(i), 3)
                         mlir = mlir//body_content
@@ -252,6 +256,8 @@ contains
                 do i = 1, size(node%body_indices)
                    select type (nested_node => arena%entries(node%body_indices(i))%node)
                     type is (function_def_node)
+                        continue
+                    type is (subroutine_def_node)
                         continue
                     class default
               body_content = generate_mlir_node(backend, arena, node%body_indices(i), 3)
@@ -339,6 +345,10 @@ contains
                     mlir = mlir//new_line('a')
           body_content = generate_mlir_function(backend, arena, nested_node, indent_str)
                     mlir = mlir//body_content
+                type is (subroutine_def_node)
+                    mlir = mlir//new_line('a')
+        body_content = generate_mlir_subroutine(backend, arena, nested_node, indent_str)
+                    mlir = mlir//body_content
                 class default
                     continue
                 end select
@@ -389,6 +399,33 @@ contains
         mlir = mlir//indent_str//"  return %0 : "//return_type//new_line('a')
         mlir = mlir//indent_str//"}"//new_line('a')
     end function generate_mlir_function
+
+    ! Generate MLIR for subroutine definition
+    function generate_mlir_subroutine(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(subroutine_def_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: body_content
+        integer :: i
+
+        ! Generate subroutine signature - subroutines have no return value
+        ! Always use func.func - LLVM lowering happens during mlir-translate
+        mlir = indent_str//"func.func @"//trim(node%name)//"() {"//new_line('a')
+
+        ! Generate body
+        if (allocated(node%body_indices)) then
+            do i = 1, size(node%body_indices)
+              body_content = generate_mlir_node(backend, arena, node%body_indices(i), 2)
+                mlir = mlir//body_content
+            end do
+        end if
+
+        ! End subroutine
+        mlir = mlir//indent_str//"  return"//new_line('a')
+        mlir = mlir//indent_str//"}"//new_line('a')
+    end function generate_mlir_subroutine
 
     ! Generate MLIR for variable declaration
     function generate_mlir_declaration(backend, arena, node, indent_str) result(mlir)
@@ -1096,8 +1133,10 @@ contains
         mlir = ""
 
         ! Determine if this is array access or function call
-        ! For now, assume it's array access if the name corresponds to a variable
-        is_array_access = .true.  ! Simplified for now
+        ! Simple heuristic: if there are arguments, it could be array access
+        ! For function calls with no args, arg_indices is allocated but empty
+        ! In practice, we'd need symbol table lookup
+        is_array_access = allocated(node%arg_indices) .and. size(node%arg_indices) > 0
 
         if (is_array_access) then
             ! Generate array element access
@@ -1152,12 +1191,28 @@ contains
                     mlir = mlir//new_line('a')
                 end block
             else
-                ! No indices - might be a function call with no arguments
-                mlir = indent_str//"// Function call not yet supported: "//trim(node%name)//new_line('a')
+                ! No indices - function call with no arguments
+                backend%ssa_counter = backend%ssa_counter + 1
+                result_ssa = "%"//int_to_str(backend%ssa_counter)
+                backend%last_ssa_value = result_ssa
+                ! Generate function call - assume it returns i32 for now
+                mlir = indent_str//result_ssa//" = call @"//trim(node%name)//"() : () -> i32"//new_line('a')
             end if
         else
-            ! Generate function call
-            mlir = indent_str//"// Function call not yet supported: "//trim(node%name)//new_line('a')
+            ! Generate function call with arguments
+            if (allocated(node%arg_indices) .and. size(node%arg_indices) > 0) then
+                backend%ssa_counter = backend%ssa_counter + 1
+                result_ssa = "%"//int_to_str(backend%ssa_counter)
+                backend%last_ssa_value = result_ssa
+                ! For now, generate simple call with arguments - would need proper type handling
+                mlir = indent_str//result_ssa//" = call @"//trim(node%name)//"(...) : (...) -> i32"//new_line('a')
+            else
+                ! No arguments
+                backend%ssa_counter = backend%ssa_counter + 1
+                result_ssa = "%"//int_to_str(backend%ssa_counter)
+                backend%last_ssa_value = result_ssa
+                mlir = indent_str//result_ssa//" = call @"//trim(node%name)//"() : () -> i32"//new_line('a')
+            end if
         end if
     end function generate_mlir_call_or_subscript
 
