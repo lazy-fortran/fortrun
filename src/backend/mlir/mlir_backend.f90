@@ -109,6 +109,12 @@ contains
         backend%enable_ad = options%enable_ad
         backend%compile_mode = options%compile_mode
 
+        ! Debug output
+        if (options%debug_info) then
+            print *, "Backend compile_mode:", backend%compile_mode
+            print *, "Backend use_standard_dialects:", backend%use_standard_dialects
+        end if
+
         ! Start MLIR module
         mlir = "module {"//new_line('a')
 
@@ -634,14 +640,19 @@ contains
             ssa_val = backend%next_ssa_value()
         end if
 
-        ! For HLFIR, we need to allocate memory first, then declare
-        ! First allocate memory
-        backend%ssa_counter = backend%ssa_counter + 1
-        mlir = indent_str//"%alloc_"//int_to_str(backend%ssa_counter)//" = memref.alloca() : memref<"//mlir_type//">"//new_line('a')
+        if (backend%compile_mode) then
+            ! For compile mode, just use memref.alloca directly
+            mlir = indent_str//ssa_val//" = memref.alloca() : memref<"//mlir_type//">"//new_line('a')
+        else
+            ! For HLFIR, we need to allocate memory first, then declare
+            ! First allocate memory
+            backend%ssa_counter = backend%ssa_counter + 1
+            mlir = indent_str//"%alloc_"//int_to_str(backend%ssa_counter)//" = memref.alloca() : memref<"//mlir_type//">"//new_line('a')
 
-        ! Then use hlfir.declare to give it a name and metadata
-        mlir = mlir//indent_str//ssa_val//" = hlfir.declare %alloc_"//int_to_str(backend%ssa_counter)// &
-               " {uniq_name = """//trim(node%var_name)//"""} : (memref<"//mlir_type//">) -> memref<"//mlir_type//">"//new_line('a')
+            ! Then use hlfir.declare to give it a name and metadata
+            mlir = mlir//indent_str//ssa_val//" = hlfir.declare %alloc_"//int_to_str(backend%ssa_counter)// &
+                   " {uniq_name = """//trim(node%var_name)//"""} : (memref<"//mlir_type//">) -> memref<"//mlir_type//">"//new_line('a')
+        end if
     end function generate_mlir_declaration
 
     ! Generate MLIR for assignment
@@ -827,8 +838,13 @@ contains
                 ! String concatenation
                 ssa_val = backend%next_ssa_value()
                 backend%last_ssa_value = ssa_val
-                mlir = mlir//indent_str//ssa_val//" = func.call @string_concat("//left_ssa//", "//right_ssa//") : "// &
+                if (backend%compile_mode) then
+                    mlir = mlir//indent_str//ssa_val//" = func.call @string_concat("//left_ssa//", "//right_ssa//") : "// &
+                           "(memref<?xi8>, memref<?xi8>) -> memref<?xi8>"//new_line('a')
+                else
+                    mlir = mlir//indent_str//ssa_val//" = func.call @string_concat("//left_ssa//", "//right_ssa//") : "// &
                      "(!hlfir.char<1>, !hlfir.char<1>) -> !hlfir.char<1>"//new_line('a')
+                end if
                 return
             case default
                 ! Check if this is complex arithmetic
@@ -1339,9 +1355,17 @@ mlir = mlir//indent_str//"%in_range = arith.andi %ge_start, %le_end : i1"//new_l
             case (LITERAL_REAL)
                 mlir_type = "f32"
             case (LITERAL_STRING)
-                mlir_type = "!hlfir.char<1>"
+                if (backend%compile_mode) then
+                    mlir_type = "memref<?xi8>"
+                else
+                    mlir_type = "!hlfir.char<1>"
+                end if
             case (LITERAL_COMPLEX)
-                mlir_type = "!hlfir.complex<4>"
+                if (backend%compile_mode) then
+                    mlir_type = "!llvm.struct<(f32, f32)>"
+                else
+                    mlir_type = "!hlfir.complex<4>"
+                end if
             case default
                 mlir_type = "i32"
             end select
