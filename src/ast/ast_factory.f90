@@ -7,7 +7,7 @@ module ast_factory
     public :: push_program, push_assignment, push_binary_op
    public :: push_call_or_subscript, push_subroutine_call, push_identifier, push_literal, push_array_literal
     public :: push_derived_type, push_declaration, push_parameter_declaration
-    public :: push_if, push_do_loop, push_do_while, push_select_case
+    public :: push_if, push_do_loop, push_do_while, push_forall, push_select_case
     public :: push_use_statement, push_include_statement, push_print_statement, &
               push_write_statement, push_read_statement
     public :: push_function_def, push_subroutine_def, push_interface_block, push_module
@@ -396,6 +396,58 @@ contains
         call arena%push(while_node, "do_while", parent_index)
         while_index = arena%size
     end function push_do_while
+
+    ! Create forall construct node and add to stack
+    function push_forall(arena, index_var, start_index, end_index, step_index, &
+              mask_index, body_indices, line, column, parent_index) result(forall_index)
+        type(ast_arena_t), intent(inout) :: arena
+        character(len=*), intent(in) :: index_var
+        integer, intent(in) :: start_index, end_index
+        integer, intent(in), optional :: step_index, mask_index
+        integer, intent(in), optional :: body_indices(:)
+        integer, intent(in), optional :: line, column, parent_index
+        integer :: forall_index
+        type(forall_node) :: forall_stmt
+        integer :: i
+
+        forall_stmt%index_var = index_var
+
+        ! Set start and end expression indices
+        if (start_index > 0 .and. start_index <= arena%size) then
+            forall_stmt%start_index = start_index
+        end if
+
+        if (end_index > 0 .and. end_index <= arena%size) then
+            forall_stmt%end_index = end_index
+        end if
+
+        ! Set optional step expression index
+        if (present(step_index)) then
+            if (step_index > 0) then
+                forall_stmt%step_index = step_index
+            end if
+        end if
+
+        ! Set optional mask expression index
+        if (present(mask_index)) then
+            if (mask_index > 0) then
+                forall_stmt%mask_index = mask_index
+            end if
+        end if
+
+        ! Set body indices
+        if (present(body_indices)) then
+            if (size(body_indices) > 0) then
+                forall_stmt%body_indices = body_indices
+            end if
+        end if
+
+        if (present(line)) forall_stmt%line = line
+        if (present(column)) forall_stmt%column = column
+
+        call arena%push(forall_stmt, "forall", parent_index)
+        forall_index = arena%size
+    end function push_forall
 
     ! Create select case node and add to stack
     function push_select_case(arena, expr_index, case_indices, line, column, parent_index) result(select_index)

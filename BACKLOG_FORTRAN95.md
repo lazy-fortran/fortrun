@@ -86,13 +86,13 @@ The MLIR backend currently supports only basic features:
 
 ### Epic 7: Control Flow
 
-#### Story 7.1: Advanced Loops ✓ (Mostly Complete)
+#### Story 7.1: Advanced Loops ✓ (COMPLETED)
 - **Test**: Do while, do concurrent, forall
 - **Implement**:
   - do_while_node ✓ (COMPLETED: Basic do-while loop generation with control flow blocks)
   - Exit and cycle statements ✓ (COMPLETED: Full exit/cycle support with proper control flow branches)
   - Named do loops ✓ (COMPLETED: Full named loop support with labels, exit/cycle with label targeting)
-  - Forall constructs (pending)
+  - Forall constructs ✓ (COMPLETED: Full forall support with parallel loops, optional masks, and proper MLIR scf.parallel generation)
 
 #### Story 7.2: Select Case
 - **Test**: Select case with various selectors
