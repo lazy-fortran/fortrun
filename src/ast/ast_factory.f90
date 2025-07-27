@@ -604,7 +604,7 @@ contains
         call arena%push(mod_node, "module_node", parent_index)
         module_index = arena%size
     end function push_module
-    
+
     ! Create STOP statement node and add to stack
     function push_stop(arena, stop_code_index, stop_message, line, column, parent_index) result(stop_index)
         type(ast_arena_t), intent(inout) :: arena
@@ -613,42 +613,42 @@ contains
         integer, intent(in), optional :: line, column, parent_index
         integer :: stop_index
         type(stop_node) :: stop_stmt
-        
+
         stop_stmt = create_stop(stop_code_index=stop_code_index, &
-                              stop_message=stop_message, &
-                              line=line, column=column)
-        
+                                stop_message=stop_message, &
+                                line=line, column=column)
+
         call arena%push(stop_stmt, "stop_node", parent_index)
         stop_index = arena%size
     end function push_stop
-    
+
     ! Create RETURN statement node and add to stack
     function push_return(arena, line, column, parent_index) result(return_index)
         type(ast_arena_t), intent(inout) :: arena
         integer, intent(in), optional :: line, column, parent_index
         integer :: return_index
         type(return_node) :: return_stmt
-        
+
         return_stmt = create_return(line=line, column=column)
-        
+
         call arena%push(return_stmt, "return_node", parent_index)
         return_index = arena%size
     end function push_return
-    
+
     ! Create CYCLE statement node and add to stack
-    function push_cycle(arena, loop_label, line, column, parent_index) result(cycle_index)
+  function push_cycle(arena, loop_label, line, column, parent_index) result(cycle_index)
         type(ast_arena_t), intent(inout) :: arena
         character(len=*), intent(in), optional :: loop_label
         integer, intent(in), optional :: line, column, parent_index
         integer :: cycle_index
         type(cycle_node) :: cycle_stmt
-        
+
         cycle_stmt = create_cycle(loop_label=loop_label, line=line, column=column)
-        
+
         call arena%push(cycle_stmt, "cycle_node", parent_index)
         cycle_index = arena%size
     end function push_cycle
-    
+
     ! Create EXIT statement node and add to stack
     function push_exit(arena, loop_label, line, column, parent_index) result(exit_index)
         type(ast_arena_t), intent(inout) :: arena
@@ -656,16 +656,16 @@ contains
         integer, intent(in), optional :: line, column, parent_index
         integer :: exit_index
         type(exit_node) :: exit_stmt
-        
+
         exit_stmt = create_exit(loop_label=loop_label, line=line, column=column)
-        
+
         call arena%push(exit_stmt, "exit_node", parent_index)
         exit_index = arena%size
     end function push_exit
-    
+
     ! Create WHERE construct node and add to stack
     function push_where(arena, mask_expr_index, where_body_indices, elsewhere_body_indices, &
-                       line, column, parent_index) result(where_index)
+                        line, column, parent_index) result(where_index)
         type(ast_arena_t), intent(inout) :: arena
         integer, intent(in) :: mask_expr_index
         integer, intent(in), optional :: where_body_indices(:)
@@ -673,12 +673,12 @@ contains
         integer, intent(in), optional :: line, column, parent_index
         integer :: where_index
         type(where_node) :: where_stmt
-        
+
         where_stmt = create_where(mask_expr_index=mask_expr_index, &
-                                where_body_indices=where_body_indices, &
-                                elsewhere_body_indices=elsewhere_body_indices, &
-                                line=line, column=column)
-        
+                                  where_body_indices=where_body_indices, &
+                                  elsewhere_body_indices=elsewhere_body_indices, &
+                                  line=line, column=column)
+
         call arena%push(where_stmt, "where_node", parent_index)
         where_index = arena%size
     end function push_where
