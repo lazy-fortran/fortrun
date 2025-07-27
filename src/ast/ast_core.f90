@@ -795,17 +795,21 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
 
     function create_subroutine_def(name, param_indices, body_indices, line, column) result(node)
         character(len=*), intent(in) :: name
-        integer, intent(in) :: param_indices(:)
-        integer, intent(in) :: body_indices(:)
+        integer, intent(in), optional :: param_indices(:)
+        integer, intent(in), optional :: body_indices(:)
         integer, intent(in), optional :: line, column
         type(subroutine_def_node) :: node
 
         node%name = name
-        if (size(param_indices) > 0) then
-            node%param_indices = param_indices
+        if (present(param_indices)) then
+            if (size(param_indices) > 0) then
+                node%param_indices = param_indices
+            end if
         end if
-        if (size(body_indices) > 0) then
-            node%body_indices = body_indices
+        if (present(body_indices)) then
+            if (size(body_indices) > 0) then
+                node%body_indices = body_indices
+            end if
         end if
         if (present(line)) node%line = line
         if (present(column)) node%column = column
