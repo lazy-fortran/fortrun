@@ -9,7 +9,7 @@ contains
                              custom_config_dir, parallel_jobs, no_wait, notebook_mode, &
                                notebook_output, standardize_only, custom_flags, &
       clear_cache, cache_info, debug_tokens, debug_ast, debug_semantic, debug_standardize, debug_codegen, &
-                               from_tokens, from_ast, from_semantic, show_version)
+          from_tokens, from_ast, from_semantic, show_version, compile_mode, output_file)
         character(len=*), intent(out) :: filename
         logical, intent(out) :: show_help
         integer, intent(out) :: verbose_level
@@ -32,6 +32,8 @@ contains
         logical, intent(out) :: from_ast
         logical, intent(out) :: from_semantic
         logical, intent(out), optional :: show_version
+        logical, intent(out), optional :: compile_mode
+        character(len=*), intent(out), optional :: output_file
 
         integer :: nargs, i, iostat
         character(len=256) :: arg
@@ -63,6 +65,12 @@ contains
         if (present(show_version)) then
             show_version = .false.
         end if
+        if (present(compile_mode)) then
+            compile_mode = .false.
+        end if
+        if (present(output_file)) then
+            output_file = ''
+        end if
         filename_found = .false.
         expecting_cache_dir = .false.
         expecting_config_dir = .false.
@@ -89,7 +97,13 @@ contains
                 custom_config_dir = trim(arg)
                 expecting_config_dir = .false.
             else if (expecting_output) then
-                notebook_output = trim(arg)
+                if (notebook_mode) then
+                    notebook_output = trim(arg)
+                else if (present(output_file)) then
+                    output_file = trim(arg)
+                else
+                    notebook_output = trim(arg)  ! fallback
+                end if
                 expecting_output = .false.
             else if (expecting_flags) then
                 if (present(custom_flags)) then
@@ -170,6 +184,10 @@ contains
                 from_ast = .true.
             else if (arg == '--from-semantic') then
                 from_semantic = .true.
+            else if (arg == '--compile') then
+                if (present(compile_mode)) then
+                    compile_mode = .true.
+                end if
             else if (arg == '-o' .or. arg == '--output') then
                 expecting_output = .true.
             else if (arg == '--flag') then
