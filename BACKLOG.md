@@ -171,9 +171,9 @@ test_compile_error_handling() {
 **Effort**: 3 days
 
 #### Acceptance Criteria
-- [ ] Abstract base type `backend_t` defined
-- [ ] Polymorphic procedure interface for code generation
-- [ ] Error handling strategy defined
+- [x] Abstract base type `backend_t` defined
+- [x] Polymorphic procedure interface for code generation
+- [x] Error handling strategy defined
 - [ ] Documentation for backend implementers
 
 #### Test Cases
