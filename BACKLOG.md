@@ -76,10 +76,10 @@ Pipeline Orchestrator → AST Module → Backend Interface → [ Fortran Backend
 **Effort**: 4 days
 
 #### Acceptance Criteria
-- [ ] Pipeline orchestrator module created
-- [ ] Backend selection logic based on command flags
-- [ ] Default to codegen backend for existing paths
-- [ ] MLIR backend selection for --compile mode
+- [x] Pipeline orchestrator module created
+- [x] Backend selection logic based on command flags
+- [x] Default to codegen backend for existing paths
+- [x] MLIR backend selection for --compile mode
 - [ ] All existing tests pass without modification
 
 #### Test Cases

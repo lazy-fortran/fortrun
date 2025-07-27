@@ -2,7 +2,8 @@ module frontend_integration
     ! Integration module for the compiler frontend
     ! Provides compatibility layer for existing tools
 
-    use frontend, only: compile_source, compilation_options_t, BACKEND_FORTRAN
+    use frontend, only: compile_source, compilation_options_t
+    use backend_constants, only: BACKEND_FORTRAN
     use debug_state, only: get_debug_flags
 
     implicit none
