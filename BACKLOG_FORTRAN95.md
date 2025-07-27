@@ -111,13 +111,13 @@ The MLIR backend currently supports only basic features:
 
 ### Epic 8: Type System
 
-#### Story 8.1: Derived Types
-- **Test**: Type definitions and usage
+#### Story 8.1: Derived Types ✓ (COMPLETED)
+- **Test**: Type definitions and usage ✓
 - **Implement**:
-  - derived_type_node
-  - Component access
-  - Type constructors
-  - Nested types
+  - derived_type_node ✓ (COMPLETED: Full derived type AST generation with component declarations)
+  - Component access ✓ (COMPLETED: Component access via "%" operator with extractvalue MLIR generation)
+  - Type constructors ✓ (COMPLETED: Type constructors as special function calls with struct initialization)
+  - Nested types ✓ (COMPLETED: Full support for types containing other derived types)
 
 #### Story 8.2: Character Strings
 - **Test**: Character declarations and operations
