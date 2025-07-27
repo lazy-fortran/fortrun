@@ -1,5 +1,29 @@
 # Fortran Compiler Project Guidelines
 
+## Compilation Mode Guidelines
+
+### New --compile Command
+The `--compile` command triggers compilation of parsed and analyzed AST to object code (.o) or executable files via MLIR and LLVM:
+
+```bash
+# Generate object file
+fortran --compile program.f90
+
+# Generate executable
+fortran --compile -o program program.f90
+```
+
+### Backend Selection
+- **Default behavior**: All existing paths use the Fortran codegen backend
+- **--compile mode**: Automatically selects the MLIR backend
+- **Architecture**: Pipeline orchestrator handles backend selection based on CLI flags
+
+### Implementation Priority
+1. **CPU-only**: Start with simplest CPU target implementation
+2. **Optimization**: Add MLIR optimization passes
+3. **GPU support**: Extend to GPU targets
+4. **Autodiff**: Integrate automatic differentiation via Enzyme
+
 ## Testing Guidelines
 
 ### Test Execution
@@ -16,7 +40,7 @@ The codebase provides tooling for test isolation:
 1. **fortran_with_isolated_cache**: Creates a command that runs fortran with an isolated cache directory
    ```fortran
    use temp_utils, only: fortran_with_isolated_cache
-   
+
    ! Create command with isolated cache
    command = fortran_with_isolated_cache('test_name') // ' <args>'
    ```
@@ -24,7 +48,7 @@ The codebase provides tooling for test isolation:
 2. **create_test_cache_dir**: Creates a unique test cache directory
    ```fortran
    use temp_utils, only: create_test_cache_dir, ensure_cache_structure
-   
+
    ! Create isolated cache for test
    test_cache_dir = create_test_cache_dir('test_name')
    call ensure_cache_structure(test_cache_dir, success)
@@ -33,7 +57,7 @@ The codebase provides tooling for test isolation:
 3. **temp_dir_manager**: Manages temporary directories with automatic cleanup
    ```fortran
    use temp_utils, only: temp_dir_manager
-   
+
    type(temp_dir_manager) :: temp_mgr
    call temp_mgr%create('test_prefix')
    ! Use temp_mgr%get_file_path('filename') to get paths

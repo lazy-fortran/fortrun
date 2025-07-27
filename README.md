@@ -26,6 +26,10 @@ fortran -v myprogram.f90
 fortran --clear-cache               # Clear all cached files
 fortran --clear-cache example.f90   # Clear cache and run
 fortran --cache-info                # Show cache statistics
+
+# Compile to object/executable (via MLIR/LLVM)
+fortran --compile program.f90       # Generate program.o
+fortran --compile -o program prog.f90  # Generate executable
 ```
 
 ## *lowercase fortran* Showcase
@@ -79,6 +83,7 @@ end function distance
 - **Notebook Mode**: Jupytext-style notebooks with figure capture (figure capture WIP)
 - **Incremental Compilation**: Only rebuilds changed files
 - **Cache Management**: CLI commands to clear cache and view statistics
+- **MLIR Compilation**: `--compile` flag for object/executable generation via MLIR/LLVM (CPU target)
 
 ## Examples
 
