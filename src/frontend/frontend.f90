@@ -15,6 +15,8 @@ module frontend
     use standardizer, only: standardize_ast
     use codegen_core, only: generate_code_from_arena, generate_code_polymorphic
     use logger, only: log_debug, log_verbose, set_verbose_level
+    use pipeline_orchestrator, only: pipeline_options_t, select_backend_from_options
+    use backend_constants
 
   use debug_utils, only: debug_output_tokens, debug_output_ast, debug_output_semantic, &
                            debug_output_standardize, debug_output_codegen
@@ -25,17 +27,11 @@ module frontend
 
     public :: compile_source, compilation_options_t
    public :: compile_from_tokens_json, compile_from_ast_json, compile_from_semantic_json
-    public :: BACKEND_FORTRAN, BACKEND_LLVM, BACKEND_C
     ! Debug functions for unit testing
     public :: find_program_unit_boundary, is_function_start, is_end_function, parse_program_unit
     public :: is_do_loop_start, is_do_while_start, is_select_case_start, is_end_do, is_end_select
     public :: is_if_then_start, is_end_if
     public :: lex_file, parse_tokens
-
-    ! Backend target enumeration
-    integer, parameter :: BACKEND_FORTRAN = 1  ! Standard Fortran (current IR)
-    integer, parameter :: BACKEND_LLVM = 2     ! LLVM IR (future)
-    integer, parameter :: BACKEND_C = 3        ! C code (future)
 
     ! Compilation options
     type :: compilation_options_t
@@ -46,6 +42,7 @@ module frontend
         logical :: debug_standardize = .false.
         logical :: debug_codegen = .false.
         logical :: optimize = .false.
+        logical :: compile_mode = .false.
         character(len=:), allocatable :: output_file
     contains
         procedure :: deep_copy => compilation_options_deep_copy
@@ -114,7 +111,27 @@ contains
         if (options%debug_standardize) call debug_output_standardize(input_file, arena, prog_index)
 
         ! Phase 5: Code Generation
-        call generate_fortran_code(arena, prog_index, code)
+        ! Select backend based on compilation options
+        block
+            type(pipeline_options_t) :: pipeline_opts
+            integer :: selected_backend
+
+            pipeline_opts%compile_mode = options%compile_mode
+            selected_backend = select_backend_from_options(pipeline_opts)
+
+            select case (selected_backend)
+            case (BACKEND_FORTRAN)
+                call generate_fortran_code(arena, prog_index, code)
+            case (BACKEND_MLIR)
+                ! MLIR backend not yet implemented
+                error_msg = "MLIR backend not yet implemented"
+                return
+            case default
+                error_msg = "Unknown backend selected"
+                return
+            end select
+        end block
+
         if (options%debug_codegen) call debug_output_codegen(input_file, code)
 
         ! Write output
@@ -1053,6 +1070,7 @@ if (options%debug_semantic) call debug_output_semantic(ast_json_file, arena, pro
         copy%debug_standardize = this%debug_standardize
         copy%debug_codegen = this%debug_codegen
         copy%optimize = this%optimize
+        copy%compile_mode = this%compile_mode
 
         if (allocated(this%output_file)) then
             copy%output_file = this%output_file
@@ -1070,6 +1088,7 @@ if (options%debug_semantic) call debug_output_semantic(ast_json_file, arena, pro
         lhs%debug_standardize = rhs%debug_standardize
         lhs%debug_codegen = rhs%debug_codegen
         lhs%optimize = rhs%optimize
+        lhs%compile_mode = rhs%compile_mode
 
         if (allocated(rhs%output_file)) then
             lhs%output_file = rhs%output_file

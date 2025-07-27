@@ -115,7 +115,8 @@ contains
     end subroutine test_do_while_statement
 
     function compile_and_check(input_code, expected_output) result(success)
-        use frontend, only: compile_source, compilation_options_t, BACKEND_FORTRAN
+        use frontend, only: compile_source, compilation_options_t
+        use backend_constants, only: BACKEND_FORTRAN
         character(len=*), intent(in) :: input_code, expected_output
         logical :: success
 
@@ -127,7 +128,7 @@ contains
         success = .false.
 
         ! Create temporary input file
-temp_input = create_temp_file('fortran_test_frontend_stmt', '.f')
+        temp_input = create_temp_file('fortran_test_frontend_stmt', '.f')
         open (newunit=unit, file=temp_input, status='replace', action='write')
         write (unit, '(a)') input_code
         close (unit)
