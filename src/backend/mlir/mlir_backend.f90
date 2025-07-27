@@ -817,69 +817,84 @@ contains
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
         character(len=:), allocatable :: arg_mlir, format_str
+        character(len=:), allocatable :: buffer_var, status_var, format_desc_var
+        character(len=:), allocatable :: converted_var, zero_var, c0_var
         integer :: i
 
         mlir = ""
 
-        ! Handle different format types
-        if (trim(node%format_spec) == "*") then
-            ! List-directed output (print *)
-            format_str = "list_directed"
-        else
-            ! Formatted output with specific format
-            format_str = trim(node%format_spec)
+        ! 1. Allocate I/O buffer
+        backend%ssa_counter = backend%ssa_counter + 1
+        buffer_var = "%"//int_to_str(backend%ssa_counter)
+        mlir = mlir//indent_str//buffer_var//" = memref.alloca() : memref<1024xi8>"//new_line('a')
+
+        ! 2. Allocate status variable for error handling
+        backend%ssa_counter = backend%ssa_counter + 1
+        status_var = "%"//int_to_str(backend%ssa_counter)
+mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_line('a')
+
+        ! 3. Initialize status to zero
+        backend%ssa_counter = backend%ssa_counter + 1
+        zero_var = "%"//int_to_str(backend%ssa_counter)
+        mlir = mlir//indent_str//zero_var//" = arith.constant 0 : i32"//new_line('a')
+        backend%ssa_counter = backend%ssa_counter + 1
+        c0_var = "%"//int_to_str(backend%ssa_counter)
+        mlir = mlir//indent_str//c0_var//" = arith.constant 0 : index"//new_line('a')
+        mlir = mlir//indent_str//"memref.store "//zero_var//", "//status_var//"["//c0_var//"] : memref<1xi32>"//new_line('a')
+
+        ! 4. Parse format descriptor if present
+        if (trim(node%format_spec) /= "*") then
+            backend%ssa_counter = backend%ssa_counter + 1
+            format_desc_var = "%"//int_to_str(backend%ssa_counter)
+            mlir = mlir//indent_str//format_desc_var//" = call @fortran_format_parse("
+            mlir = mlir//'"'//trim(node%format_spec)//'"'//") : (!llvm.ptr<i8>) -> !llvm.ptr<i8>"//new_line('a')
         end if
 
-        ! Generate arguments
+        ! 5. Process each argument with proper type handling
         if (allocated(node%arg_indices) .and. size(node%arg_indices) > 0) then
             do i = 1, size(node%arg_indices)
                if (node%arg_indices(i) > 0 .and. node%arg_indices(i) <= arena%size) then
-                    ! Generate the argument value first
+                    ! Generate the argument expression
     arg_mlir = generate_mlir_expression(backend, arena, node%arg_indices(i), indent_str)
+                    mlir = mlir//arg_mlir
 
-                    ! Get the SSA value that was just generated
-                    ! The arg_mlir contains the definition, we need the SSA value
                     select type (arg_node => arena%entries(node%arg_indices(i))%node)
                     type is (literal_node)
-                        ! Include the literal definition first, then use the SSA value
-                        mlir = mlir//arg_mlir
-
-                        ! Generate runtime call for print statement
-                        if (trim(format_str) == "list_directed") then
-                            ! For list-directed output, use a generic print runtime call
-  mlir = mlir//indent_str//"call @fortran_print("//trim(backend%last_ssa_value)//") : ("
-
-                            if (arg_node%literal_kind == LITERAL_INTEGER) then
-                                mlir = mlir//"i32"
-                            else
-                                mlir = mlir//"!llvm.ptr<i8>"  ! String literals
-                            end if
-
-                            mlir = mlir//") -> ()"//new_line('a')
-                        else
-                            ! For formatted output, include format in the call
-                            mlir = mlir//indent_str//"call @fortran_print_formatted("
-     mlir = mlir//'"'//trim(format_str)//'"'//", "//trim(backend%last_ssa_value)//") : "
-                            mlir = mlir//"(!llvm.ptr<i8>, i32) -> ()"//new_line('a')
-                        end if
+                        select case (arg_node%literal_kind)
+                        case (LITERAL_INTEGER)
+                            ! Convert integer to string for I/O
+                            backend%ssa_counter = backend%ssa_counter + 1
+                            converted_var = "%"//int_to_str(backend%ssa_counter)
+            mlir = mlir//indent_str//converted_var//" = call @fortran_io_i32_to_string("
+                            mlir = mlir//trim(backend%last_ssa_value)//", "//buffer_var//") : (i32, memref<1024xi8>) -> i32"//new_line('a')
+                        case (LITERAL_STRING)
+                            ! Copy string to buffer
+                           mlir = mlir//indent_str//"call @fortran_io_string_to_buffer("
+                            mlir = mlir//trim(backend%last_ssa_value)//", "//buffer_var//") : (!llvm.ptr<i8>, memref<1024xi8>) -> ()"//new_line('a')
+                        case default
+                            ! Generic conversion
+                          mlir = mlir//indent_str//"call @fortran_io_generic_to_buffer("
+                            mlir = mlir//trim(backend%last_ssa_value)//", "//buffer_var//") : (!llvm.ptr<i8>, memref<1024xi8>) -> ()"//new_line('a')
+                        end select
                     class default
-                        ! For non-literal nodes, generate them inline
-                        mlir = mlir//arg_mlir
-
-                        if (trim(format_str) == "list_directed") then
-                            mlir = mlir//indent_str//"call @fortran_print("//trim(backend%last_ssa_value)//") : (i32) -> ()"//new_line('a')
-                        else
-                            mlir = mlir//indent_str//"call @fortran_print_formatted("
-     mlir = mlir//'"'//trim(format_str)//'"'//", "//trim(backend%last_ssa_value)//") : "
-                            mlir = mlir//"(!llvm.ptr<i8>, i32) -> ()"//new_line('a')
-                        end if
+                        ! Handle other node types
+                        mlir = mlir//indent_str//"call @fortran_io_value_to_buffer("
+                        mlir = mlir//trim(backend%last_ssa_value)//", "//buffer_var//") : (i32, memref<1024xi8>) -> ()"//new_line('a')
                     end select
                 end if
             end do
-        else
-            ! Empty print statement (newline only)
-            mlir = indent_str//"call @fortran_print_newline() : () -> ()"//new_line('a')
         end if
+
+        ! 6. Flush buffer to stdout with error checking
+        mlir = mlir//indent_str//"call @fortran_io_flush_stdout("//buffer_var//", "//status_var//") : "
+        mlir = mlir//"(memref<1024xi8>, memref<1xi32>) -> ()"//new_line('a')
+
+        ! 7. Check status and handle errors
+ mlir = mlir//generate_io_error_check(backend, status_var, zero_var, c0_var, indent_str)
+
+        ! 8. Deallocate buffer and status
+        mlir = mlir//indent_str//"memref.dealloca "//buffer_var//" : memref<1024xi8>"//new_line('a')
+        mlir = mlir//indent_str//"memref.dealloca "//status_var//" : memref<1xi32>"//new_line('a')
     end function generate_mlir_print_statement
 
     ! Generate MLIR for write statement
@@ -889,68 +904,92 @@ contains
         type(write_statement_node), intent(in) :: node
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
-        character(len=:), allocatable :: arg_mlir, format_str, unit_str
+        character(len=:), allocatable :: arg_mlir, unit_var, buffer_var, status_var
+       character(len=:), allocatable :: format_desc_var, converted_var, zero_var, c0_var
         integer :: i
 
         mlir = ""
 
-        ! Get unit specifier
-        unit_str = trim(node%unit_spec)
+        ! 1. Get or allocate file unit descriptor
+        backend%ssa_counter = backend%ssa_counter + 1
+        unit_var = "%"//int_to_str(backend%ssa_counter)
+        mlir = mlir//indent_str//unit_var//" = arith.constant "//trim(node%unit_spec)//" : i32"//new_line('a')
 
-        ! Handle different format types
+        ! 2. Check if unit is open, open if necessary
+        mlir = mlir//indent_str//"call @fortran_unit_check_open("//unit_var//") : (i32) -> ()"//new_line('a')
+
+        ! 3. Allocate I/O buffer
+        backend%ssa_counter = backend%ssa_counter + 1
+        buffer_var = "%"//int_to_str(backend%ssa_counter)
+        mlir = mlir//indent_str//buffer_var//" = memref.alloca() : memref<4096xi8>"//new_line('a')
+
+        ! 4. Allocate status variable
+        backend%ssa_counter = backend%ssa_counter + 1
+        status_var = "%"//int_to_str(backend%ssa_counter)
+mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_line('a')
+
+        ! Initialize status to zero
+        backend%ssa_counter = backend%ssa_counter + 1
+        zero_var = "%"//int_to_str(backend%ssa_counter)
+        mlir = mlir//indent_str//zero_var//" = arith.constant 0 : i32"//new_line('a')
+        backend%ssa_counter = backend%ssa_counter + 1
+        c0_var = "%"//int_to_str(backend%ssa_counter)
+        mlir = mlir//indent_str//c0_var//" = arith.constant 0 : index"//new_line('a')
+        mlir = mlir//indent_str//"memref.store "//zero_var//", "//status_var//"["//c0_var//"] : memref<1xi32>"//new_line('a')
+
+        ! 5. Parse format descriptor if present
         if (allocated(node%format_spec)) then
-            format_str = trim(node%format_spec)
-        else
-            format_str = "list_directed"
+            backend%ssa_counter = backend%ssa_counter + 1
+            format_desc_var = "%"//int_to_str(backend%ssa_counter)
+            mlir = mlir//indent_str//format_desc_var//" = call @fortran_format_parse("
+            mlir = mlir//'"'//trim(node%format_spec)//'"'//") : (!llvm.ptr<i8>) -> !llvm.ptr<i8>"//new_line('a')
         end if
 
-        ! Generate arguments
+        ! 6. Process arguments with proper type conversion
         if (allocated(node%arg_indices) .and. size(node%arg_indices) > 0) then
             do i = 1, size(node%arg_indices)
                if (node%arg_indices(i) > 0 .and. node%arg_indices(i) <= arena%size) then
-                    ! Generate the argument value first
+                    ! Generate the argument expression
     arg_mlir = generate_mlir_expression(backend, arena, node%arg_indices(i), indent_str)
+                    mlir = mlir//arg_mlir
 
                     select type (arg_node => arena%entries(node%arg_indices(i))%node)
                     type is (literal_node)
-                        ! Include the literal definition first, then use the SSA value
-                        mlir = mlir//arg_mlir
-
-                        ! Generate runtime call for write statement
-                        if (trim(format_str) == "list_directed") then
-                            mlir = mlir//indent_str//"call @fortran_write("//trim(unit_str)//", "//trim(backend%last_ssa_value)//") : "
-
-                            if (arg_node%literal_kind == LITERAL_INTEGER) then
-                                mlir = mlir//"(i32, i32"
-                            else
-                                mlir = mlir//"(i32, !llvm.ptr<i8>"
-                            end if
-
-                            mlir = mlir//") -> ()"//new_line('a')
-                        else
-                            ! For formatted output, include format in the call
-         mlir = mlir//indent_str//"call @fortran_write_formatted("//trim(unit_str)//", "
-     mlir = mlir//'"'//trim(format_str)//'"'//", "//trim(backend%last_ssa_value)//") : "
-                           mlir = mlir//"(i32, !llvm.ptr<i8>, i32) -> ()"//new_line('a')
-                        end if
+                        select case (arg_node%literal_kind)
+                        case (LITERAL_INTEGER)
+                            ! Convert integer to string for I/O
+                            backend%ssa_counter = backend%ssa_counter + 1
+                            converted_var = "%"//int_to_str(backend%ssa_counter)
+            mlir = mlir//indent_str//converted_var//" = call @fortran_io_i32_to_string("
+                            mlir = mlir//trim(backend%last_ssa_value)//", "//buffer_var//") : (i32, memref<4096xi8>) -> i32"//new_line('a')
+                        case (LITERAL_STRING)
+                            ! Copy string to buffer
+                           mlir = mlir//indent_str//"call @fortran_io_string_to_buffer("
+                            mlir = mlir//trim(backend%last_ssa_value)//", "//buffer_var//") : (!llvm.ptr<i8>, memref<4096xi8>) -> ()"//new_line('a')
+                        case default
+                            ! Generic conversion
+                          mlir = mlir//indent_str//"call @fortran_io_generic_to_buffer("
+                            mlir = mlir//trim(backend%last_ssa_value)//", "//buffer_var//") : (!llvm.ptr<i8>, memref<4096xi8>) -> ()"//new_line('a')
+                        end select
                     class default
-                        ! For non-literal nodes, generate them inline
-                        mlir = mlir//arg_mlir
-
-                        if (trim(format_str) == "list_directed") then
-                            mlir = mlir//indent_str//"call @fortran_write("//trim(unit_str)//", "//trim(backend%last_ssa_value)//") : (i32, i32) -> ()"//new_line('a')
-                        else
-         mlir = mlir//indent_str//"call @fortran_write_formatted("//trim(unit_str)//", "
-     mlir = mlir//'"'//trim(format_str)//'"'//", "//trim(backend%last_ssa_value)//") : "
-                           mlir = mlir//"(i32, !llvm.ptr<i8>, i32) -> ()"//new_line('a')
-                        end if
+                        ! Handle other node types
+                        mlir = mlir//indent_str//"call @fortran_io_value_to_buffer("
+                        mlir = mlir//trim(backend%last_ssa_value)//", "//buffer_var//") : (i32, memref<4096xi8>) -> ()"//new_line('a')
                     end select
                 end if
             end do
-        else
-            ! Empty write statement (newline only)
-            mlir = indent_str//"call @fortran_write_newline("//trim(unit_str)//") : (i32) -> ()"//new_line('a')
         end if
+
+        ! 7. Write buffer to file unit
+        mlir = mlir//indent_str//"call @fortran_unit_write("//unit_var//", "//buffer_var//", "//status_var//") : "
+        mlir = mlir//"(i32, memref<4096xi8>, memref<1xi32>) -> ()"//new_line('a')
+
+        ! 8. Check status and handle errors
+ mlir = mlir//generate_io_error_check(backend, status_var, zero_var, c0_var, indent_str)
+
+        ! 9. Cleanup
+        mlir = mlir//indent_str//"memref.dealloca "//buffer_var//" : memref<4096xi8>"//new_line('a')
+        mlir = mlir//indent_str//"memref.dealloca "//status_var//" : memref<1xi32>"//new_line('a')
     end function generate_mlir_write_statement
 
     ! Generate MLIR for read statement
@@ -960,52 +999,66 @@ contains
         type(read_statement_node), intent(in) :: node
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
-        character(len=:), allocatable :: var_mlir, format_str, unit_str
+        character(len=:), allocatable :: unit_var, buffer_var, status_var
+        character(len=:), allocatable :: format_desc_var, zero_var, c0_var
         integer :: i
 
         mlir = ""
 
-        ! Get unit specifier
-        unit_str = trim(node%unit_spec)
+        ! 1. Get file unit
+        backend%ssa_counter = backend%ssa_counter + 1
+        unit_var = "%"//int_to_str(backend%ssa_counter)
+        mlir = mlir//indent_str//unit_var//" = arith.constant "//trim(node%unit_spec)//" : i32"//new_line('a')
 
-        ! Handle different format types
-        if (allocated(node%format_spec)) then
-            format_str = trim(node%format_spec)
-        else
-            format_str = "list_directed"
-        end if
+        ! 2. Check if unit is open
+        mlir = mlir//indent_str//"call @fortran_unit_check_open("//unit_var//") : (i32) -> ()"//new_line('a')
 
-        ! Generate variables to read into
+        ! 3. Allocate read buffer
+        backend%ssa_counter = backend%ssa_counter + 1
+        buffer_var = "%"//int_to_str(backend%ssa_counter)
+        mlir = mlir//indent_str//buffer_var//" = memref.alloca() : memref<4096xi8>"//new_line('a')
+
+        ! 4. Allocate status variable
+        backend%ssa_counter = backend%ssa_counter + 1
+        status_var = "%"//int_to_str(backend%ssa_counter)
+mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_line('a')
+
+        ! Initialize status to zero
+        backend%ssa_counter = backend%ssa_counter + 1
+        zero_var = "%"//int_to_str(backend%ssa_counter)
+        mlir = mlir//indent_str//zero_var//" = arith.constant 0 : i32"//new_line('a')
+        backend%ssa_counter = backend%ssa_counter + 1
+        c0_var = "%"//int_to_str(backend%ssa_counter)
+        mlir = mlir//indent_str//c0_var//" = arith.constant 0 : index"//new_line('a')
+        mlir = mlir//indent_str//"memref.store "//zero_var//", "//status_var//"["//c0_var//"] : memref<1xi32>"//new_line('a')
+
+        ! 5. Read from unit into buffer
+        mlir = mlir//indent_str//"call @fortran_unit_read("//unit_var//", "//buffer_var//", "//status_var//") : "
+        mlir = mlir//"(i32, memref<4096xi8>, memref<1xi32>) -> ()"//new_line('a')
+
+        ! 6. Check for EOF or errors
+ mlir = mlir//generate_io_error_check(backend, status_var, zero_var, c0_var, indent_str)
+
+        ! 7. Parse buffer according to format and store in variables
         if (allocated(node%var_indices) .and. size(node%var_indices) > 0) then
             do i = 1, size(node%var_indices)
                if (node%var_indices(i) > 0 .and. node%var_indices(i) <= arena%size) then
-                    ! Generate the variable reference
-    var_mlir = generate_mlir_expression(backend, arena, node%var_indices(i), indent_str)
-
                     select type (var_node => arena%entries(node%var_indices(i))%node)
                     type is (identifier_node)
-                        ! For variables, we need to get a reference to them
-                        ! Generate runtime call for read statement
-                        if (trim(format_str) == "list_directed") then
-                    mlir = mlir//indent_str//"call @fortran_read("//trim(unit_str)//", "
-                            mlir = mlir//'"'//trim(var_node%name)//'"'//") : (i32, !llvm.ptr<i8>) -> ()"//new_line('a')
-                        else
-                            ! For formatted input, include format in the call
-          mlir = mlir//indent_str//"call @fortran_read_formatted("//trim(unit_str)//", "
-    mlir = mlir//'"'//trim(format_str)//'"'//", "//'"'//trim(var_node%name)//'"'//") : "
-                 mlir = mlir//"(i32, !llvm.ptr<i8>, !llvm.ptr<i8>) -> ()"//new_line('a')
-                        end if
+                        ! Generate code to parse buffer and store in variable
+          mlir = mlir//indent_str//"call @fortran_io_parse_and_store("//buffer_var//", "
+                        mlir = mlir//'"'//trim(var_node%name)//'"'//") : (memref<4096xi8>, !llvm.ptr<i8>) -> ()"//new_line('a')
                     class default
-                        ! For other node types, generate generic read
-                    mlir = mlir//indent_str//"call @fortran_read("//trim(unit_str)//", "
-                mlir = mlir//"%read_target) : (i32, !llvm.ptr<i8>) -> ()"//new_line('a')
+                        ! Generic variable handling
+                        mlir = mlir//indent_str//"call @fortran_io_parse_generic("//buffer_var//") : (memref<4096xi8>) -> ()"//new_line('a')
                     end select
                 end if
             end do
-        else
-            ! Empty read statement
-            mlir = indent_str//"call @fortran_read_line("//trim(unit_str)//") : (i32) -> ()"//new_line('a')
         end if
+
+        ! 8. Cleanup
+        mlir = mlir//indent_str//"memref.dealloca "//buffer_var//" : memref<4096xi8>"//new_line('a')
+        mlir = mlir//indent_str//"memref.dealloca "//status_var//" : memref<1xi32>"//new_line('a')
     end function generate_mlir_read_statement
 
     ! Generate MLIR for module node
@@ -1216,5 +1269,40 @@ contains
             end if
         end if
     end function generate_mlir_call_or_subscript
+
+    ! Helper function to generate I/O error checking
+    function generate_io_error_check(backend, status_var, zero_var, c0_var, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        character(len=*), intent(in) :: status_var, zero_var, c0_var, indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: status_val, cond_var
+
+        mlir = ""
+
+        ! Load status value
+        backend%ssa_counter = backend%ssa_counter + 1
+        status_val = "%"//int_to_str(backend%ssa_counter)
+        mlir = mlir//indent_str//status_val//" = memref.load "//status_var//"["//c0_var//"] : memref<1xi32>"//new_line('a')
+
+        ! Check if status is non-zero (error)
+        backend%ssa_counter = backend%ssa_counter + 1
+        cond_var = "%"//int_to_str(backend%ssa_counter)
+        mlir = mlir//indent_str//cond_var//" = arith.cmpi ne, "//status_val//", "//zero_var//" : i32"//new_line('a')
+
+        ! Conditional branch
+  mlir = mlir//indent_str//"cf.cond_br "//cond_var//", ^io_error, ^io_ok"//new_line('a')
+
+        ! Error block
+        mlir = mlir//indent_str//"^io_error:"//new_line('a')
+        mlir = mlir//indent_str//"  call @fortran_io_error_handler("//status_val//") : (i32) -> ()"//new_line('a')
+        mlir = mlir//indent_str//"  cf.br ^io_end"//new_line('a')
+
+        ! OK block
+        mlir = mlir//indent_str//"^io_ok:"//new_line('a')
+        mlir = mlir//indent_str//"  cf.br ^io_end"//new_line('a')
+
+        ! End block
+        mlir = mlir//indent_str//"^io_end:"//new_line('a')
+    end function generate_io_error_check
 
 end module mlir_backend

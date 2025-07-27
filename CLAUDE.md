@@ -27,8 +27,12 @@ fortran --compile -o program program.f90
 ## Testing Guidelines
 
 ### Test Execution
-The correct command to run tests is:
+The correct commands to run tests are:
 ```bash
+# Run all tests using fpm
+fpm test
+
+# Run tests using the fortran executable with specific options
 OMP_NUM_THREADS=24 fpm run fortran -- --test
 ```
 
