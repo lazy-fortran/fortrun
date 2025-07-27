@@ -322,10 +322,10 @@ test_loop_generation() {
 **Effort**: 4 days
 
 #### Acceptance Criteria
-- [ ] Fortran types mapped to FIR types
-- [ ] Array types and memory references
-- [ ] Character string handling
-- [ ] Type conversion operations
+- [x] Fortran types mapped to FIR types
+- [x] Array types and memory references
+- [x] Character string handling
+- [x] Type conversion operations
 
 #### Test Cases
 ```bash
