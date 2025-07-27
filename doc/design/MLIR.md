@@ -18,19 +18,38 @@
 
 **3. Backend Architecture Integration**
 
-The MLIR backend will be integrated through a backend abstraction layer:
+The MLIR backend will be integrated through a modular architecture with pipeline orchestration:
 
 ```text
-AST Arena → Backend Interface → [ Fortran Backend ]
-                              → [ MLIR Backend   ]
-                              → [ C Backend      ]
+Pipeline Orchestrator → AST Module → Backend Interface → [ Fortran Backend ]
+                                                       → [ MLIR Backend   ]
+                                                       → [ C Backend      ]
 ```
 
-**Backend Interface Requirements:**
+**Architecture Components:**
+
+**Pipeline Orchestrator:**
+- Handles backend selection based on CLI flags
+- Routes `--compile` flag to MLIR backend
+- Maintains default codegen backend for existing paths
+- Manages compilation workflow and output generation
+
+**AST Module:**
+- Backend-agnostic AST representation
+- Extracted from frontend as standalone module
+- Shared by all backends for consistent processing
+- No circular dependencies with frontend or backends
+
+**Backend Interface:**
 - Polymorphic dispatch based on compilation options
 - Shared AST traversal utilities
 - Backend-specific emission logic
 - Test harness support for validation
+
+**CLI Integration:**
+- `fortran program.f90` - Uses default Fortran codegen backend
+- `fortran --compile program.f90` - Uses MLIR backend to generate object file
+- `fortran --compile -o program program.f90` - Uses MLIR backend to generate executable
 
 **4. High‑Level Pipeline**
 
@@ -109,7 +128,7 @@ module {
 2. **LLVM IR→Object**
    ```bash
    clang -c module.ll -o module.o \        # or llc+gcc
-         `llvm-config --cflags --ldflags --libs` 
+         `llvm-config --cflags --ldflags --libs`
    ```
 3. **Link**
    ```bash
@@ -189,7 +208,35 @@ module {
   ```
 - Use Enzyme's test suite to validate gradients at MLIR level.
 
-**13. Test-Driven Development Strategy**
+**13. Implementation Phases**
+
+The MLIR backend will be implemented in clearly defined phases:
+
+**Phase 1: CPU-Only Implementation**
+- Focus on simplest possible CPU target generation
+- Basic FIR emission without optimizations
+- LLVM IR lowering and object file generation
+- Executable linking with minimal runtime
+
+**Phase 2: Optimization Support**
+- Integration with MLIR optimization passes
+- CPU-specific optimizations
+- Performance benchmarking infrastructure
+- Comparison with existing codegen backend
+
+**Phase 3: GPU Support**
+- SPIR-V dialect generation for GPU kernels
+- Host-device memory management
+- Kernel dispatch infrastructure
+- GPU-specific optimizations
+
+**Phase 4: Automatic Differentiation**
+- Enzyme AD integration
+- Gradient function generation
+- AD validation against analytical gradients
+- Combined CPU/GPU AD support
+
+**14. Test-Driven Development Strategy**
 
 The MLIR backend implementation will follow a comprehensive test-driven development approach:
 
@@ -222,4 +269,3 @@ The MLIR backend implementation will follow a comprehensive test-driven developm
 ---
 
 *End of Updated Design Document*
-
