@@ -28,7 +28,7 @@ module backend_interface
         subroutine generate_code_interface(this, arena, prog_index, options, &
                                            output, error_msg)
             import :: backend_t, ast_arena_t, backend_options_t
-            class(backend_t), intent(in) :: this
+            class(backend_t), intent(inout) :: this
             type(ast_arena_t), intent(in) :: arena
             integer, intent(in) :: prog_index
             type(backend_options_t), intent(in) :: options

@@ -281,11 +281,11 @@ test_simple_function_generation() {
 **Effort**: 8 days
 
 #### Acceptance Criteria
-- [ ] All AST node types mapped to FIR constructs
-- [ ] Variable declarations (`fir.alloca`, `fir.global`)
-- [ ] Arithmetic operations (`arith.*` dialect)
-- [ ] Control flow (`scf.for`, `scf.if`)
-- [ ] Function calls (`fir.call`)
+- [x] All AST node types mapped to FIR constructs
+- [x] Variable declarations (`fir.alloca`, `fir.global`)
+- [x] Arithmetic operations (`arith.*` dialect)
+- [x] Control flow (`scf.for`, `scf.if`)
+- [x] Function calls (`fir.call`)
 
 #### Test Cases
 ```bash
