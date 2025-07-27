@@ -1015,38 +1015,63 @@ contains
         type(module_node), intent(in) :: node
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
-        character(len=:), allocatable :: decl_mlir, proc_mlir
+        character(len=:), allocatable :: decl_mlir, proc_mlir, inner_indent
         integer :: i
 
         mlir = ""
+        inner_indent = indent_str//"  "
 
-        ! Generate module comment and structure
-        mlir = indent_str//"// Module: "//trim(node%name)//new_line('a')
+        ! Generate module scope with proper symbol namespacing
+        ! Instead of MLIR modules, use namespaced symbols within the main module
+        mlir = indent_str//"// ======== Fortran Module: "//trim(node%name)//" ========="//new_line('a')
 
-        ! Generate module declarations
+        ! Generate module variable declarations as global variables with module prefix
         if (allocated(node%declaration_indices)) then
-            mlir = mlir//indent_str//"// Module declarations"//new_line('a')
+            mlir = mlir//indent_str//"// Module variables"//new_line('a')
             do i = 1, size(node%declaration_indices)
                 if (node%declaration_indices(i) > 0 .and. node%declaration_indices(i) <= arena%size) then
-                    decl_mlir = generate_mlir_node(backend, arena, node%declaration_indices(i), len(indent_str)/2)
-                    mlir = mlir//decl_mlir
+              select type (decl_node => arena%entries(node%declaration_indices(i))%node)
+                    type is (declaration_node)
+                        ! Generate global variable with module prefix for proper namespacing
+                        mlir = mlir//indent_str//"memref.global @"//trim(node%name)//"_"//trim(decl_node%var_name)//" : "
+               if (decl_node%is_array .and. allocated(decl_node%dimension_indices)) then
+                            mlir = mlir//fortran_array_to_mlir_type(backend%compile_mode, arena, decl_node, indent_str)
+                        else
+            mlir = mlir//fortran_to_mlir_type(decl_node%type_name, decl_node%kind_value)
+                        end if
+                        mlir = mlir//new_line('a')
+                    class default
+                        ! Other declarations (parameters, etc.)
+                        decl_mlir = generate_mlir_node(backend, arena, node%declaration_indices(i), len(indent_str)/2)
+                        mlir = mlir//decl_mlir
+                    end select
                 end if
             end do
         end if
 
-        ! Generate module procedures if contains section exists
+        ! Generate module procedures with proper namespacing
         if (node%has_contains .and. allocated(node%procedure_indices)) then
-       mlir = mlir//indent_str//"// Module procedures (contains section)"//new_line('a')
+            mlir = mlir//indent_str//"// Module procedures"//new_line('a')
             do i = 1, size(node%procedure_indices)
    if (node%procedure_indices(i) > 0 .and. node%procedure_indices(i) <= arena%size) then
-                    proc_mlir = generate_mlir_node(backend, arena, node%procedure_indices(i), len(indent_str)/2)
-                    mlir = mlir//proc_mlir
+                select type (proc_node => arena%entries(node%procedure_indices(i))%node)
+                    type is (function_def_node)
+                        ! Generate function with module scope (TODO: add proper namespacing)
+               proc_mlir = generate_mlir_function(backend, arena, proc_node, indent_str)
+                        mlir = mlir//proc_mlir
+                    type is (subroutine_def_node)
+                        ! Generate subroutine with module scope (TODO: add proper namespacing)
+             proc_mlir = generate_mlir_subroutine(backend, arena, proc_node, indent_str)
+                        mlir = mlir//proc_mlir
+                    class default
+                        proc_mlir = generate_mlir_node(backend, arena, node%procedure_indices(i), len(indent_str)/2)
+                        mlir = mlir//proc_mlir
+                    end select
                 end if
             end do
         end if
 
-        ! For now, we don't generate separate MLIR modules since Fortran modules
-        ! are more like namespaces and their contents are included in the main module
+        mlir = mlir//indent_str//"// ======== End Module: "//trim(node%name)//" ========="//new_line('a')
     end function generate_mlir_module_node
 
     ! Generate MLIR for use statement
@@ -1060,29 +1085,38 @@ contains
 
         mlir = ""
 
-        ! Generate import comment - MLIR doesn't have direct module imports like Fortran
-        ! but we can generate comments to document dependencies
-        mlir = indent_str//"// use "//trim(node%module_name)
+        ! Generate symbol import declarations
+        ! In MLIR, we need to declare external symbols that will be resolved at link time
+        mlir = mlir//indent_str//"// Import from module: "//trim(node%module_name)//new_line('a')
 
         if (node%has_only .and. allocated(node%only_list)) then
-            mlir = mlir//", only: "
+            ! Generate explicit symbol imports for "only" clause
             do i = 1, size(node%only_list)
-                if (i > 1) mlir = mlir//", "
-                mlir = mlir//trim(node%only_list(i)%s)
+                ! Generate external function/variable declarations
+                mlir = mlir//indent_str//"func.func private @"//trim(node%module_name)//"_"//trim(node%only_list(i)%s)
+                mlir = mlir//"() -> i32"//new_line('a')
+            end do
+        else
+            ! Generate wildcard import comment - requires module symbol table analysis
+            mlir = mlir//indent_str//"// Import all public symbols from @"//trim(node%module_name)//new_line('a')
+
+            ! In a complete implementation, we would:
+            ! 1. Look up the module's symbol table
+            ! 2. Import all public symbols
+            ! 3. Generate appropriate func.func declarations
+            ! For now, generate a placeholder for common module symbols
+            mlir = mlir//indent_str//"// TODO: Resolve all public symbols from module "//trim(node%module_name)//new_line('a')
+        end if
+
+        ! Handle renames by generating local aliases
+        if (allocated(node%rename_list) .and. size(node%rename_list) > 0) then
+            mlir = mlir//indent_str//"// Symbol renames (aliases)"//new_line('a')
+            do i = 1, size(node%rename_list)
+                ! The rename_list contains rename specifications (format: "local_name => use_name")
+                ! For now, generate placeholder alias comments
+                mlir = mlir//indent_str//"// TODO: Parse and implement rename: "//trim(node%rename_list(i)%s)//new_line('a')
             end do
         end if
-
-        if (allocated(node%rename_list) .and. size(node%rename_list) > 0) then
-            mlir = mlir//" (with renames)"
-        end if
-
-        mlir = mlir//new_line('a')
-
-        ! In a full implementation, we would:
-        ! 1. Resolve the module symbols
-        ! 2. Import the necessary declarations
-        ! 3. Handle visibility and name mapping
-        ! For now, we just generate a comment
     end function generate_mlir_use_statement
 
     ! Generate MLIR for call_or_subscript node (handles array access and function calls)
