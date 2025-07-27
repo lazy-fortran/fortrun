@@ -10,6 +10,7 @@ module backend_interface
     type :: backend_options_t
         logical :: optimize = .false.
         logical :: debug_info = .false.
+        logical :: compile_mode = .false.
         character(len=:), allocatable :: target
         character(len=:), allocatable :: output_file
     end type backend_options_t
