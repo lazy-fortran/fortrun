@@ -111,25 +111,42 @@ contains
         if (options%debug_standardize) call debug_output_standardize(input_file, arena, prog_index)
 
         ! Phase 5: Code Generation
-        ! Select backend based on compilation options
+        ! Use new backend factory for code generation
         block
+            use backend_factory, only: create_backend
+            use backend_interface, only: backend_options_t, backend_t
+
             type(pipeline_options_t) :: pipeline_opts
             integer :: selected_backend
+            class(backend_t), allocatable :: backend_instance
+            type(backend_options_t) :: backend_opts
+            character(len=256) :: backend_error_msg
 
             pipeline_opts%compile_mode = options%compile_mode
             selected_backend = select_backend_from_options(pipeline_opts)
 
+            ! Map backend constants to backend type names
             select case (selected_backend)
             case (BACKEND_FORTRAN)
-                call generate_fortran_code(arena, prog_index, code)
+                call create_backend("fortran", backend_instance, backend_error_msg)
             case (BACKEND_MLIR)
-                ! MLIR backend not yet implemented
-                error_msg = "MLIR backend not yet implemented"
-                return
+                call create_backend("mlir", backend_instance, backend_error_msg)
             case default
                 error_msg = "Unknown backend selected"
                 return
             end select
+
+            if (len_trim(backend_error_msg) > 0) then
+                error_msg = backend_error_msg
+                return
+            end if
+
+            ! Set up backend options
+            backend_opts%compile_mode = options%compile_mode
+            backend_opts%optimize = .true.  ! Enable optimization by default
+
+            ! Generate code using the backend
+   call backend_instance%generate_code(arena, prog_index, backend_opts, code, error_msg)
         end block
 
         if (options%debug_codegen) call debug_output_codegen(input_file, code)

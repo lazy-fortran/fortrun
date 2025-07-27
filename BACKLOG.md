@@ -351,10 +351,10 @@ test_array_types() {
 **Effort**: 3 days
 
 #### Acceptance Criteria
-- [ ] Integration with `mlir-opt` optimization passes
-- [ ] Configurable optimization levels
-- [ ] Pass pipeline validation
-- [ ] Performance benchmarking
+- [x] Integration with `mlir-opt` optimization passes
+- [x] Configurable optimization levels
+- [x] Pass pipeline validation
+- [x] Performance benchmarking
 
 #### Test Cases
 ```bash
