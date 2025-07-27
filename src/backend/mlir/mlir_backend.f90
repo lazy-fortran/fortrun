@@ -399,7 +399,7 @@ contains
         end if
 
         ! Generate parameter list
-        param_list = generate_function_parameter_list(backend, arena, node%param_indices)
+       param_list = generate_function_parameter_list(backend, arena, node%param_indices)
 
         ! Generate function signature with AD attributes if enabled
         ! Always use func.func - LLVM lowering happens during mlir-translate
@@ -435,7 +435,7 @@ contains
         integer :: i
 
         ! Generate parameter list
-        param_list = generate_function_parameter_list(backend, arena, node%param_indices)
+       param_list = generate_function_parameter_list(backend, arena, node%param_indices)
 
         ! Generate subroutine signature - subroutines have no return value
         ! Always use func.func - LLVM lowering happens during mlir-translate
@@ -464,7 +464,7 @@ contains
         integer :: i
 
         param_list = ""
-        
+
         if (.not. present(param_indices)) return
         if (size(param_indices) == 0) return
 
@@ -478,15 +478,15 @@ contains
                     else
                         param_type = fortran_to_mlir_type(param_node%type_name, 4)
                     end if
-                    
+
                     ! Generate parameter entry: %param_name : type
                     param_name = trim(param_node%var_name)
-                    
+
                     if (i > 1) then
-                        param_list = param_list // ", "
+                        param_list = param_list//", "
                     end if
-                    param_list = param_list // "%" // param_name // " : " // param_type
-                    
+                    param_list = param_list//"%"//param_name//" : "//param_type
+
                 type is (parameter_declaration_node)
                     ! Handle parameter declaration nodes
                     if (backend%use_standard_dialects) then
@@ -494,14 +494,14 @@ contains
                     else
                         param_type = fortran_to_mlir_type(param_node%type_name, 4)
                     end if
-                    
+
                     param_name = trim(param_node%name)
-                    
+
                     if (i > 1) then
-                        param_list = param_list // ", "
+                        param_list = param_list//", "
                     end if
-                    param_list = param_list // "%" // param_name // " : " // param_type
-                    
+                    param_list = param_list//"%"//param_name//" : "//param_type
+
                 class default
                     ! Skip unsupported parameter types
                     continue
@@ -529,40 +529,40 @@ contains
         do i = 1, size(node%arg_indices)
             if (node%arg_indices(i) > 0 .and. node%arg_indices(i) <= arena%size) then
                 ! Generate the argument expression first
-                arg_mlir = generate_mlir_expression(backend, arena, node%arg_indices(i), indent_str)
-                mlir = mlir // arg_mlir
-                
+    arg_mlir = generate_mlir_expression(backend, arena, node%arg_indices(i), indent_str)
+                mlir = mlir//arg_mlir
+
                 ! Add to argument list
                 if (i > 1) then
-                    arg_list = arg_list // ", "
-                    arg_types = arg_types // ", "
+                    arg_list = arg_list//", "
+                    arg_types = arg_types//", "
                 end if
-                
-                arg_list = arg_list // trim(backend%last_ssa_value)
-                
+
+                arg_list = arg_list//trim(backend%last_ssa_value)
+
                 ! Determine argument type (simple heuristic for now)
                 select type (arg_node => arena%entries(node%arg_indices(i))%node)
                 type is (literal_node)
                     select case (arg_node%literal_kind)
                     case (LITERAL_INTEGER)
-                        arg_types = arg_types // "i32"
+                        arg_types = arg_types//"i32"
                     case (LITERAL_REAL)
-                        arg_types = arg_types // "f32"
+                        arg_types = arg_types//"f32"
                     case (LITERAL_STRING)
-                        arg_types = arg_types // "!llvm.ptr<i8>"
+                        arg_types = arg_types//"!llvm.ptr<i8>"
                     case default
-                        arg_types = arg_types // "i32"
+                        arg_types = arg_types//"i32"
                     end select
                 class default
                     ! Default to i32 for other types
-                    arg_types = arg_types // "i32"
+                    arg_types = arg_types//"i32"
                 end select
             end if
         end do
 
         ! Generate the function call
-        mlir = mlir // indent_str // result_ssa // " = call @" // trim(node%name) // "(" // &
-               trim(arg_list) // ") : (" // trim(arg_types) // ") -> i32" // new_line('a')
+        mlir = mlir//indent_str//result_ssa//" = call @"//trim(node%name)//"("// &
+               trim(arg_list)//") : ("//trim(arg_types)//") -> i32"//new_line('a')
     end function generate_function_call_with_args
 
     ! Check if a name corresponds to a function definition in the current scope
@@ -810,10 +810,16 @@ contains
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
         character(len=:), allocatable :: start_ref, end_ref, step_ref, body_content
-        character(len=:), allocatable :: ssa_val
+        character(len=:), allocatable :: ssa_val, label_comment
         integer :: i
 
         mlir = ""
+
+        ! Add label comment if present
+        if (allocated(node%label)) then
+            label_comment = "// Named do loop: "//node%label
+            mlir = mlir//indent_str//label_comment//new_line('a')
+        end if
 
         ! Generate bounds
  start_ref = generate_mlir_expression(backend, arena, node%start_expr_index, indent_str)
@@ -829,8 +835,15 @@ contains
             mlir = mlir//indent_str//ssa_val//" = arith.constant 1 : i32"//new_line('a')
         end if
 
-        ! Generate SCF for loop
+        ! Generate SCF for loop with label if present
+        if (allocated(node%label)) then
+            mlir = mlir//indent_str//"// Loop label: "//node%label//new_line('a')
+            mlir = mlir//indent_str//"cf.br ^"//node%label//"_start"//new_line('a')
+            mlir = mlir//indent_str//"^"//node%label//"_start:"//new_line('a')
      mlir = mlir//indent_str//"scf.for %iv = %start to %end step %step {"//new_line('a')
+        else
+     mlir = mlir//indent_str//"scf.for %iv = %start to %end step %step {"//new_line('a')
+        end if
 
         ! Generate body
         if (allocated(node%body_indices)) then
@@ -841,6 +854,11 @@ contains
         end if
 
         mlir = mlir//indent_str//"}"//new_line('a')
+
+        ! Add end label if present
+        if (allocated(node%label)) then
+            mlir = mlir//indent_str//"^"//node%label//"_end:"//new_line('a')
+        end if
     end function generate_mlir_do_loop
 
     ! Generate MLIR for do-while loop
@@ -851,7 +869,7 @@ contains
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
         character(len=:), allocatable :: cond_mlir, body_content
-        character(len=:), allocatable :: loop_start, loop_body, loop_end, condition_check
+       character(len=:), allocatable :: loop_start, loop_body, loop_end, condition_check
         integer :: i
 
         mlir = ""
@@ -1050,10 +1068,10 @@ contains
         ! In the context of structured control flow, this would be handled
         ! by the enclosing loop construct. For now, generate a comment
         ! and a branch that the loop context can handle.
-        
+
         if (allocated(node%loop_label)) then
-            mlir = indent_str//"// Exit from labeled loop: "//trim(node%loop_label)//new_line('a')
-            mlir = mlir//indent_str//"cf.br ^"//trim(node%loop_label)//"_end"//new_line('a')
+  mlir = indent_str//"// Exit from labeled loop: "//trim(node%loop_label)//new_line('a')
+        mlir = mlir//indent_str//"cf.br ^"//trim(node%loop_label)//"_end"//new_line('a')
         else
             mlir = indent_str//"// Exit statement"//new_line('a')
             mlir = mlir//indent_str//"cf.br ^loop_end"//new_line('a')
@@ -1074,10 +1092,10 @@ contains
         ! In the context of structured control flow, this would be handled
         ! by the enclosing loop construct. For now, generate a comment
         ! and a branch that the loop context can handle.
-        
+
         if (allocated(node%loop_label)) then
-            mlir = indent_str//"// Cycle to labeled loop: "//trim(node%loop_label)//new_line('a')
-            mlir = mlir//indent_str//"cf.br ^"//trim(node%loop_label)//"_start"//new_line('a')
+   mlir = indent_str//"// Cycle to labeled loop: "//trim(node%loop_label)//new_line('a')
+      mlir = mlir//indent_str//"cf.br ^"//trim(node%loop_label)//"_start"//new_line('a')
         else
             mlir = indent_str//"// Cycle statement"//new_line('a')
             mlir = mlir//indent_str//"cf.br ^loop_start"//new_line('a')
@@ -1538,7 +1556,7 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
                 backend%ssa_counter = backend%ssa_counter + 1
                 result_ssa = "%"//int_to_str(backend%ssa_counter)
                 backend%last_ssa_value = result_ssa
-                
+
                 ! Generate function call with proper arguments
                 mlir = mlir // generate_function_call_with_args(backend, arena, node, result_ssa, indent_str)
             else

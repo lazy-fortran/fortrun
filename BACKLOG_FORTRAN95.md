@@ -91,7 +91,7 @@ The MLIR backend currently supports only basic features:
 - **Implement**:
   - do_while_node ✓ (COMPLETED: Basic do-while loop generation with control flow blocks)
   - Exit and cycle statements ✓ (COMPLETED: Full exit/cycle support with proper control flow branches)
-  - Named do loops (pending)
+  - Named do loops ✓ (COMPLETED: Full named loop support with labels, exit/cycle with label targeting)
   - Forall constructs (pending)
 
 #### Story 7.2: Select Case
