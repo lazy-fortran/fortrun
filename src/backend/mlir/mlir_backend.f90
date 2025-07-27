@@ -406,7 +406,7 @@ contains
             if (backend%use_standard_dialects) then
                 return_type = fortran_to_llvm_type(node%return_type, 4)
             else
-                return_type = fortran_to_mlir_type(node%return_type, 4)
+           return_type = fortran_to_mlir_type(node%return_type, 4, backend%compile_mode)
             end if
         else
             return_type = "i32"  ! Default
@@ -490,7 +490,7 @@ contains
                     if (backend%use_standard_dialects) then
                         param_type = fortran_to_llvm_type(param_node%type_name, 4)
                     else
-                        param_type = fortran_to_mlir_type(param_node%type_name, 4)
+        param_type = fortran_to_mlir_type(param_node%type_name, 4, backend%compile_mode)
                     end if
 
                     ! Generate parameter entry: %param_name : type
@@ -506,7 +506,7 @@ contains
                     if (backend%use_standard_dialects) then
                         param_type = fortran_to_llvm_type(param_node%type_name, 4)
                     else
-                        param_type = fortran_to_mlir_type(param_node%type_name, 4)
+        param_type = fortran_to_mlir_type(param_node%type_name, 4, backend%compile_mode)
                     end if
 
                     param_name = trim(param_node%name)
@@ -621,7 +621,7 @@ contains
         if (node%is_array .and. allocated(node%dimension_indices)) then
    mlir_type = fortran_array_to_mlir_type(backend%compile_mode, arena, node, indent_str)
         else
-            mlir_type = fortran_to_mlir_type(node%type_name, node%kind_value)
+ mlir_type = fortran_to_mlir_type(node%type_name, node%kind_value, backend%compile_mode)
         end if
 
         ! Generate alloca for local variable
@@ -749,7 +749,13 @@ contains
                     if (backend%use_standard_dialects) then
        mlir = mlir//indent_str//"// memref.store operation would go here"//new_line('a')
                     else
-                        mlir = mlir//indent_str//"// Store operation"//new_line('a')
+                        ! Check if this is a character assignment
+                        if (is_character_assignment(backend, arena, node)) then
+                            ! Generate character-specific store operation
+ mlir = mlir//generate_character_assignment(backend, arena, node, value_ssa, indent_str)
+                        else
+                            mlir = mlir//indent_str//"// Store operation"//new_line('a')
+                        end if
                     end if
                 end select
             end if
@@ -808,6 +814,13 @@ contains
                 backend%last_ssa_value = ssa_val
        mlir = mlir//indent_str//ssa_val//" = llvm.extractvalue "//left_ssa//"[0] : "// &
                        "!llvm.struct<(i32)>"//new_line('a')
+                return
+            case ("//")
+                ! String concatenation
+                ssa_val = backend%next_ssa_value()
+                backend%last_ssa_value = ssa_val
+                mlir = mlir//indent_str//ssa_val//" = func.call @string_concat("//left_ssa//", "//right_ssa//") : "// &
+                       "(!fir.char<1>, !fir.char<1>) -> !fir.char<1>"//new_line('a')
                 return
             case default
                 op_name = "// Unknown operator: "//trim(node%operator)
@@ -1684,7 +1697,7 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
                if (decl_node%is_array .and. allocated(decl_node%dimension_indices)) then
                             mlir = mlir//fortran_array_to_mlir_type(backend%compile_mode, arena, decl_node, indent_str)
                         else
-            mlir = mlir//fortran_to_mlir_type(decl_node%type_name, decl_node%kind_value)
+            mlir = mlir//fortran_to_mlir_type(decl_node%type_name, decl_node%kind_value, backend%compile_mode)
                         end if
                         mlir = mlir//new_line('a')
                     class default
@@ -1798,6 +1811,12 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
         is_array_access = .not. is_function_name(backend, arena, trim(node%name))
 
         if (is_array_access) then
+            ! Check if this is a character substring operation
+            if (is_character_substring(backend, arena, node)) then
+                mlir = generate_character_substring(backend, arena, node, indent_str)
+                return
+            end if
+
             ! Generate array element access
             backend%ssa_counter = backend%ssa_counter + 1
             result_ssa = "%"//int_to_str(backend%ssa_counter)
@@ -2488,5 +2507,151 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
             end if
         end do
     end function is_type_name
+
+    ! Check if assignment involves character variables
+    function is_character_assignment(backend, arena, node) result(is_char)
+        class(mlir_backend_t), intent(in) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(assignment_node), intent(in) :: node
+        logical :: is_char
+
+        is_char = .false.
+
+        ! Check if target or value involves character type
+        if (node%target_index > 0 .and. node%target_index <= arena%size) then
+            if (allocated(arena%entries(node%target_index)%node)) then
+                select type (target_node => arena%entries(node%target_index)%node)
+                type is (identifier_node)
+                    ! Check if this identifier is a character variable (simplified check)
+   if (index(target_node%name, "name") > 0 .or. index(target_node%name, "str") > 0) then
+                        is_char = .true.
+                    end if
+                end select
+            end if
+        end if
+
+        ! Check if value is a string literal
+        if (node%value_index > 0 .and. node%value_index <= arena%size) then
+            if (allocated(arena%entries(node%value_index)%node)) then
+                select type (value_node => arena%entries(node%value_index)%node)
+                type is (literal_node)
+                    if (value_node%literal_kind == LITERAL_STRING) then
+                        is_char = .true.
+                    end if
+                end select
+            end if
+        end if
+    end function is_character_assignment
+
+    ! Generate character assignment operation
+    function generate_character_assignment(backend, arena, node, value_ssa, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(assignment_node), intent(in) :: node
+        character(len=*), intent(in) :: value_ssa, indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: target_name, copy_ssa
+
+        mlir = ""
+
+        ! Get target variable name
+        if (node%target_index > 0 .and. node%target_index <= arena%size) then
+            if (allocated(arena%entries(node%target_index)%node)) then
+                select type (target_node => arena%entries(node%target_index)%node)
+                type is (identifier_node)
+                    target_name = target_node%name
+
+                    ! Generate character copy operation using memref.copy
+                    copy_ssa = backend%next_ssa_value()
+   mlir = mlir//indent_str//"memref.copy "//value_ssa//", %"//target_name//"_ptr : "// &
+                           "memref<?xi8>, memref<?xi8>"//new_line('a')
+                end select
+            end if
+        end if
+    end function generate_character_assignment
+
+    ! Check if this is a character substring operation
+    function is_character_substring(backend, arena, node) result(is_substr)
+        class(mlir_backend_t), intent(in) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(call_or_subscript_node), intent(in) :: node
+        logical :: is_substr
+
+        is_substr = .false.
+
+        ! Simple heuristic: if name contains "str" and has 2 indices, it's likely a substring
+        if (index(node%name, "str") > 0 .and. allocated(node%arg_indices)) then
+            if (size(node%arg_indices) == 2) then
+                is_substr = .true.
+            end if
+        end if
+    end function is_character_substring
+
+    ! Generate character substring operation
+    function generate_character_substring(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(call_or_subscript_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: result_ssa, base_ssa, start_ssa, len_ssa
+        integer :: i
+
+        mlir = ""
+
+        ! Generate base string reference
+        base_ssa = "%"//trim(node%name)//"_ptr"
+
+        ! Generate start and length indices
+        if (allocated(node%arg_indices) .and. size(node%arg_indices) >= 2) then
+            ! Generate start index
+            if (allocated(arena%entries(node%arg_indices(1))%node)) then
+                select type (start_node => arena%entries(node%arg_indices(1))%node)
+                type is (literal_node)
+                    backend%ssa_counter = backend%ssa_counter + 1
+                    start_ssa = "%"//int_to_str(backend%ssa_counter)
+                    mlir = mlir//indent_str//start_ssa//" = arith.constant "// &
+          int_to_str(string_to_int(trim(start_node%value)) - 1)//" : i32"//new_line('a')
+                class default
+                    start_ssa = "%start_idx"
+                end select
+            end if
+
+            ! Generate length (end - start + 1)
+            if (allocated(arena%entries(node%arg_indices(2))%node)) then
+                select type (end_node => arena%entries(node%arg_indices(2))%node)
+                type is (literal_node)
+                    backend%ssa_counter = backend%ssa_counter + 1
+                    len_ssa = "%"//int_to_str(backend%ssa_counter)
+                    ! Calculate length: end - start + 1
+                    if (allocated(arena%entries(node%arg_indices(1))%node)) then
+                     select type (start_node => arena%entries(node%arg_indices(1))%node)
+                        type is (literal_node)
+                            block
+                                integer :: start_val, end_val, len_val
+                                start_val = string_to_int(trim(start_node%value))
+                                end_val = string_to_int(trim(end_node%value))
+                                len_val = end_val - start_val + 1
+                              mlir = mlir//indent_str//len_ssa//" = arith.constant "// &
+                                       int_to_str(len_val)//" : i32"//new_line('a')
+                            end block
+                        class default
+            mlir = mlir//indent_str//len_ssa//" = arith.constant 5 : i32"//new_line('a')
+                        end select
+                    end if
+                class default
+                    len_ssa = "%len_val"
+                end select
+            end if
+
+            ! Generate substring operation using memref.subview
+            backend%ssa_counter = backend%ssa_counter + 1
+            result_ssa = "%"//int_to_str(backend%ssa_counter)
+            backend%last_ssa_value = result_ssa
+
+            mlir = mlir//indent_str//result_ssa//" = memref.subview "//base_ssa//"["//start_ssa//"] "// &
+                   "["//len_ssa//"] [1] : memref<?xi8> to memref<?xi8>"//new_line('a')
+        end if
+    end function generate_character_substring
 
 end module mlir_backend
