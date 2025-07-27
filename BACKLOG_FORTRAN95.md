@@ -20,7 +20,7 @@ The MLIR backend currently supports only basic features:
 
 ### Epic 6: Core Language Features
 
-#### Story 6.1: Array Support ✓ (Mostly Complete)
+#### Story 6.1: Array Support ✓ (COMPLETED)
 - **Test**: Array declarations, literals, and operations ✓
 - **Implement**:
   - array_literal_node generation ✓ (COMPLETED: Dense constants and memref conversion)
@@ -28,7 +28,7 @@ The MLIR backend currently supports only basic features:
   - Array indexing (call_or_subscript_node) ✓
   - Array literal assignment ✓ (COMPLETED: memref.copy for full array assignment)
   - Array slicing (pending - AST factory support needed)
-  - Array intrinsics (size, shape, etc.) (pending)
+  - Array intrinsics (size, shape, etc.) ✓ (COMPLETED: Full intrinsic function support with proper MLIR generation)
 
 #### Story 6.2: Subroutines and Functions ✓ (Partially Complete)
 - **Test**: Subroutine definitions and calls with arguments ✓

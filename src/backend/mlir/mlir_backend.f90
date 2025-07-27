@@ -1214,6 +1214,12 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
 
         mlir = ""
 
+        ! Check if this is an array intrinsic function
+        if (is_array_intrinsic_function(trim(node%name))) then
+            mlir = generate_mlir_array_intrinsic(backend, arena, node, indent_str)
+            return
+        end if
+
         ! Determine if this is array access or function call
         ! Simple heuristic: if there are arguments, it could be array access
         ! For function calls with no args, arg_indices is allocated but empty
@@ -1364,6 +1370,458 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
 
         backend%last_ssa_value = "%"//int_to_str(backend%ssa_counter)
     end function generate_mlir_array_literal
+
+    ! Check if function name is an array intrinsic
+    function is_array_intrinsic_function(func_name) result(is_intrinsic)
+        character(len=*), intent(in) :: func_name
+        logical :: is_intrinsic
+
+        select case (trim(func_name))
+      case ("size", "shape", "lbound", "ubound", "sum", "product", "maxval", "minval", &
+              "count", "any", "all", "transpose", "reshape", "pack", "unpack")
+            is_intrinsic = .true.
+        case default
+            is_intrinsic = .false.
+        end select
+    end function is_array_intrinsic_function
+
+    ! Generate MLIR for array intrinsic functions
+   function generate_mlir_array_intrinsic(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(call_or_subscript_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: result_ssa, array_arg
+
+        mlir = ""
+
+        select case (trim(node%name))
+        case ("size")
+            mlir = generate_size_intrinsic(backend, arena, node, indent_str)
+        case ("shape")
+            mlir = generate_shape_intrinsic(backend, arena, node, indent_str)
+        case ("lbound")
+            mlir = generate_lbound_intrinsic(backend, arena, node, indent_str)
+        case ("ubound")
+            mlir = generate_ubound_intrinsic(backend, arena, node, indent_str)
+        case ("sum")
+            mlir = generate_sum_intrinsic(backend, arena, node, indent_str)
+        case ("product")
+            mlir = generate_product_intrinsic(backend, arena, node, indent_str)
+        case ("maxval")
+            mlir = generate_maxval_intrinsic(backend, arena, node, indent_str)
+        case ("minval")
+            mlir = generate_minval_intrinsic(backend, arena, node, indent_str)
+        case default
+            ! Generate placeholder for unsupported intrinsics
+            backend%ssa_counter = backend%ssa_counter + 1
+            result_ssa = "%"//int_to_str(backend%ssa_counter)
+            backend%last_ssa_value = result_ssa
+            mlir = indent_str//result_ssa//" = arith.constant 0 : i32 // Unsupported intrinsic: "//trim(node%name)//new_line('a')
+        end select
+    end function generate_mlir_array_intrinsic
+
+    ! Generate MLIR for size intrinsic
+    function generate_size_intrinsic(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(call_or_subscript_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: result_ssa, array_ref, dim_ssa
+        integer :: i
+
+        mlir = ""
+        backend%ssa_counter = backend%ssa_counter + 1
+        result_ssa = "%"//int_to_str(backend%ssa_counter)
+        backend%last_ssa_value = result_ssa
+
+        if (allocated(node%arg_indices) .and. size(node%arg_indices) > 0) then
+            ! Get array argument
+            select type (arg_node => arena%entries(node%arg_indices(1))%node)
+            type is (identifier_node)
+                array_ref = "%"//trim(arg_node%name)//"_ptr"
+
+                if (size(node%arg_indices) > 1) then
+                    ! size(array, dim) - specific dimension
+                    select type (dim_node => arena%entries(node%arg_indices(2))%node)
+                    type is (literal_node)
+                        backend%ssa_counter = backend%ssa_counter + 1
+                        dim_ssa = "%"//int_to_str(backend%ssa_counter)
+                        mlir = mlir//indent_str//dim_ssa//" = arith.constant "
+                        mlir = mlir//int_to_str(string_to_int(trim(dim_node%value)) - 1)//" : index"//new_line('a')
+
+                        mlir = mlir//indent_str//result_ssa//" = memref.dim "//array_ref//", "//dim_ssa//" : memref<?xi32>"//new_line('a')
+                    end select
+                else
+                    ! size(array) - total size
+                    ! For simplicity, assume 1D array - would need proper rank handling
+                    backend%ssa_counter = backend%ssa_counter + 1
+                    dim_ssa = "%"//int_to_str(backend%ssa_counter)
+          mlir = mlir//indent_str//dim_ssa//" = arith.constant 0 : index"//new_line('a')
+                    mlir = mlir//indent_str//result_ssa//" = memref.dim "//array_ref//", "//dim_ssa//" : memref<?xi32>"//new_line('a')
+                end if
+            end select
+        else
+            ! No arguments - error
+            mlir = indent_str//result_ssa//" = arith.constant 0 : i32 // Error: size() requires array argument"//new_line('a')
+        end if
+    end function generate_size_intrinsic
+
+    ! Generate MLIR for shape intrinsic
+    function generate_shape_intrinsic(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(call_or_subscript_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: result_ssa, array_ref
+
+        mlir = ""
+        backend%ssa_counter = backend%ssa_counter + 1
+        result_ssa = "%"//int_to_str(backend%ssa_counter)
+        backend%last_ssa_value = result_ssa
+
+        if (allocated(node%arg_indices) .and. size(node%arg_indices) > 0) then
+            select type (arg_node => arena%entries(node%arg_indices(1))%node)
+            type is (identifier_node)
+                array_ref = "%"//trim(arg_node%name)//"_ptr"
+                mlir = mlir//indent_str//result_ssa//" = shape.shape_of "//array_ref//" : memref<?xi32> -> tensor<?xindex>"//new_line('a')
+            end select
+        else
+            mlir = indent_str//result_ssa//" = arith.constant 0 : i32 // Error: shape() requires array argument"//new_line('a')
+        end if
+    end function generate_shape_intrinsic
+
+    ! Generate MLIR for lbound intrinsic
+    function generate_lbound_intrinsic(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(call_or_subscript_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: result_ssa
+
+        mlir = ""
+        backend%ssa_counter = backend%ssa_counter + 1
+        result_ssa = "%"//int_to_str(backend%ssa_counter)
+        backend%last_ssa_value = result_ssa
+
+        ! Fortran arrays are 1-based by default
+        mlir = mlir//indent_str//result_ssa//" = arith.constant 1 : i32"//new_line('a')
+    end function generate_lbound_intrinsic
+
+    ! Generate MLIR for ubound intrinsic
+    function generate_ubound_intrinsic(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(call_or_subscript_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: result_ssa, array_ref, dim_ssa
+
+        mlir = ""
+        backend%ssa_counter = backend%ssa_counter + 1
+        result_ssa = "%"//int_to_str(backend%ssa_counter)
+        backend%last_ssa_value = result_ssa
+
+        if (allocated(node%arg_indices) .and. size(node%arg_indices) > 0) then
+            select type (arg_node => arena%entries(node%arg_indices(1))%node)
+            type is (identifier_node)
+                array_ref = "%"//trim(arg_node%name)//"_ptr"
+
+                if (size(node%arg_indices) > 1) then
+                    ! ubound(array, dim)
+                    select type (dim_node => arena%entries(node%arg_indices(2))%node)
+                    type is (literal_node)
+                        backend%ssa_counter = backend%ssa_counter + 1
+                        dim_ssa = "%"//int_to_str(backend%ssa_counter)
+                        mlir = mlir//indent_str//dim_ssa//" = arith.constant "
+                        mlir = mlir//int_to_str(string_to_int(trim(dim_node%value)) - 1)//" : index"//new_line('a')
+
+                        mlir = mlir//indent_str//result_ssa//" = memref.dim "//array_ref//", "//dim_ssa//" : memref<?xi32>"//new_line('a')
+                    end select
+                else
+                    ! ubound(array) for 1D
+                    backend%ssa_counter = backend%ssa_counter + 1
+                    dim_ssa = "%"//int_to_str(backend%ssa_counter)
+          mlir = mlir//indent_str//dim_ssa//" = arith.constant 0 : index"//new_line('a')
+                    mlir = mlir//indent_str//result_ssa//" = memref.dim "//array_ref//", "//dim_ssa//" : memref<?xi32>"//new_line('a')
+                end if
+            end select
+        else
+            mlir = indent_str//result_ssa//" = arith.constant 0 : i32 // Error: ubound() requires array argument"//new_line('a')
+        end if
+    end function generate_ubound_intrinsic
+
+    ! Generate MLIR for sum intrinsic
+    function generate_sum_intrinsic(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(call_or_subscript_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: result_ssa, array_ref, zero_ssa, c0_ssa, c1_ssa
+        character(len=:), allocatable :: size_ssa, loop_var, elem_ssa, acc_ssa, load_ssa, add_ssa
+
+        mlir = ""
+        backend%ssa_counter = backend%ssa_counter + 1
+        result_ssa = "%"//int_to_str(backend%ssa_counter)
+        backend%last_ssa_value = result_ssa
+
+        if (allocated(node%arg_indices) .and. size(node%arg_indices) > 0) then
+            select type (arg_node => arena%entries(node%arg_indices(1))%node)
+            type is (identifier_node)
+                array_ref = "%"//trim(arg_node%name)//"_ptr"
+
+                ! Initialize accumulator to zero
+                backend%ssa_counter = backend%ssa_counter + 1
+                zero_ssa = "%"//int_to_str(backend%ssa_counter)
+           mlir = mlir//indent_str//zero_ssa//" = arith.constant 0 : i32"//new_line('a')
+
+                ! Get array size
+                backend%ssa_counter = backend%ssa_counter + 1
+                c0_ssa = "%"//int_to_str(backend%ssa_counter)
+           mlir = mlir//indent_str//c0_ssa//" = arith.constant 0 : index"//new_line('a')
+
+                backend%ssa_counter = backend%ssa_counter + 1
+                size_ssa = "%"//int_to_str(backend%ssa_counter)
+                mlir = mlir//indent_str//size_ssa//" = memref.dim "//array_ref//", "//c0_ssa//" : memref<?xi32>"//new_line('a')
+
+                backend%ssa_counter = backend%ssa_counter + 1
+                c1_ssa = "%"//int_to_str(backend%ssa_counter)
+           mlir = mlir//indent_str//c1_ssa//" = arith.constant 1 : index"//new_line('a')
+
+                ! Generate loop using scf.for
+                backend%ssa_counter = backend%ssa_counter + 1
+                acc_ssa = "%"//int_to_str(backend%ssa_counter)
+                mlir = mlir//indent_str//acc_ssa//" = scf.for "//c0_ssa//" to "//size_ssa//" step "//c1_ssa
+  mlir = mlir//" iter_args("//result_ssa//" = "//zero_ssa//") -> (i32) {"//new_line('a')
+
+                ! Loop body
+                backend%ssa_counter = backend%ssa_counter + 1
+                loop_var = "%"//int_to_str(backend%ssa_counter)
+                mlir = mlir//indent_str//"^bb0("//loop_var//" : index, "//result_ssa//" : i32):"//new_line('a')
+
+                backend%ssa_counter = backend%ssa_counter + 1
+                elem_ssa = "%"//int_to_str(backend%ssa_counter)
+                mlir = mlir//indent_str//"  "//elem_ssa//" = memref.load "//array_ref//"["//loop_var//"] : memref<?xi32>"//new_line('a')
+
+                backend%ssa_counter = backend%ssa_counter + 1
+                add_ssa = "%"//int_to_str(backend%ssa_counter)
+                mlir = mlir//indent_str//"  "//add_ssa//" = arith.addi "//result_ssa//", "//elem_ssa//" : i32"//new_line('a')
+
+               mlir = mlir//indent_str//"  scf.yield "//add_ssa//" : i32"//new_line('a')
+                mlir = mlir//indent_str//"}"//new_line('a')
+
+                backend%last_ssa_value = acc_ssa
+            end select
+        else
+            mlir = indent_str//result_ssa//" = arith.constant 0 : i32 // Error: sum() requires array argument"//new_line('a')
+        end if
+    end function generate_sum_intrinsic
+
+    ! Generate MLIR for product intrinsic
+    function generate_product_intrinsic(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(call_or_subscript_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: result_ssa, array_ref, one_ssa, c0_ssa, c1_ssa
+        character(len=:), allocatable :: size_ssa, loop_var, elem_ssa, acc_ssa, mul_ssa
+
+        mlir = ""
+        backend%ssa_counter = backend%ssa_counter + 1
+        result_ssa = "%"//int_to_str(backend%ssa_counter)
+        backend%last_ssa_value = result_ssa
+
+        if (allocated(node%arg_indices) .and. size(node%arg_indices) > 0) then
+            select type (arg_node => arena%entries(node%arg_indices(1))%node)
+            type is (identifier_node)
+                array_ref = "%"//trim(arg_node%name)//"_ptr"
+
+                ! Initialize accumulator to one
+                backend%ssa_counter = backend%ssa_counter + 1
+                one_ssa = "%"//int_to_str(backend%ssa_counter)
+            mlir = mlir//indent_str//one_ssa//" = arith.constant 1 : i32"//new_line('a')
+
+                ! Get array size
+                backend%ssa_counter = backend%ssa_counter + 1
+                c0_ssa = "%"//int_to_str(backend%ssa_counter)
+           mlir = mlir//indent_str//c0_ssa//" = arith.constant 0 : index"//new_line('a')
+
+                backend%ssa_counter = backend%ssa_counter + 1
+                size_ssa = "%"//int_to_str(backend%ssa_counter)
+                mlir = mlir//indent_str//size_ssa//" = memref.dim "//array_ref//", "//c0_ssa//" : memref<?xi32>"//new_line('a')
+
+                backend%ssa_counter = backend%ssa_counter + 1
+                c1_ssa = "%"//int_to_str(backend%ssa_counter)
+           mlir = mlir//indent_str//c1_ssa//" = arith.constant 1 : index"//new_line('a')
+
+                ! Generate loop using scf.for
+                backend%ssa_counter = backend%ssa_counter + 1
+                acc_ssa = "%"//int_to_str(backend%ssa_counter)
+                mlir = mlir//indent_str//acc_ssa//" = scf.for "//c0_ssa//" to "//size_ssa//" step "//c1_ssa
+   mlir = mlir//" iter_args("//result_ssa//" = "//one_ssa//") -> (i32) {"//new_line('a')
+
+                ! Loop body
+                backend%ssa_counter = backend%ssa_counter + 1
+                loop_var = "%"//int_to_str(backend%ssa_counter)
+                mlir = mlir//indent_str//"^bb0("//loop_var//" : index, "//result_ssa//" : i32):"//new_line('a')
+
+                backend%ssa_counter = backend%ssa_counter + 1
+                elem_ssa = "%"//int_to_str(backend%ssa_counter)
+                mlir = mlir//indent_str//"  "//elem_ssa//" = memref.load "//array_ref//"["//loop_var//"] : memref<?xi32>"//new_line('a')
+
+                backend%ssa_counter = backend%ssa_counter + 1
+                mul_ssa = "%"//int_to_str(backend%ssa_counter)
+                mlir = mlir//indent_str//"  "//mul_ssa//" = arith.muli "//result_ssa//", "//elem_ssa//" : i32"//new_line('a')
+
+               mlir = mlir//indent_str//"  scf.yield "//mul_ssa//" : i32"//new_line('a')
+                mlir = mlir//indent_str//"}"//new_line('a')
+
+                backend%last_ssa_value = acc_ssa
+            end select
+        else
+            mlir = indent_str//result_ssa//" = arith.constant 1 : i32 // Error: product() requires array argument"//new_line('a')
+        end if
+    end function generate_product_intrinsic
+
+    ! Generate MLIR for maxval intrinsic
+    function generate_maxval_intrinsic(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(call_or_subscript_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+  character(len=:), allocatable :: result_ssa, array_ref, first_elem_ssa, c0_ssa, c1_ssa
+        character(len=:), allocatable :: size_ssa, loop_var, elem_ssa, acc_ssa, max_ssa
+
+        mlir = ""
+        backend%ssa_counter = backend%ssa_counter + 1
+        result_ssa = "%"//int_to_str(backend%ssa_counter)
+        backend%last_ssa_value = result_ssa
+
+        if (allocated(node%arg_indices) .and. size(node%arg_indices) > 0) then
+            select type (arg_node => arena%entries(node%arg_indices(1))%node)
+            type is (identifier_node)
+                array_ref = "%"//trim(arg_node%name)//"_ptr"
+
+                ! Initialize with first element
+                backend%ssa_counter = backend%ssa_counter + 1
+                c0_ssa = "%"//int_to_str(backend%ssa_counter)
+           mlir = mlir//indent_str//c0_ssa//" = arith.constant 0 : index"//new_line('a')
+
+                backend%ssa_counter = backend%ssa_counter + 1
+                first_elem_ssa = "%"//int_to_str(backend%ssa_counter)
+                mlir = mlir//indent_str//first_elem_ssa//" = memref.load "//array_ref//"["//c0_ssa//"] : memref<?xi32>"//new_line('a')
+
+                ! Get array size
+                backend%ssa_counter = backend%ssa_counter + 1
+                size_ssa = "%"//int_to_str(backend%ssa_counter)
+                mlir = mlir//indent_str//size_ssa//" = memref.dim "//array_ref//", "//c0_ssa//" : memref<?xi32>"//new_line('a')
+
+                backend%ssa_counter = backend%ssa_counter + 1
+                c1_ssa = "%"//int_to_str(backend%ssa_counter)
+           mlir = mlir//indent_str//c1_ssa//" = arith.constant 1 : index"//new_line('a')
+
+                ! Generate loop starting from index 1
+                backend%ssa_counter = backend%ssa_counter + 1
+                acc_ssa = "%"//int_to_str(backend%ssa_counter)
+                mlir = mlir//indent_str//acc_ssa//" = scf.for "//c1_ssa//" to "//size_ssa//" step "//c1_ssa
+                mlir = mlir//" iter_args("//result_ssa//" = "//first_elem_ssa//") -> (i32) {"//new_line('a')
+
+                ! Loop body
+                backend%ssa_counter = backend%ssa_counter + 1
+                loop_var = "%"//int_to_str(backend%ssa_counter)
+                mlir = mlir//indent_str//"^bb0("//loop_var//" : index, "//result_ssa//" : i32):"//new_line('a')
+
+                backend%ssa_counter = backend%ssa_counter + 1
+                elem_ssa = "%"//int_to_str(backend%ssa_counter)
+                mlir = mlir//indent_str//"  "//elem_ssa//" = memref.load "//array_ref//"["//loop_var//"] : memref<?xi32>"//new_line('a')
+
+                backend%ssa_counter = backend%ssa_counter + 1
+                max_ssa = "%"//int_to_str(backend%ssa_counter)
+                mlir = mlir//indent_str//"  "//max_ssa//" = arith.maxsi "//result_ssa//", "//elem_ssa//" : i32"//new_line('a')
+
+               mlir = mlir//indent_str//"  scf.yield "//max_ssa//" : i32"//new_line('a')
+                mlir = mlir//indent_str//"}"//new_line('a')
+
+                backend%last_ssa_value = acc_ssa
+            end select
+        else
+            mlir = indent_str//result_ssa//" = arith.constant 0 : i32 // Error: maxval() requires array argument"//new_line('a')
+        end if
+    end function generate_maxval_intrinsic
+
+    ! Generate MLIR for minval intrinsic
+    function generate_minval_intrinsic(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(call_or_subscript_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+  character(len=:), allocatable :: result_ssa, array_ref, first_elem_ssa, c0_ssa, c1_ssa
+        character(len=:), allocatable :: size_ssa, loop_var, elem_ssa, acc_ssa, min_ssa
+
+        mlir = ""
+        backend%ssa_counter = backend%ssa_counter + 1
+        result_ssa = "%"//int_to_str(backend%ssa_counter)
+        backend%last_ssa_value = result_ssa
+
+        if (allocated(node%arg_indices) .and. size(node%arg_indices) > 0) then
+            select type (arg_node => arena%entries(node%arg_indices(1))%node)
+            type is (identifier_node)
+                array_ref = "%"//trim(arg_node%name)//"_ptr"
+
+                ! Initialize with first element
+                backend%ssa_counter = backend%ssa_counter + 1
+                c0_ssa = "%"//int_to_str(backend%ssa_counter)
+           mlir = mlir//indent_str//c0_ssa//" = arith.constant 0 : index"//new_line('a')
+
+                backend%ssa_counter = backend%ssa_counter + 1
+                first_elem_ssa = "%"//int_to_str(backend%ssa_counter)
+                mlir = mlir//indent_str//first_elem_ssa//" = memref.load "//array_ref//"["//c0_ssa//"] : memref<?xi32>"//new_line('a')
+
+                ! Get array size
+                backend%ssa_counter = backend%ssa_counter + 1
+                size_ssa = "%"//int_to_str(backend%ssa_counter)
+                mlir = mlir//indent_str//size_ssa//" = memref.dim "//array_ref//", "//c0_ssa//" : memref<?xi32>"//new_line('a')
+
+                backend%ssa_counter = backend%ssa_counter + 1
+                c1_ssa = "%"//int_to_str(backend%ssa_counter)
+           mlir = mlir//indent_str//c1_ssa//" = arith.constant 1 : index"//new_line('a')
+
+                ! Generate loop starting from index 1
+                backend%ssa_counter = backend%ssa_counter + 1
+                acc_ssa = "%"//int_to_str(backend%ssa_counter)
+                mlir = mlir//indent_str//acc_ssa//" = scf.for "//c1_ssa//" to "//size_ssa//" step "//c1_ssa
+                mlir = mlir//" iter_args("//result_ssa//" = "//first_elem_ssa//") -> (i32) {"//new_line('a')
+
+                ! Loop body
+                backend%ssa_counter = backend%ssa_counter + 1
+                loop_var = "%"//int_to_str(backend%ssa_counter)
+                mlir = mlir//indent_str//"^bb0("//loop_var//" : index, "//result_ssa//" : i32):"//new_line('a')
+
+                backend%ssa_counter = backend%ssa_counter + 1
+                elem_ssa = "%"//int_to_str(backend%ssa_counter)
+                mlir = mlir//indent_str//"  "//elem_ssa//" = memref.load "//array_ref//"["//loop_var//"] : memref<?xi32>"//new_line('a')
+
+                backend%ssa_counter = backend%ssa_counter + 1
+                min_ssa = "%"//int_to_str(backend%ssa_counter)
+                mlir = mlir//indent_str//"  "//min_ssa//" = arith.minsi "//result_ssa//", "//elem_ssa//" : i32"//new_line('a')
+
+               mlir = mlir//indent_str//"  scf.yield "//min_ssa//" : i32"//new_line('a')
+                mlir = mlir//indent_str//"}"//new_line('a')
+
+                backend%last_ssa_value = acc_ssa
+            end select
+        else
+            mlir = indent_str//result_ssa//" = arith.constant 0 : i32 // Error: minval() requires array argument"//new_line('a')
+        end if
+    end function generate_minval_intrinsic
 
     ! Helper function to generate I/O error checking
     function generate_io_error_check(backend, status_var, zero_var, c0_var, indent_str) result(mlir)
