@@ -30,14 +30,14 @@ The MLIR backend currently supports only basic features:
   - Array slicing (pending - AST factory support needed)
   - Array intrinsics (size, shape, etc.) ✓ (COMPLETED: Full intrinsic function support with proper MLIR generation)
 
-#### Story 6.2: Subroutines and Functions ✓ (Partially Complete)
+#### Story 6.2: Subroutines and Functions ✓ (Mostly Complete)
 - **Test**: Subroutine definitions and calls with arguments ✓
 - **Implement**:
   - subroutine_def_node generation ✓
   - subroutine_call_node generation ✓  
   - function_def_node generation ✓
-  - Parameter passing (pending)
-  - Function calls (needs investigation)
+  - Parameter passing ✓ (COMPLETED: Function signatures with proper parameter types and function calls with arguments)
+  - Function calls ✓ (COMPLETED: Proper function call generation with argument passing and type checking)
   - Intent attributes (in, out, inout) (pending)
   - Optional parameters (pending)
   - Function result variables (pending)
