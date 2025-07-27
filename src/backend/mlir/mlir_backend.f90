@@ -194,6 +194,8 @@ contains
             mlir = generate_mlir_binary_op(backend, arena, node, indent_str)
         type is (do_loop_node)
             mlir = generate_mlir_do_loop(backend, arena, node, indent_str)
+        type is (do_while_node)
+            mlir = generate_mlir_do_while(backend, arena, node, indent_str)
         type is (if_node)
             mlir = generate_mlir_if(backend, arena, node, indent_str)
         type is (subroutine_call_node)
@@ -836,6 +838,53 @@ contains
 
         mlir = mlir//indent_str//"}"//new_line('a')
     end function generate_mlir_do_loop
+
+    ! Generate MLIR for do-while loop
+    function generate_mlir_do_while(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(do_while_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: cond_mlir, body_content
+        character(len=:), allocatable :: loop_start, loop_body, loop_end, condition_check
+        integer :: i
+
+        mlir = ""
+
+        ! Generate do-while loop using control flow dialect
+        ! Structure:
+        !   cf.br ^loop_start
+        ! ^loop_start:
+        !   [body statements]
+        !   [condition evaluation]
+        !   cf.cond_br %condition, ^loop_start, ^loop_end
+        ! ^loop_end:
+
+        ! Branch to loop start
+        mlir = mlir//indent_str//"cf.br ^loop_start"//new_line('a')
+
+        ! Loop start block
+        mlir = mlir//indent_str//"^loop_start:"//new_line('a')
+
+        ! Generate body statements
+        if (allocated(node%body_indices)) then
+            do i = 1, size(node%body_indices)
+                body_content = generate_mlir_node(backend, arena, node%body_indices(i), len(indent_str)/2 + 1)
+                mlir = mlir//body_content
+            end do
+        end if
+
+        ! Generate condition evaluation
+        cond_mlir = generate_mlir_expression(backend, arena, node%condition_index, indent_str//"  ")
+        mlir = mlir//cond_mlir
+
+        ! Conditional branch: continue if condition true, exit if false
+        mlir = mlir//indent_str//"  cf.cond_br "//trim(backend%last_ssa_value)//", ^loop_start, ^loop_end"//new_line('a')
+
+        ! Loop end block
+        mlir = mlir//indent_str//"^loop_end:"//new_line('a')
+    end function generate_mlir_do_while
 
     ! Generate MLIR for if statement
     function generate_mlir_if(backend, arena, node, indent_str) result(mlir)
