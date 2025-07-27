@@ -148,14 +148,22 @@ contains
             backend_opts%generate_llvm = options%compile_mode  ! Use LLVM lowering for compile mode
             backend_opts%enable_ad = options%enable_ad
 
+            ! Set output file if in compile mode
+            if (options%compile_mode .and. allocated(options%output_file)) then
+                backend_opts%output_file = options%output_file
+                ! Determine if we're generating executable or object file
+        backend_opts%generate_executable = index(options%output_file, '.o') == 0 .and. &
+                                                 index(options%output_file, '.obj') == 0
+            end if
+
             ! Generate code using the backend
    call backend_instance%generate_code(arena, prog_index, backend_opts, code, error_msg)
         end block
 
         if (options%debug_codegen) call debug_output_codegen(input_file, code)
 
-        ! Write output
-        if (allocated(options%output_file)) then
+        ! Write output (only if not in compile mode - backend handles file creation)
+        if (allocated(options%output_file) .and. .not. options%compile_mode) then
             call write_output_file(options%output_file, code, error_msg)
         end if
 
@@ -197,8 +205,8 @@ contains
         call generate_fortran_code(arena, prog_index, code)
         if (options%debug_codegen) call debug_output_codegen(tokens_json_file, code)
 
-        ! Write output
-        if (allocated(options%output_file)) then
+        ! Write output (only if not in compile mode - backend handles file creation)
+        if (allocated(options%output_file) .and. .not. options%compile_mode) then
             call write_output_file(options%output_file, code, error_msg)
         end if
 
@@ -238,8 +246,8 @@ if (options%debug_semantic) call debug_output_semantic(ast_json_file, arena, pro
         call generate_fortran_code(arena, prog_index, code)
         if (options%debug_codegen) call debug_output_codegen(ast_json_file, code)
 
-        ! Write output
-        if (allocated(options%output_file)) then
+        ! Write output (only if not in compile mode - backend handles file creation)
+        if (allocated(options%output_file) .and. .not. options%compile_mode) then
             call write_output_file(options%output_file, code, error_msg)
         end if
 
@@ -266,8 +274,8 @@ if (options%debug_semantic) call debug_output_semantic(ast_json_file, arena, pro
         call generate_fortran_code(arena, prog_index, code)
         if (options%debug_codegen) call debug_output_codegen(semantic_json_file, code)
 
-        ! Write output
-        if (allocated(options%output_file)) then
+        ! Write output (only if not in compile mode - backend handles file creation)
+        if (allocated(options%output_file) .and. .not. options%compile_mode) then
             call write_output_file(options%output_file, code, error_msg)
         end if
 

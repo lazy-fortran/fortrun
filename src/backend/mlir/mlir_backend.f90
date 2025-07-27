@@ -12,6 +12,7 @@ module mlir_backend
         integer :: ssa_counter = 0  ! SSA value counter
         logical :: use_standard_dialects = .false.  ! Use standard MLIR dialects for LLVM lowering
         logical :: enable_ad = .false.  ! Enable automatic differentiation
+        character(len=:), allocatable :: last_ssa_value  ! Track last generated SSA value
     contains
         procedure :: generate_code => mlir_generate_code
         procedure :: get_name => mlir_get_name
@@ -30,6 +31,9 @@ contains
         character(len=:), allocatable, intent(out) :: output
         character(len=*), intent(out) :: error_msg
 
+        character(len=:), allocatable :: mlir_code
+        logical :: success
+
         error_msg = ""
         output = ""
 
@@ -43,7 +47,20 @@ contains
         call this%reset_ssa_counter()
 
         ! Generate MLIR module from the AST
-        output = generate_mlir_module(this, arena, prog_index, options)
+        mlir_code = generate_mlir_module(this, arena, prog_index, options)
+
+        ! If in compile mode, compile to object/executable
+        if (options%compile_mode .and. allocated(options%output_file)) then
+            call compile_mlir_to_output(mlir_code, options, success, error_msg)
+            if (.not. success) then
+                return
+            end if
+            ! Don't return text output when compiling to file
+            output = ""
+        else
+            ! Just return the MLIR text
+            output = mlir_code
+        end if
     end subroutine mlir_generate_code
 
     function mlir_get_name(this) result(name)
@@ -184,10 +201,19 @@ contains
         integer :: i
 
         ! Generate main function (rename "main" for compatibility)
-        if (trim(node%name) == "main") then
-            mlir = indent_str//"func.func @main() {"//new_line('a')
+        if (backend%use_standard_dialects) then
+            ! Use LLVM dialect for LLVM lowering
+            if (trim(node%name) == "main") then
+                mlir = indent_str//"llvm.func @main() {"//new_line('a')
+            else
+                mlir = indent_str//"llvm.func @"//trim(node%name)//"() {"//new_line('a')
+            end if
         else
-            mlir = indent_str//"func.func @"//trim(node%name)//"() {"//new_line('a')
+            if (trim(node%name) == "main") then
+                mlir = indent_str//"func.func @main() {"//new_line('a')
+            else
+                mlir = indent_str//"func.func @"//trim(node%name)//"() {"//new_line('a')
+            end if
         end if
 
         ! Generate body statements
@@ -205,7 +231,11 @@ contains
             end do
         end if
 
-        mlir = mlir//indent_str//"  return"//new_line('a')
+        if (backend%use_standard_dialects) then
+            mlir = mlir//indent_str//"  llvm.return"//new_line('a')
+        else
+            mlir = mlir//indent_str//"  return"//new_line('a')
+        end if
         mlir = mlir//indent_str//"}"//new_line('a')
     end function generate_mlir_program
 
@@ -221,17 +251,31 @@ contains
 
         ! Determine return type
         if (allocated(node%return_type)) then
-            return_type = fortran_to_mlir_type(node%return_type, 4)
+            if (backend%use_standard_dialects) then
+                return_type = fortran_to_llvm_type(node%return_type, 4)
+            else
+                return_type = fortran_to_mlir_type(node%return_type, 4)
+            end if
         else
             return_type = "i32"  ! Default
         end if
 
         ! Generate function signature with AD attributes if enabled
-        if (backend%enable_ad) then
-            mlir = indent_str//"func.func @"//trim(node%name)//"() -> "//return_type// &
-                   " attributes {enzyme.differentiable} {"//new_line('a')
+        if (backend%use_standard_dialects) then
+            ! Use LLVM dialect
+            if (backend%enable_ad) then
+            mlir = indent_str//"llvm.func @"//trim(node%name)//"() -> "//return_type// &
+                       " attributes {enzyme.differentiable} {"//new_line('a')
+            else
+                mlir = indent_str//"llvm.func @"//trim(node%name)//"() -> "//return_type//" {"//new_line('a')
+            end if
         else
-            mlir = indent_str // "func.func @" // trim(node%name) // "() -> " // return_type // " {" // new_line('a')
+            if (backend%enable_ad) then
+            mlir = indent_str//"func.func @"//trim(node%name)//"() -> "//return_type// &
+                       " attributes {enzyme.differentiable} {"//new_line('a')
+            else
+                mlir = indent_str // "func.func @" // trim(node%name) // "() -> " // return_type // " {" // new_line('a')
+            end if
         end if
 
         ! Generate body
@@ -243,8 +287,13 @@ contains
         end if
 
         ! Default return
+        if (backend%use_standard_dialects) then
+            mlir = mlir//indent_str//"  %0 = llvm.mlir.constant(0 : "//return_type//") : "//return_type//new_line('a')
+            mlir = mlir//indent_str//"  llvm.return %0 : "//return_type//new_line('a')
+        else
        mlir = mlir//indent_str//"  %0 = arith.constant 0 : "//return_type//new_line('a')
-        mlir = mlir//indent_str//"  return %0 : "//return_type//new_line('a')
+            mlir = mlir//indent_str//"  return %0 : "//return_type//new_line('a')
+        end if
         mlir = mlir//indent_str//"}"//new_line('a')
     end function generate_mlir_function
 
@@ -311,30 +360,56 @@ contains
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
         character(len=:), allocatable :: left_ref, right_ref, ssa_val, op_name
+        character(len=:), allocatable :: left_ssa, right_ssa
 
         mlir = ""
 
-        ! Generate operands
+        ! Generate left operand
         left_ref = generate_mlir_expression(backend, arena, node%left_index, indent_str)
+        mlir = mlir//left_ref
+        left_ssa = backend%last_ssa_value  ! Capture left SSA value
+
+        ! Generate right operand
       right_ref = generate_mlir_expression(backend, arena, node%right_index, indent_str)
-        mlir = mlir//left_ref//right_ref
+        mlir = mlir//right_ref
+        right_ssa = backend%last_ssa_value  ! Capture right SSA value
 
         ! Determine operation
-        select case (trim(node%operator))
-        case ("+")
-            op_name = "arith.addi"
-        case ("-")
-            op_name = "arith.subi"
-        case ("*")
-            op_name = "arith.muli"
-        case ("/")
-            op_name = "arith.divsi"
-        case default
-            op_name = "// Unknown operator: "//trim(node%operator)
-        end select
+        if (backend%use_standard_dialects) then
+            select case (trim(node%operator))
+            case ("+")
+                op_name = "llvm.add"
+            case ("-")
+                op_name = "llvm.sub"
+            case ("*")
+                op_name = "llvm.mul"
+            case ("/")
+                op_name = "llvm.sdiv"
+            case default
+                op_name = "// Unknown operator: "//trim(node%operator)
+            end select
+        else
+            select case (trim(node%operator))
+            case ("+")
+                op_name = "arith.addi"
+            case ("-")
+                op_name = "arith.subi"
+            case ("*")
+                op_name = "arith.muli"
+            case ("/")
+                op_name = "arith.divsi"
+            case default
+                op_name = "// Unknown operator: "//trim(node%operator)
+            end select
+        end if
 
         ssa_val = backend%next_ssa_value()
- mlir = mlir//indent_str//ssa_val//" = "//op_name//" %left, %right : i32"//new_line('a')
+        backend%last_ssa_value = ssa_val  ! Track this SSA value
+        if (backend%use_standard_dialects) then
+            mlir = mlir//indent_str//ssa_val//" = "//op_name//" "//left_ssa//", "//right_ssa//" : i32"//new_line('a')
+        else
+            mlir = mlir//indent_str//ssa_val//" = "//op_name//" "//left_ssa//", "//right_ssa//" : i32"//new_line('a')
+        end if
     end function generate_mlir_binary_op
 
     ! Generate MLIR for do loop
@@ -462,19 +537,37 @@ contains
         end if
 
         ! Determine type and generate constant
-        select case (node%literal_kind)
-        case (LITERAL_INTEGER)
-            mlir_type = "i32"
-        case (LITERAL_REAL)
-            mlir_type = "f32"
-        case (LITERAL_STRING)
-            mlir_type = "!fir.char<1>"
-        case default
-            mlir_type = "i32"
-        end select
+        if (backend%use_standard_dialects) then
+            select case (node%literal_kind)
+            case (LITERAL_INTEGER)
+                mlir_type = "i32"
+            case (LITERAL_REAL)
+                mlir_type = "f32"
+            case (LITERAL_STRING)
+                mlir_type = "!llvm.ptr<i8>"
+            case default
+                mlir_type = "i32"
+            end select
+        else
+            select case (node%literal_kind)
+            case (LITERAL_INTEGER)
+                mlir_type = "i32"
+            case (LITERAL_REAL)
+                mlir_type = "f32"
+            case (LITERAL_STRING)
+                mlir_type = "!fir.char<1>"
+            case default
+                mlir_type = "i32"
+            end select
+        end if
 
         ssa_val = backend%next_ssa_value()
-        mlir = indent_str // ssa_val // " = arith.constant " // trim(node%value) // " : " // mlir_type // new_line('a')
+        backend%last_ssa_value = ssa_val  ! Track this SSA value
+        if (backend%use_standard_dialects) then
+            mlir = indent_str // ssa_val // " = llvm.mlir.constant(" // trim(node%value) // " : " // mlir_type // ") : " // mlir_type // new_line('a')
+        else
+            mlir = indent_str // ssa_val // " = arith.constant " // trim(node%value) // " : " // mlir_type // new_line('a')
+        end if
     end function generate_mlir_literal
 
     ! Generate MLIR for expression (helper function)
@@ -603,5 +696,151 @@ contains
             mlir = indent_str // "// Type conversion needed: " // from_type // " to " // to_type // new_line('a')
         end if
     end function generate_type_conversion
+
+    ! Convert Fortran type to LLVM dialect type
+    function fortran_to_llvm_type(fortran_type, kind_value) result(llvm_type)
+        character(len=*), intent(in) :: fortran_type
+        integer, intent(in), optional :: kind_value
+        character(len=:), allocatable :: llvm_type
+        integer :: kind_val
+
+        ! Determine kind value
+        if (present(kind_value)) then
+            kind_val = kind_value
+        else
+            kind_val = 4  ! Default kind
+        end if
+
+        select case (trim(fortran_type))
+        case ("integer")
+            select case (kind_val)
+            case (1)
+                llvm_type = "i8"
+            case (2)
+                llvm_type = "i16"
+            case (4)
+                llvm_type = "i32"
+            case (8)
+                llvm_type = "i64"
+            case default
+                llvm_type = "i32"
+            end select
+        case ("real")
+            select case (kind_val)
+            case (4)
+                llvm_type = "f32"
+            case (8)
+                llvm_type = "f64"
+            case default
+                llvm_type = "f32"
+            end select
+        case ("logical")
+            llvm_type = "i1"
+        case ("character")
+            llvm_type = "!llvm.ptr<i8>"  ! Pointer to char for LLVM
+        case default
+            llvm_type = "i32"  ! Default fallback
+        end select
+    end function fortran_to_llvm_type
+
+    ! Compile MLIR to object code or executable
+    subroutine compile_mlir_to_output(mlir_code, options, success, error_msg)
+        use temp_utils
+        use system_utils, only: sys_run_command, sys_file_exists
+
+        character(len=*), intent(in) :: mlir_code
+        type(backend_options_t), intent(in) :: options
+        logical, intent(out) :: success
+        character(len=*), intent(out) :: error_msg
+
+        type(temp_dir_manager) :: temp_mgr
+        character(len=:), allocatable :: mlir_file, llvm_file, obj_file
+        character(len=:), allocatable :: command
+        character(len=1024) :: cmd_output
+        integer :: unit, exit_code
+        logical :: is_executable
+
+        success = .false.
+        error_msg = ""
+
+        ! Create temporary directory
+        call temp_mgr%create('mlir_compile')
+
+        ! Write MLIR to temporary file
+        mlir_file = temp_mgr%get_file_path('temp.mlir')
+        open (newunit=unit, file=mlir_file, action='write', status='replace')
+        write (unit, '(A)') mlir_code
+        close (unit)
+
+        ! Convert MLIR to LLVM IR
+        llvm_file = temp_mgr%get_file_path('temp.ll')
+        command = 'mlir-translate --mlir-to-llvmir '//mlir_file//' -o '//llvm_file
+        call sys_run_command(command, cmd_output, exit_code)
+
+        if (exit_code /= 0) then
+            error_msg = "Failed to convert MLIR to LLVM IR: "//trim(cmd_output)
+            return
+        end if
+
+        ! Check if we're building an executable or just object file
+        is_executable = options%generate_executable .or. &
+                        (index(options%output_file, '.o') == 0 .and. &
+                         index(options%output_file, '.obj') == 0)
+
+        if (is_executable) then
+            ! Compile LLVM IR to object file first
+            obj_file = temp_mgr%get_file_path('temp.o')
+            command = 'llc -filetype=obj '//llvm_file//' -o '//obj_file
+
+            if (options%optimize) then
+                command = 'llc -O3 -filetype=obj '//llvm_file//' -o '//obj_file
+            end if
+
+            call sys_run_command(command, cmd_output, exit_code)
+
+            if (exit_code /= 0) then
+              error_msg = "Failed to compile LLVM IR to object code: "//trim(cmd_output)
+                return
+            end if
+
+            ! Link to executable
+            if (options%link_runtime) then
+                ! Link with Fortran runtime
+                command = 'gfortran '//obj_file//' -o '//options%output_file
+            else
+                ! Basic linking with clang
+                command = 'clang '//obj_file//' -o '//options%output_file
+            end if
+
+            call sys_run_command(command, cmd_output, exit_code)
+
+            if (exit_code /= 0) then
+                error_msg = "Failed to link executable: "//trim(cmd_output)
+                return
+            end if
+        else
+            ! Just compile to object file
+            command = 'llc -filetype=obj '//llvm_file//' -o '//options%output_file
+
+            if (options%optimize) then
+              command = 'llc -O3 -filetype=obj '//llvm_file//' -o '//options%output_file
+            end if
+
+            call sys_run_command(command, cmd_output, exit_code)
+
+            if (exit_code /= 0) then
+              error_msg = "Failed to compile LLVM IR to object code: "//trim(cmd_output)
+                return
+            end if
+        end if
+
+        ! Verify output file exists
+        if (sys_file_exists(options%output_file)) then
+            success = .true.
+        else
+            error_msg = "Output file was not created"
+        end if
+
+    end subroutine compile_mlir_to_output
 
 end module mlir_backend
