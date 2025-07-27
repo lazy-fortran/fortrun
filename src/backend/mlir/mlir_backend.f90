@@ -41,7 +41,7 @@ contains
         call this%reset_ssa_counter()
 
         ! Generate MLIR module from the AST
-        output = generate_mlir_module(this, arena, prog_index)
+        output = generate_mlir_module(this, arena, prog_index, options)
     end subroutine mlir_generate_code
 
     function mlir_get_name(this) result(name)
@@ -72,19 +72,33 @@ contains
     end function next_ssa_value
 
     ! Generate complete MLIR module
-    function generate_mlir_module(backend, arena, prog_index) result(mlir)
+    function generate_mlir_module(backend, arena, prog_index, options) result(mlir)
         class(mlir_backend_t), intent(inout) :: backend
         type(ast_arena_t), intent(in) :: arena
         integer, intent(in) :: prog_index
+        type(backend_options_t), intent(in) :: options
         character(len=:), allocatable :: mlir
         character(len=:), allocatable :: body_content
 
         ! Start MLIR module
         mlir = "module {"//new_line('a')
 
+        ! Add optimization attributes if enabled
+        if (options%optimize) then
+            mlir = mlir//"  // Optimization enabled"//new_line('a')
+        end if
+
         ! Get the main program function
         body_content = generate_mlir_node(backend, arena, prog_index, 2)
         mlir = mlir//body_content
+
+        ! Add optimization passes as comments for now
+        if (options%optimize) then
+            mlir = mlir//"  // Apply optimization passes:"//new_line('a')
+            mlir = mlir//"  // - Constant folding"//new_line('a')
+            mlir = mlir//"  // - Dead code elimination"//new_line('a')
+            mlir = mlir//"  // - Loop optimization"//new_line('a')
+        end if
 
         ! Close module
         mlir = mlir//"}"//new_line('a')
