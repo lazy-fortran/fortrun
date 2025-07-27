@@ -16,6 +16,7 @@ module ast_factory
     public :: push_cycle, push_exit
     public :: push_where, push_where_construct, push_where_construct_with_elsewhere
     public :: push_type_constructor, push_component_access
+    public :: push_complex_literal
     public :: build_ast_from_nodes
 
 contains
@@ -933,5 +934,23 @@ contains
         call arena%push(access_node, "component_access", parent_index)
         access_index = arena%size
     end function push_component_access
+
+    ! Create complex literal node and add to stack
+    function push_complex_literal(arena, real_index, imag_index, line, column, parent_index) result(complex_index)
+        type(ast_arena_t), intent(inout) :: arena
+        integer, intent(in) :: real_index, imag_index
+        integer, intent(in), optional :: line, column, parent_index
+        integer :: complex_index
+        type(complex_literal_node) :: complex_node
+
+        complex_node%real_index = real_index
+        complex_node%imag_index = imag_index
+
+        if (present(line)) complex_node%line = line
+        if (present(column)) complex_node%column = column
+
+        call arena%push(complex_node, "complex_literal", parent_index)
+        complex_index = arena%size
+    end function push_complex_literal
 
 end module ast_factory

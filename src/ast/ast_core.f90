@@ -183,6 +183,17 @@ module ast_core
         generic :: assignment(=) => assign
     end type array_literal_node
 
+    ! Complex literal node
+    type, extends(ast_node), public :: complex_literal_node
+        integer :: real_index = 0     ! Index to real part expression in arena
+        integer :: imag_index = 0     ! Index to imaginary part expression in arena
+    contains
+        procedure :: accept => complex_literal_accept
+        procedure :: to_json => complex_literal_to_json
+        procedure :: assign => complex_literal_assign
+        generic :: assignment(=) => assign
+    end type complex_literal_node
+
     ! Use statement node
     type, extends(ast_node), public :: use_statement_node
         character(len=:), allocatable :: module_name
@@ -472,6 +483,7 @@ module ast_core
     integer, parameter, public :: LITERAL_STRING = 3
     integer, parameter, public :: LITERAL_LOGICAL = 4
     integer, parameter, public :: LITERAL_ARRAY = 5
+    integer, parameter, public :: LITERAL_COMPLEX = 6
 
     ! Public interface for creating nodes and stack
     public :: create_ast_stack
@@ -2606,6 +2618,45 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
             lhs%element_indices = rhs%element_indices
         end if
     end subroutine array_literal_assign
+
+    ! Complex literal procedures
+    subroutine complex_literal_accept(this, visitor)
+        class(complex_literal_node), intent(in) :: this
+        class(*), intent(inout) :: visitor
+        ! Basic accept implementation - can be overridden
+    end subroutine complex_literal_accept
+
+    subroutine complex_literal_to_json(this, json, parent)
+        class(complex_literal_node), intent(in) :: this
+        type(json_core), intent(inout) :: json
+        type(json_value), pointer, intent(in) :: parent
+        type(json_value), pointer :: obj
+
+        call json%create_object(obj, '')
+        call json%add(obj, 'type', 'complex_literal')
+        call json%add(obj, 'line', this%line)
+        call json%add(obj, 'column', this%column)
+        call json%add(obj, 'real_index', this%real_index)
+        call json%add(obj, 'imag_index', this%imag_index)
+        call json%add(parent, obj)
+    end subroutine complex_literal_to_json
+
+    ! Assignment operator for complex_literal_node (deep copy)
+    subroutine complex_literal_assign(lhs, rhs)
+        class(complex_literal_node), intent(out) :: lhs
+        type(complex_literal_node), intent(in) :: rhs
+
+        ! Copy base class components
+        lhs%line = rhs%line
+        lhs%column = rhs%column
+        if (allocated(rhs%inferred_type)) then
+            lhs%inferred_type = rhs%inferred_type
+        end if
+
+        ! Copy complex literal specific components
+        lhs%real_index = rhs%real_index
+        lhs%imag_index = rhs%imag_index
+    end subroutine complex_literal_assign
 
     ! Assignment operator for do_loop_node (deep copy)
     subroutine do_loop_assign(lhs, rhs)

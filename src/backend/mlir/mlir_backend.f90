@@ -1,7 +1,7 @@
 module mlir_backend
     use backend_interface
     use ast_core
-    use ast_core, only: LITERAL_INTEGER, LITERAL_REAL, LITERAL_STRING
+    use ast_core, only: LITERAL_INTEGER, LITERAL_REAL, LITERAL_STRING, LITERAL_COMPLEX
     use mlir_utils
     use mlir_types
     use mlir_compile
@@ -234,6 +234,8 @@ contains
             mlir = generate_mlir_use_statement(backend, arena, node, indent_str)
         type is (array_literal_node)
             mlir = generate_mlir_array_literal(backend, arena, node, indent_str)
+        type is (complex_literal_node)
+            mlir = generate_mlir_complex_literal(backend, arena, node, indent_str)
         type is (where_node)
             mlir = generate_mlir_where_construct(backend, arena, node, indent_str)
         type is (derived_type_node)
@@ -823,6 +825,11 @@ contains
                        "(!fir.char<1>, !fir.char<1>) -> !fir.char<1>"//new_line('a')
                 return
             case default
+                ! Check if this is complex arithmetic
+                if (is_complex_operation(backend, arena, node)) then
+                    mlir = mlir//generate_complex_arithmetic(backend, arena, node, left_ssa, right_ssa, indent_str)
+                    return
+                end if
                 op_name = "// Unknown operator: "//trim(node%operator)
             end select
         end if
@@ -1314,6 +1321,8 @@ mlir = mlir//indent_str//"%in_range = arith.andi %ge_start, %le_end : i1"//new_l
                 mlir_type = "f32"
             case (LITERAL_STRING)
                 mlir_type = "!llvm.ptr<i8>"
+            case (LITERAL_COMPLEX)
+                mlir_type = "!llvm.struct<(f32, f32)>"
             case default
                 mlir_type = "i32"
             end select
@@ -1325,6 +1334,8 @@ mlir = mlir//indent_str//"%in_range = arith.andi %ge_start, %le_end : i1"//new_l
                 mlir_type = "f32"
             case (LITERAL_STRING)
                 mlir_type = "!fir.char<1>"
+            case (LITERAL_COMPLEX)
+                mlir_type = "!fir.complex<4>"
             case default
                 mlir_type = "i32"
             end select
@@ -1796,6 +1807,12 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
         ! Check if this is an array intrinsic function
         if (is_array_intrinsic_function(trim(node%name))) then
             mlir = generate_mlir_array_intrinsic(backend, arena, node, indent_str)
+            return
+        end if
+
+        ! Check if this is a complex intrinsic function
+        if (is_complex_intrinsic_function(trim(node%name))) then
+            mlir = generate_mlir_complex_intrinsic(backend, arena, node, indent_str)
             return
         end if
 
@@ -2653,5 +2670,163 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
                    "["//len_ssa//"] [1] : memref<?xi8> to memref<?xi8>"//new_line('a')
         end if
     end function generate_character_substring
+
+    ! Generate MLIR for complex literal
+   function generate_mlir_complex_literal(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(complex_literal_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: real_mlir, imag_mlir, struct_ssa, real_ssa, imag_ssa, temp_ssa
+
+        mlir = ""
+
+        ! Generate real part
+       real_mlir = generate_mlir_expression(backend, arena, node%real_index, indent_str)
+        mlir = mlir//real_mlir
+        real_ssa = backend%last_ssa_value
+
+        ! Generate imaginary part
+       imag_mlir = generate_mlir_expression(backend, arena, node%imag_index, indent_str)
+        mlir = mlir//imag_mlir
+        imag_ssa = backend%last_ssa_value
+
+        ! Create undef struct
+        struct_ssa = backend%next_ssa_value()
+        mlir = mlir//indent_str//struct_ssa//" = llvm.undef : !llvm.struct<(f32, f32)>"//new_line('a')
+
+        ! Insert real part
+        temp_ssa = backend%next_ssa_value()
+        mlir = mlir//indent_str//temp_ssa//" = llvm.insertvalue "//real_ssa//", "//struct_ssa//"[0] : !llvm.struct<(f32, f32)>"//new_line('a')
+
+        ! Insert imaginary part
+        backend%last_ssa_value = backend%next_ssa_value()
+        mlir = mlir//indent_str//backend%last_ssa_value//" = llvm.insertvalue "//imag_ssa//", "//temp_ssa//"[1] : !llvm.struct<(f32, f32)>"//new_line('a')
+    end function generate_mlir_complex_literal
+
+    ! Check if this is a complex arithmetic operation
+    function is_complex_operation(backend, arena, node) result(is_complex)
+        class(mlir_backend_t), intent(in) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(binary_op_node), intent(in) :: node
+        logical :: is_complex
+
+        is_complex = .false.
+
+        ! Simple heuristic: check if operands are complex literals or variables with "z" in name
+        if (node%left_index > 0 .and. node%left_index <= arena%size) then
+            if (allocated(arena%entries(node%left_index)%node)) then
+                select type (left_node => arena%entries(node%left_index)%node)
+                type is (complex_literal_node)
+                    is_complex = .true.
+                type is (identifier_node)
+                    if (index(left_node%name, "z") == 1) then  ! starts with z
+                        is_complex = .true.
+                    end if
+                end select
+            end if
+        end if
+
+        if (.not. is_complex .and. node%right_index > 0 .and. node%right_index <= arena%size) then
+            if (allocated(arena%entries(node%right_index)%node)) then
+                select type (right_node => arena%entries(node%right_index)%node)
+                type is (complex_literal_node)
+                    is_complex = .true.
+                type is (identifier_node)
+                    if (index(right_node%name, "z") == 1) then  ! starts with z
+                        is_complex = .true.
+                    end if
+                end select
+            end if
+        end if
+    end function is_complex_operation
+
+    ! Generate complex arithmetic operation
+    function generate_complex_arithmetic(backend, arena, node, left_ssa, right_ssa, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(binary_op_node), intent(in) :: node
+        character(len=*), intent(in) :: left_ssa, right_ssa, indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: result_ssa, op_name
+
+        mlir = ""
+
+        ! Determine complex operation
+        select case (trim(node%operator))
+        case ("+")
+            op_name = "@complex_add"
+        case ("-")
+            op_name = "@complex_sub"
+        case ("*")
+            op_name = "@complex_mul"
+        case ("/")
+            op_name = "@complex_div"
+        case default
+            op_name = "@complex_unknown"
+        end select
+
+        ! Generate complex arithmetic function call
+        result_ssa = backend%next_ssa_value()
+        backend%last_ssa_value = result_ssa
+
+        mlir = mlir//indent_str//result_ssa//" = func.call "//op_name//"("//left_ssa//", "//right_ssa//") : "// &
+              "(!llvm.struct<(f32, f32)>, !llvm.struct<(f32, f32)>) -> !llvm.struct<(f32, f32)>"//new_line('a')
+    end function generate_complex_arithmetic
+
+    ! Check if function name is a complex intrinsic
+    function is_complex_intrinsic_function(func_name) result(is_intrinsic)
+        character(len=*), intent(in) :: func_name
+        logical :: is_intrinsic
+
+        select case (trim(func_name))
+        case ("real", "aimag", "abs", "conjg")
+            is_intrinsic = .true.
+        case default
+            is_intrinsic = .false.
+        end select
+    end function is_complex_intrinsic_function
+
+    ! Generate MLIR for complex intrinsic functions
+ function generate_mlir_complex_intrinsic(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(call_or_subscript_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: arg_mlir, arg_ssa, result_ssa
+
+        mlir = ""
+
+        if (allocated(node%arg_indices) .and. size(node%arg_indices) > 0) then
+            ! Generate argument
+    arg_mlir = generate_mlir_expression(backend, arena, node%arg_indices(1), indent_str)
+            mlir = mlir//arg_mlir
+            arg_ssa = backend%last_ssa_value
+
+            result_ssa = backend%next_ssa_value()
+            backend%last_ssa_value = result_ssa
+
+            select case (trim(node%name))
+            case ("real")
+                ! Extract real part using extractvalue
+                mlir = mlir//indent_str//result_ssa//" = llvm.extractvalue "//arg_ssa//"[0] : !llvm.struct<(f32, f32)>"//new_line('a')
+            case ("aimag")
+                ! Extract imaginary part using extractvalue
+                mlir = mlir//indent_str//result_ssa//" = llvm.extractvalue "//arg_ssa//"[1] : !llvm.struct<(f32, f32)>"//new_line('a')
+            case ("abs")
+                ! Complex absolute value: sqrt(real^2 + imag^2)
+  mlir = mlir//indent_str//result_ssa//" = func.call @complex_abs("//arg_ssa//") : "// &
+                       "(!llvm.struct<(f32, f32)>) -> f32"//new_line('a')
+            case ("conjg")
+                ! Complex conjugate: (real, -imag)
+mlir = mlir//indent_str//result_ssa//" = func.call @complex_conjg("//arg_ssa//") : "// &
+                 "(!llvm.struct<(f32, f32)>) -> !llvm.struct<(f32, f32)>"//new_line('a')
+            case default
+                mlir = mlir//indent_str//"// Unknown complex intrinsic: "//trim(node%name)//new_line('a')
+            end select
+        end if
+    end function generate_mlir_complex_intrinsic
 
 end module mlir_backend

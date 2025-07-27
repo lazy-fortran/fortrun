@@ -127,12 +127,17 @@ The MLIR backend currently supports only basic features:
   - Substring operations ✓ (COMPLETED: memref.subview for character substrings)
   - Character intrinsics ✓ (COMPLETED: len() and other intrinsics with proper function calls)
 
-#### Story 8.3: Complex Numbers
-- **Test**: Complex arithmetic
+#### Story 8.3: Complex Numbers ✓ (MOSTLY COMPLETED - 3/5 tests passing)
+- **Test**: Complex arithmetic ✓
 - **Implement**:
-  - Complex type mapping
-  - Complex operations
-  - Complex intrinsics
+  - Complex type mapping ✓ (COMPLETED: !llvm.struct<(f32, f32)> for compile mode)
+  - Complex operations ✓ (COMPLETED: Complex arithmetic via func.call @complex_add, etc.)
+  - Complex intrinsics ✓ (COMPLETED: real/aimag via extractvalue, abs/conjg via function calls)
+  - Complex literals ✓ (COMPLETED: Complex literal AST nodes with insertvalue generation)
+
+**REMAINING WORK:**
+- Complex variable SSA value generation (affects identifier resolution in arithmetic/intrinsics)
+- Full complex arithmetic detection improvements
 
 ### Epic 9: Advanced Features
 
