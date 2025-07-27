@@ -5,9 +5,9 @@
 ARGS ?=
 
 # FPM flags
-FPM_FLAGS = 
+FPM_FLAGS =
 
-.PHONY: all build test clean help coverage coverage-html install debug example
+.PHONY: all build test clean help coverage coverage-html install debug example test-mlir test-mlir-verbose test-mlir-validate test-mlir-junit benchmark benchmark-keep
 
 # Default target
 all: build
@@ -73,6 +73,42 @@ test-integration:
 	@chmod +x scripts/run-test-group.sh
 	@scripts/run-test-group.sh integration
 
+test-mlir-group:
+	@chmod +x scripts/run-test-group.sh
+	@scripts/run-test-group.sh mlir
+
+# MLIR test targets
+test-mlir:
+	@echo "Running MLIR tests with harness..."
+	@chmod +x test/mlir/run_mlir_tests.sh
+	@test/mlir/run_mlir_tests.sh
+
+test-mlir-verbose:
+	@echo "Running MLIR tests with verbose output..."
+	@chmod +x test/mlir/run_mlir_tests.sh
+	@test/mlir/run_mlir_tests.sh --verbose
+
+test-mlir-validate:
+	@echo "Running MLIR tests with validation..."
+	@chmod +x test/mlir/run_mlir_tests.sh
+	@test/mlir/run_mlir_tests.sh --validate-mlir
+
+test-mlir-junit:
+	@echo "Running MLIR tests with JUnit output..."
+	@chmod +x test/mlir/run_mlir_tests.sh
+	@test/mlir/run_mlir_tests.sh --junit mlir_test_results.xml
+
+# Performance benchmarking targets
+benchmark:
+	@echo "Running performance benchmarks..."
+	@chmod +x scripts/benchmark.sh
+	@scripts/benchmark.sh
+
+benchmark-keep:
+	@echo "Running performance benchmarks (keeping results)..."
+	@chmod +x scripts/benchmark.sh
+	@scripts/benchmark.sh --keep-results
+
 # Install the project
 install:
 	chmod +x install.sh && ./install.sh $(ARGS)
@@ -108,7 +144,7 @@ coverage-group:
 	@echo "Coverage report generated: coverage-$(GROUP).txt"
 	@cat coverage-$(GROUP).txt
 
-# Generate HTML coverage report  
+# Generate HTML coverage report
 coverage-html:
 	@echo "Cleaning old coverage data..."
 	find . -name '*.gcda' -delete
@@ -117,7 +153,7 @@ coverage-html:
 	@echo "Running ALL tests with coverage (using built-in parallel runner)..."
 	OMP_NUM_THREADS=24 fpm run fortran -- --test --flag '-fprofile-arcs -ftest-coverage' || true
 	@echo "Also running fpm test for any additional coverage..."
-	fpm test --flag '-fprofile-arcs -ftest-coverage' || true  
+	fpm test --flag '-fprofile-arcs -ftest-coverage' || true
 	@echo "Generating HTML coverage report..."
 	mkdir -p coverage
 	gcovr --root . \
@@ -130,7 +166,7 @@ coverage-html:
 		--print-summary
 	@echo "HTML coverage report generated: coverage/index.html"
 
-# Clean build artifacts  
+# Clean build artifacts
 clean:
 	fpm clean --skip
 	rm -rf coverage/
@@ -153,7 +189,7 @@ release:
 # Help target
 help:
 	@echo "Available targets:"
-	@echo "  build            - Compile the project"  
+	@echo "  build            - Compile the project"
 	@echo "  test             - Run all tests (parallel)"
 	@echo "  test-quick       - Run quick subset of tests for rapid feedback"
 	@echo "  test-core        - Run core language tests (lexer, parser, semantic)"
@@ -167,7 +203,13 @@ help:
 	@echo "  test-misc        - Run miscellaneous tests"
 	@echo "  test-frontend    - Run frontend tests (heavy)"
 	@echo "  test-integration - Run integration tests (heavy)"
+	@echo "  test-mlir        - Run MLIR tests with harness"
+	@echo "  test-mlir-verbose - Run MLIR tests with verbose output"
+	@echo "  test-mlir-validate - Run MLIR tests with validation"
+	@echo "  test-mlir-junit  - Run MLIR tests with JUnit output"
 	@echo "  test-single      - Run single test with fpm test"
+	@echo "  benchmark        - Run performance benchmarks"
+	@echo "  benchmark-keep   - Run benchmarks and keep results"
 	@echo "  coverage         - Generate text coverage report (runs ALL tests)"
 	@echo "  coverage-html    - Generate HTML coverage report (runs ALL tests)"
 	@echo "  install          - Install the fortran CLI"
@@ -175,7 +217,7 @@ help:
 	@echo "  debug            - Run with debug output"
 	@echo "  clear-cache      - Clear fortran CLI cache"
 	@echo "  clean            - Clean build artifacts and coverage data"
-	@echo "  release          - Build with optimizations"  
+	@echo "  release          - Build with optimizations"
 	@echo "  help             - Show this help message"
 	@echo ""
 	@echo "Pass additional arguments using ARGS variable:"
