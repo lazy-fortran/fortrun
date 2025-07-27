@@ -68,6 +68,20 @@ contains
             else
                 mlir_type = "!fir.char<1>"
             end if
+        case ("complex")
+            if (use_compile_mode) then
+                ! For compile mode, use LLVM struct with two f32 components
+                select case (kind_val)
+                case (4)
+                    mlir_type = "!llvm.struct<(f32, f32)>"
+                case (8)
+                    mlir_type = "!llvm.struct<(f64, f64)>"
+                case default
+                    mlir_type = "!llvm.struct<(f32, f32)>"
+                end select
+            else
+                mlir_type = "!fir.complex<4>"
+            end if
         case default
             mlir_type = "i32"  ! Default fallback
         end select
@@ -199,6 +213,15 @@ contains
             llvm_type = "i1"
         case ("character")
             llvm_type = "!llvm.ptr<i8>"  ! Pointer to char for LLVM
+        case ("complex")
+            select case (kind_val)
+            case (4)
+                llvm_type = "!llvm.struct<(f32, f32)>"
+            case (8)
+                llvm_type = "!llvm.struct<(f64, f64)>"
+            case default
+                llvm_type = "!llvm.struct<(f32, f32)>"
+            end select
         case default
             llvm_type = "i32"  ! Default fallback
         end select
