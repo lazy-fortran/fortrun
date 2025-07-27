@@ -96,7 +96,7 @@ contains
             ! Check for proper MLIR structure without syntax errors
             if (index(output, "module {") > 0 .and. &
                 index(output, "func.func @test") > 0 .and. &
-                index(output, "fir.alloca") > 0 .and. &
+                index(output, "memref.alloca") > 0 .and. &
                 index(output, "arith.constant 42") > 0 .and. &
                 .not. (index(output, "ERROR") > 0) .and. &
                 .not. (index(output, "func.func @simple") > 0)) then

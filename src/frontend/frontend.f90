@@ -43,6 +43,7 @@ module frontend
         logical :: debug_codegen = .false.
         logical :: optimize = .false.
         logical :: compile_mode = .false.
+        logical :: enable_ad = .false.
         character(len=:), allocatable :: output_file
     contains
         procedure :: deep_copy => compilation_options_deep_copy
@@ -145,6 +146,7 @@ contains
             backend_opts%compile_mode = options%compile_mode
             backend_opts%optimize = .true.  ! Enable optimization by default
             backend_opts%generate_llvm = options%compile_mode  ! Use LLVM lowering for compile mode
+            backend_opts%enable_ad = options%enable_ad
 
             ! Generate code using the backend
    call backend_instance%generate_code(arena, prog_index, backend_opts, code, error_msg)
@@ -1089,6 +1091,7 @@ if (options%debug_semantic) call debug_output_semantic(ast_json_file, arena, pro
         copy%debug_codegen = this%debug_codegen
         copy%optimize = this%optimize
         copy%compile_mode = this%compile_mode
+        copy%enable_ad = this%enable_ad
 
         if (allocated(this%output_file)) then
             copy%output_file = this%output_file
@@ -1107,6 +1110,7 @@ if (options%debug_semantic) call debug_output_semantic(ast_json_file, arena, pro
         lhs%debug_codegen = rhs%debug_codegen
         lhs%optimize = rhs%optimize
         lhs%compile_mode = rhs%compile_mode
+        lhs%enable_ad = rhs%enable_ad
 
         if (allocated(rhs%output_file)) then
             lhs%output_file = rhs%output_file

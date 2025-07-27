@@ -17,7 +17,7 @@ program main
     character(len=256) :: compile_output_file
   logical :: show_help, no_wait, notebook_mode, standardize_only, clear_cache_flag, cache_info_flag
     logical :: debug_tokens, debug_ast, debug_semantic, debug_standardize, debug_codegen
-    logical :: from_tokens, from_ast, from_semantic, show_version, compile_mode
+  logical :: from_tokens, from_ast, from_semantic, show_version, compile_mode, enable_ad
     integer :: exit_code, verbose_level, parallel_jobs
     type(notebook_t) :: notebook
     type(execution_result_t) :: results
@@ -36,7 +36,7 @@ program main
                       parallel_jobs, no_wait, notebook_mode, notebook_output, standardize_only, custom_flags, &
            clear_cache_flag, cache_info_flag, debug_tokens, debug_ast, debug_semantic, &
                          debug_standardize, debug_codegen, &
-  from_tokens, from_ast, from_semantic, show_version, compile_mode, compile_output_file)
+  from_tokens, from_ast, from_semantic, show_version, compile_mode, compile_output_file, enable_ad)
 
     ! Initialize logging based on verbose level
     call set_verbose_level(verbose_level)
@@ -74,7 +74,7 @@ program main
 
     if (compile_mode) then
       call handle_compile_mode(filename, compile_output_file, debug_tokens, debug_ast, &
-                                 debug_semantic, debug_standardize, debug_codegen)
+                            debug_semantic, debug_standardize, debug_codegen, enable_ad)
         stop 0
     end if
 
@@ -131,6 +131,7 @@ print '(a)', '                    (.f90: user flags only, .f: opinionated + user
         print '(a)', '  --no-wait         Fail immediately if cache is locked'
     print '(a)', '  --standardize     Output standardized content to STDOUT (.f files → F90)'
         print '(a)', '  --compile         Compile to object code via MLIR backend'
+        print '(a)', '  --enable-ad       Enable automatic differentiation with Enzyme'
         print '(a)', '  -o, --output FILE Output file for --compile mode'
         print '(a)', ''
         print '(a)', 'Cache Management:'
@@ -220,10 +221,10 @@ print '(a)', '                    (.f90: user flags only, .f: opinionated + user
     end subroutine handle_standardize_only
 
     subroutine handle_compile_mode(input_file, output_file, debug_tokens, debug_ast, &
-                                   debug_semantic, debug_standardize, debug_codegen)
+                            debug_semantic, debug_standardize, debug_codegen, enable_ad)
         character(len=*), intent(in) :: input_file
         character(len=*), intent(in) :: output_file
-        logical, intent(in) :: debug_tokens, debug_ast, debug_semantic, debug_standardize, debug_codegen
+        logical, intent(in) :: debug_tokens, debug_ast, debug_semantic, debug_standardize, debug_codegen, enable_ad
 
         type(compilation_options_t) :: options
         character(len=256) :: error_msg
@@ -231,6 +232,7 @@ print '(a)', '                    (.f90: user flags only, .f: opinionated + user
 
         ! Set up compilation options
         options%compile_mode = .true.
+        options%enable_ad = enable_ad
         options%debug_tokens = debug_tokens
         options%debug_ast = debug_ast
         options%debug_semantic = debug_semantic

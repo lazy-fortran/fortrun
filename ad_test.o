@@ -1,0 +1,16 @@
+module {
+  // Optimization enabled
+    func.func @main() {
+      func.func @test() {
+        return
+      }
+      // Unsupported node type
+      // Identifier: square
+      return
+    }
+  // Apply optimization passes:
+  // - Constant folding
+  // - Dead code elimination
+  // - Loop optimization
+  // Enzyme AD support:
+}

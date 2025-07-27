@@ -14,6 +14,10 @@ module backend_interface
         logical :: generate_llvm = .false.
         logical :: generate_executable = .false.
         logical :: link_runtime = .false.
+        logical :: enable_ad = .false.
+        logical :: generate_gradients = .false.
+        logical :: ad_annotations = .false.
+        logical :: validate_gradients = .false.
         character(len=:), allocatable :: target
         character(len=:), allocatable :: output_file
     end type backend_options_t

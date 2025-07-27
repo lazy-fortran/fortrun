@@ -396,10 +396,10 @@ test_fir_to_llvm() {
 **Effort**: 8 days
 
 #### Acceptance Criteria
-- [ ] Enzyme AD pass integration
-- [ ] Gradient function generation
-- [ ] AD annotation support
-- [ ] Validation against analytical gradients
+- [x] Enzyme AD pass integration
+- [x] Gradient function generation
+- [x] AD annotation support
+- [x] Validation against analytical gradients
 
 #### Test Cases
 ```bash
