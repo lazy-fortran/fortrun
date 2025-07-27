@@ -299,6 +299,21 @@ module ast_core
         procedure :: to_json => do_while_to_json
     end type do_while_node
 
+    ! Forall construct node
+    type, extends(ast_node), public :: forall_node
+        character(len=:), allocatable :: index_var        ! Index variable name
+        integer :: start_index = 0                        ! Start expression arena index
+        integer :: end_index = 0                          ! End expression arena index
+        integer :: step_index = 0                         ! Step expression arena index (optional)
+        integer :: mask_index = 0                         ! Mask condition arena index (optional)
+        integer, allocatable :: body_indices(:)           ! Forall body arena indices
+    contains
+        procedure :: accept => forall_accept
+        procedure :: to_json => forall_to_json
+        procedure :: assign => forall_assign
+        generic :: assignment(=) => assign
+    end type forall_node
+
     ! If statement node
     type, extends(ast_node), public :: if_node
         integer :: condition_index = 0                ! If condition arena index
@@ -2606,5 +2621,57 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
             lhs%body_indices = rhs%body_indices
         end if
     end subroutine do_loop_assign
+
+    ! JSON serialization for forall_node
+    subroutine forall_to_json(this, json, parent)
+        class(forall_node), intent(in) :: this
+        type(json_core), intent(inout) :: json
+        type(json_value), pointer, intent(in) :: parent
+        type(json_value), pointer :: obj
+
+        call json%create_object(obj, '')
+        call json%add(obj, 'type', 'forall')
+        call json%add(obj, 'line', this%line)
+        call json%add(obj, 'column', this%column)
+        call json%add(obj, 'index_var', this%index_var)
+        call json%add(obj, 'start_index', this%start_index)
+        call json%add(obj, 'end_index', this%end_index)
+        if (this%step_index > 0) call json%add(obj, 'step_index', this%step_index)
+        if (this%mask_index > 0) call json%add(obj, 'mask_index', this%mask_index)
+        call json%add(parent, obj)
+    end subroutine forall_to_json
+
+    ! Assignment operator for forall_node (deep copy)
+    subroutine forall_assign(lhs, rhs)
+        class(forall_node), intent(out) :: lhs
+        type(forall_node), intent(in) :: rhs
+
+        ! Copy base class components
+        lhs%line = rhs%line
+        lhs%column = rhs%column
+        if (allocated(rhs%inferred_type)) then
+            allocate (lhs%inferred_type, source=rhs%inferred_type)
+        end if
+
+        ! Copy specific components
+        lhs%index_var = rhs%index_var
+        lhs%start_index = rhs%start_index
+        lhs%end_index = rhs%end_index
+        lhs%step_index = rhs%step_index
+        lhs%mask_index = rhs%mask_index
+
+        ! Deep copy allocatable array
+        if (allocated(rhs%body_indices)) then
+            allocate (lhs%body_indices(size(rhs%body_indices)))
+            lhs%body_indices = rhs%body_indices
+        end if
+    end subroutine forall_assign
+
+    ! Visitor accept for forall_node (stub implementation)
+    subroutine forall_accept(this, visitor)
+        class(forall_node), intent(in) :: this
+        class(*), intent(inout) :: visitor
+        ! Stub implementation - visitor pattern not fully implemented yet
+    end subroutine forall_accept
 
 end module ast_core

@@ -196,6 +196,8 @@ contains
             mlir = generate_mlir_do_loop(backend, arena, node, indent_str)
         type is (do_while_node)
             mlir = generate_mlir_do_while(backend, arena, node, indent_str)
+        type is (forall_node)
+            mlir = generate_mlir_forall(backend, arena, node, indent_str)
         type is (if_node)
             mlir = generate_mlir_if(backend, arena, node, indent_str)
         type is (subroutine_call_node)
@@ -907,6 +909,67 @@ contains
         ! Loop end block
         mlir = mlir//indent_str//"^loop_end:"//new_line('a')
     end function generate_mlir_do_while
+
+    ! Generate MLIR for forall construct
+    function generate_mlir_forall(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(forall_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: start_ref, end_ref, step_ref, body_content
+        character(len=:), allocatable :: mask_condition, ssa_val
+        integer :: i
+
+        mlir = ""
+
+        ! Add forall comment
+        mlir = mlir//indent_str//"// Forall construct: "//node%index_var//new_line('a')
+
+        ! Generate bounds
+      start_ref = generate_mlir_expression(backend, arena, node%start_index, indent_str)
+        end_ref = generate_mlir_expression(backend, arena, node%end_index, indent_str)
+        mlir = mlir//start_ref//end_ref
+
+        ! Generate step (default to 1 if not present)
+        if (node%step_index > 0) then
+        step_ref = generate_mlir_expression(backend, arena, node%step_index, indent_str)
+            mlir = mlir//step_ref
+        else
+            ssa_val = backend%next_ssa_value()
+            mlir = mlir//indent_str//ssa_val//" = arith.constant 1 : i32"//new_line('a')
+        end if
+
+        ! Generate parallel loop using scf.parallel
+        mlir = mlir//indent_str//"scf.parallel (%"//node%index_var//") = (%start) to (%end) step (%step) {"//new_line('a')
+
+        ! Generate mask condition if present
+        if (node%mask_index > 0) then
+            mask_condition = generate_mlir_expression(backend, arena, node%mask_index, indent_str//"  ")
+            mlir = mlir//mask_condition
+            mlir = mlir//indent_str//"  scf.if %mask_result {"//new_line('a')
+
+            ! Generate body inside conditional
+            if (allocated(node%body_indices)) then
+                do i = 1, size(node%body_indices)
+              body_content = generate_mlir_node(backend, arena, node%body_indices(i), 4)
+                    mlir = mlir//body_content
+                end do
+            end if
+
+            mlir = mlir//indent_str//"  }"//new_line('a')
+        else
+            ! Generate body directly
+            if (allocated(node%body_indices)) then
+                do i = 1, size(node%body_indices)
+              body_content = generate_mlir_node(backend, arena, node%body_indices(i), 2)
+                    mlir = mlir//body_content
+                end do
+            end if
+        end if
+
+        mlir = mlir//indent_str//"}"//new_line('a')
+    end function generate_mlir_forall
 
     ! Generate MLIR for if statement
     function generate_mlir_if(backend, arena, node, indent_str) result(mlir)
