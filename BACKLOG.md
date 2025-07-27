@@ -103,11 +103,11 @@ test_invalid_backend_handling()
 **Effort**: 5 days
 
 #### Acceptance Criteria
-- [ ] AST types moved to separate module
-- [ ] Frontend depends on AST module
-- [ ] Backend interface uses AST module
-- [ ] No circular dependencies
-- [ ] All existing functionality preserved
+- [x] AST types moved to separate module
+- [x] Frontend depends on AST module
+- [x] Backend interface uses AST module
+- [x] No circular dependencies
+- [x] All existing functionality preserved
 
 #### Test Cases
 ```fortran

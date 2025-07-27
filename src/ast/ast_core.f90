@@ -338,7 +338,7 @@ module ast_core
         procedure :: accept => module_accept
         procedure :: to_json => module_to_json
     end type module_node
-    
+
     ! STOP statement node
     type, extends(ast_node), public :: stop_node
         integer :: stop_code_index = 0                ! Optional stop code expression index
@@ -347,7 +347,7 @@ module ast_core
         procedure :: accept => stop_accept
         procedure :: to_json => stop_to_json
     end type stop_node
-    
+
     ! RETURN statement node
     type, extends(ast_node), public :: return_node
         ! RETURN statement has no additional data
@@ -355,7 +355,7 @@ module ast_core
         procedure :: accept => return_accept
         procedure :: to_json => return_to_json
     end type return_node
-    
+
     ! CYCLE statement node
     type, extends(ast_node), public :: cycle_node
         character(len=:), allocatable :: loop_label  ! Optional loop label to cycle
@@ -363,7 +363,7 @@ module ast_core
         procedure :: accept => cycle_accept
         procedure :: to_json => cycle_to_json
     end type cycle_node
-    
+
     ! EXIT statement node
     type, extends(ast_node), public :: exit_node
         character(len=:), allocatable :: loop_label  ! Optional loop label to exit
@@ -371,7 +371,7 @@ module ast_core
         procedure :: accept => exit_accept
         procedure :: to_json => exit_to_json
     end type exit_node
-    
+
     ! WHERE construct node
     type, extends(ast_node), public :: where_node
         integer :: mask_expr_index = 0                ! Mask expression index
@@ -1184,63 +1184,63 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
         if (present(line)) node%line = line
         if (present(column)) node%column = column
     end function create_module
-    
+
     ! Create a STOP node
     function create_stop(stop_code_index, stop_message, line, column) result(node)
         integer, intent(in), optional :: stop_code_index
         character(len=*), intent(in), optional :: stop_message
         integer, intent(in), optional :: line, column
         type(stop_node) :: node
-        
+
         if (present(stop_code_index)) then
             node%stop_code_index = stop_code_index
         end if
-        
+
         if (present(stop_message)) then
             node%stop_message = stop_message
         end if
-        
+
         if (present(line)) node%line = line
         if (present(column)) node%column = column
     end function create_stop
-    
+
     ! Create a RETURN node
     function create_return(line, column) result(node)
         integer, intent(in), optional :: line, column
         type(return_node) :: node
-        
+
         if (present(line)) node%line = line
         if (present(column)) node%column = column
     end function create_return
-    
+
     ! Create a CYCLE node
     function create_cycle(loop_label, line, column) result(node)
         character(len=*), intent(in), optional :: loop_label
         integer, intent(in), optional :: line, column
         type(cycle_node) :: node
-        
+
         if (present(loop_label)) then
             node%loop_label = loop_label
         end if
-        
+
         if (present(line)) node%line = line
         if (present(column)) node%column = column
     end function create_cycle
-    
+
     ! Create an EXIT node
     function create_exit(loop_label, line, column) result(node)
         character(len=*), intent(in), optional :: loop_label
         integer, intent(in), optional :: line, column
         type(exit_node) :: node
-        
+
         if (present(loop_label)) then
             node%loop_label = loop_label
         end if
-        
+
         if (present(line)) node%line = line
         if (present(column)) node%column = column
     end function create_exit
-    
+
     ! Create a WHERE node
     function create_where(mask_expr_index, where_body_indices, elsewhere_body_indices, line, column) result(node)
         integer, intent(in) :: mask_expr_index
@@ -1248,21 +1248,21 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
         integer, intent(in), optional :: elsewhere_body_indices(:)
         integer, intent(in), optional :: line, column
         type(where_node) :: node
-        
+
         node%mask_expr_index = mask_expr_index
-        
+
         if (present(where_body_indices)) then
             if (size(where_body_indices) > 0) then
                 node%where_body_indices = where_body_indices
             end if
         end if
-        
+
         if (present(elsewhere_body_indices)) then
             if (size(elsewhere_body_indices) > 0) then
                 node%elsewhere_body_indices = elsewhere_body_indices
             end if
         end if
-        
+
         if (present(line)) node%line = line
         if (present(column)) node%column = column
     end function create_where
@@ -2001,92 +2001,92 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
 
         call json%add(parent, obj)
     end subroutine module_to_json
-    
+
     subroutine stop_to_json(this, json, parent)
         class(stop_node), intent(in) :: this
         type(json_core), intent(inout) :: json
         type(json_value), pointer, intent(in) :: parent
         type(json_value), pointer :: obj
-        
+
         call json%create_object(obj, '')
         call json%add(obj, 'node_type', 'stop')
         call json%add(obj, 'line', this%line)
         call json%add(obj, 'column', this%column)
-        
+
         if (this%stop_code_index > 0) then
             call json%add(obj, 'stop_code_index', this%stop_code_index)
         end if
-        
+
         if (allocated(this%stop_message)) then
             call json%add(obj, 'stop_message', this%stop_message)
         end if
-        
+
         call json%add(parent, obj)
     end subroutine stop_to_json
-    
+
     subroutine return_to_json(this, json, parent)
         class(return_node), intent(in) :: this
         type(json_core), intent(inout) :: json
         type(json_value), pointer, intent(in) :: parent
         type(json_value), pointer :: obj
-        
+
         call json%create_object(obj, '')
         call json%add(obj, 'node_type', 'return')
         call json%add(obj, 'line', this%line)
         call json%add(obj, 'column', this%column)
-        
+
         call json%add(parent, obj)
     end subroutine return_to_json
-    
+
     subroutine cycle_to_json(this, json, parent)
         class(cycle_node), intent(in) :: this
         type(json_core), intent(inout) :: json
         type(json_value), pointer, intent(in) :: parent
         type(json_value), pointer :: obj
-        
+
         call json%create_object(obj, '')
         call json%add(obj, 'node_type', 'cycle')
         call json%add(obj, 'line', this%line)
         call json%add(obj, 'column', this%column)
-        
+
         if (allocated(this%loop_label)) then
             call json%add(obj, 'loop_label', this%loop_label)
         end if
-        
+
         call json%add(parent, obj)
     end subroutine cycle_to_json
-    
+
     subroutine exit_to_json(this, json, parent)
         class(exit_node), intent(in) :: this
         type(json_core), intent(inout) :: json
         type(json_value), pointer, intent(in) :: parent
         type(json_value), pointer :: obj
-        
+
         call json%create_object(obj, '')
         call json%add(obj, 'node_type', 'exit')
         call json%add(obj, 'line', this%line)
         call json%add(obj, 'column', this%column)
-        
+
         if (allocated(this%loop_label)) then
             call json%add(obj, 'loop_label', this%loop_label)
         end if
-        
+
         call json%add(parent, obj)
     end subroutine exit_to_json
-    
+
     subroutine where_to_json(this, json, parent)
         class(where_node), intent(in) :: this
         type(json_core), intent(inout) :: json
         type(json_value), pointer, intent(in) :: parent
         type(json_value), pointer :: obj
         integer :: i
-        
+
         call json%create_object(obj, '')
         call json%add(obj, 'node_type', 'where')
         call json%add(obj, 'line', this%line)
         call json%add(obj, 'column', this%column)
         call json%add(obj, 'mask_expr_index', this%mask_expr_index)
-        
+
         ! Add WHERE body indices
         if (allocated(this%where_body_indices)) then
             block
@@ -2098,7 +2098,7 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
                 call json%add(obj, arr)
             end block
         end if
-        
+
         ! Add ELSEWHERE body indices if present
         if (allocated(this%elsewhere_body_indices)) then
             block
@@ -2110,7 +2110,7 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
                 call json%add(obj, arr)
             end block
         end if
-        
+
         call json%add(parent, obj)
     end subroutine where_to_json
 
@@ -2262,31 +2262,31 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
         class(*), intent(inout) :: visitor
         ! Basic accept implementation - can be overridden
     end subroutine module_accept
-    
+
     subroutine stop_accept(this, visitor)
         class(stop_node), intent(in) :: this
         class(*), intent(inout) :: visitor
         ! Basic accept implementation - can be overridden
     end subroutine stop_accept
-    
+
     subroutine return_accept(this, visitor)
         class(return_node), intent(in) :: this
         class(*), intent(inout) :: visitor
         ! Basic accept implementation - can be overridden
     end subroutine return_accept
-    
+
     subroutine cycle_accept(this, visitor)
         class(cycle_node), intent(in) :: this
         class(*), intent(inout) :: visitor
         ! Basic accept implementation - can be overridden
     end subroutine cycle_accept
-    
+
     subroutine exit_accept(this, visitor)
         class(exit_node), intent(in) :: this
         class(*), intent(inout) :: visitor
         ! Basic accept implementation - can be overridden
     end subroutine exit_accept
-    
+
     subroutine where_accept(this, visitor)
         class(where_node), intent(in) :: this
         class(*), intent(inout) :: visitor
@@ -2401,20 +2401,20 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
     subroutine call_or_subscript_assign(lhs, rhs)
         class(call_or_subscript_node), intent(out) :: lhs
         type(call_or_subscript_node), intent(in) :: rhs
-        
+
         ! Copy base class components
         lhs%line = rhs%line
         lhs%column = rhs%column
         if (allocated(rhs%inferred_type)) then
-            allocate(lhs%inferred_type, source=rhs%inferred_type)
+            allocate (lhs%inferred_type, source=rhs%inferred_type)
         end if
-        
+
         ! Copy specific components
         lhs%name = rhs%name
-        
+
         ! Deep copy allocatable array
         if (allocated(rhs%arg_indices)) then
-            allocate(lhs%arg_indices(size(rhs%arg_indices)))
+            allocate (lhs%arg_indices(size(rhs%arg_indices)))
             lhs%arg_indices = rhs%arg_indices
         end if
     end subroutine call_or_subscript_assign
@@ -2423,17 +2423,17 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
     subroutine array_literal_assign(lhs, rhs)
         class(array_literal_node), intent(out) :: lhs
         type(array_literal_node), intent(in) :: rhs
-        
+
         ! Copy base class components
         lhs%line = rhs%line
         lhs%column = rhs%column
         if (allocated(rhs%inferred_type)) then
-            allocate(lhs%inferred_type, source=rhs%inferred_type)
+            allocate (lhs%inferred_type, source=rhs%inferred_type)
         end if
-        
+
         ! Deep copy allocatable array
         if (allocated(rhs%element_indices)) then
-            allocate(lhs%element_indices(size(rhs%element_indices)))
+            allocate (lhs%element_indices(size(rhs%element_indices)))
             lhs%element_indices = rhs%element_indices
         end if
     end subroutine array_literal_assign
@@ -2442,23 +2442,23 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
     subroutine do_loop_assign(lhs, rhs)
         class(do_loop_node), intent(out) :: lhs
         type(do_loop_node), intent(in) :: rhs
-        
+
         ! Copy base class components
         lhs%line = rhs%line
         lhs%column = rhs%column
         if (allocated(rhs%inferred_type)) then
-            allocate(lhs%inferred_type, source=rhs%inferred_type)
+            allocate (lhs%inferred_type, source=rhs%inferred_type)
         end if
-        
+
         ! Copy specific components
         lhs%var_name = rhs%var_name
         lhs%start_expr_index = rhs%start_expr_index
         lhs%end_expr_index = rhs%end_expr_index
         lhs%step_expr_index = rhs%step_expr_index
-        
+
         ! Deep copy allocatable array
         if (allocated(rhs%body_indices)) then
-            allocate(lhs%body_indices(size(rhs%body_indices)))
+            allocate (lhs%body_indices(size(rhs%body_indices)))
             lhs%body_indices = rhs%body_indices
         end if
     end subroutine do_loop_assign
