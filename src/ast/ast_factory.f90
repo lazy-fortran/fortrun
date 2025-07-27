@@ -15,6 +15,7 @@ module ast_factory
     public :: push_stop, push_return
     public :: push_cycle, push_exit
     public :: push_where, push_where_construct, push_where_construct_with_elsewhere
+    public :: push_type_constructor, push_component_access
     public :: build_ast_from_nodes
 
 contains
@@ -886,5 +887,51 @@ contains
         where_index = push_where(arena, mask_expr_index, where_body_indices, &
                                  elsewhere_body_indices, line, column, parent_index)
     end function push_where_construct_with_elsewhere
+
+    ! Create type constructor node and add to stack
+    function push_type_constructor(arena, type_name, arg_indices, line, column, parent_index) result(constructor_index)
+        type(ast_arena_t), intent(inout) :: arena
+        character(len=*), intent(in) :: type_name
+        integer, intent(in), optional :: arg_indices(:)
+        integer, intent(in), optional :: line, column, parent_index
+        integer :: constructor_index
+        type(call_or_subscript_node) :: constructor_node
+
+        ! Type constructors are treated as special function calls
+        constructor_node%name = type_name
+        if (present(arg_indices)) then
+            if (size(arg_indices) > 0) then
+                constructor_node%arg_indices = arg_indices
+            end if
+        end if
+
+        if (present(line)) constructor_node%line = line
+        if (present(column)) constructor_node%column = column
+
+        call arena%push(constructor_node, "type_constructor", parent_index)
+        constructor_index = arena%size
+    end function push_type_constructor
+
+    ! Create component access node and add to stack
+    function push_component_access(arena, object_index, component_name, line, column, parent_index) result(access_index)
+        type(ast_arena_t), intent(inout) :: arena
+        integer, intent(in) :: object_index
+        character(len=*), intent(in) :: component_name
+        integer, intent(in), optional :: line, column, parent_index
+        integer :: access_index
+        type(binary_op_node) :: access_node
+
+        ! Component access is treated as a special binary operation: object % component
+        access_node%left_index = object_index
+        ! Create a temporary identifier for the component name
+        access_node%right_index = push_identifier(arena, component_name, parent_index=parent_index)
+        access_node%operator = "%"
+
+        if (present(line)) access_node%line = line
+        if (present(column)) access_node%column = column
+
+        call arena%push(access_node, "component_access", parent_index)
+        access_index = arena%size
+    end function push_component_access
 
 end module ast_factory

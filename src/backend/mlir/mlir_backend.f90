@@ -236,6 +236,8 @@ contains
             mlir = generate_mlir_array_literal(backend, arena, node, indent_str)
         type is (where_node)
             mlir = generate_mlir_where_construct(backend, arena, node, indent_str)
+        type is (derived_type_node)
+            mlir = generate_mlir_derived_type(backend, arena, node, indent_str)
         class default
             mlir = indent_str//"// Unsupported node type"//new_line('a')
         end select
@@ -800,6 +802,13 @@ contains
                 op_name = "arith.muli"
             case ("/")
                 op_name = "arith.divsi"
+            case ("%")
+                ! Component access - generate extractvalue
+                ssa_val = backend%next_ssa_value()
+                backend%last_ssa_value = ssa_val
+       mlir = mlir//indent_str//ssa_val//" = llvm.extractvalue "//left_ssa//"[0] : "// &
+                       "!llvm.struct<(i32)>"//new_line('a')
+                return
             case default
                 op_name = "// Unknown operator: "//trim(node%operator)
             end select
@@ -1160,6 +1169,45 @@ mlir = mlir//indent_str//"%in_range = arith.andi %ge_start, %le_end : i1"//new_l
 
         mlir = mlir//indent_str//"}"//new_line('a')
     end function generate_mlir_where_construct
+
+    ! Generate MLIR for derived type definition
+    function generate_mlir_derived_type(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(derived_type_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: component_types, component_mlir
+        integer :: i
+
+        mlir = ""
+
+        ! Generate LLVM struct type definition
+        mlir = mlir//indent_str//"// Derived type: "//node%name//new_line('a')
+
+        ! Generate struct type alias
+        mlir = mlir//indent_str//"!"//node%name//" = !llvm.struct<("
+
+        ! Generate component types
+        component_types = ""
+        if (allocated(node%component_indices)) then
+            do i = 1, size(node%component_indices)
+                if (i > 1) component_types = component_types//", "
+                ! Generate component type (simplified - assume i32 for now)
+                component_types = component_types//"i32"
+            end do
+        end if
+
+        mlir = mlir//component_types//")>"//new_line('a')
+
+        ! Generate component initialization functions if needed
+        if (allocated(node%component_indices)) then
+            do i = 1, size(node%component_indices)
+       component_mlir = generate_mlir_node(backend, arena, node%component_indices(i), 2)
+                mlir = mlir//component_mlir
+            end do
+        end if
+    end function generate_mlir_derived_type
 
     ! Generate MLIR for if statement
     function generate_mlir_if(backend, arena, node, indent_str) result(mlir)
@@ -1735,6 +1783,12 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
         ! Check if this is an array intrinsic function
         if (is_array_intrinsic_function(trim(node%name))) then
             mlir = generate_mlir_array_intrinsic(backend, arena, node, indent_str)
+            return
+        end if
+
+        ! Check if this is a type constructor (ends with _t typically)
+ if (index(node%name, "_t") > 0 .or. is_type_name(backend, arena, trim(node%name))) then
+            mlir = generate_mlir_type_constructor(backend, arena, node, indent_str)
             return
         end if
 
@@ -2375,5 +2429,64 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
         ! End block
         mlir = mlir//indent_str//"^io_end:"//new_line('a')
     end function generate_io_error_check
+
+    ! Generate MLIR for type constructor
+  function generate_mlir_type_constructor(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(call_or_subscript_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: struct_ssa, arg_ssa, temp_ssa
+        integer :: i
+
+        mlir = ""
+
+        ! Create undef struct
+        struct_ssa = backend%next_ssa_value()
+        backend%last_ssa_value = struct_ssa
+      mlir = mlir//indent_str//struct_ssa//" = llvm.undef : !"//node%name//new_line('a')
+
+        ! Insert values for each argument
+        if (allocated(node%arg_indices)) then
+            temp_ssa = struct_ssa
+            do i = 1, size(node%arg_indices)
+                ! Generate argument value
+     arg_ssa = generate_mlir_expression(backend, arena, node%arg_indices(i), indent_str)
+                mlir = mlir//arg_ssa
+
+                ! Insert value into struct
+                temp_ssa = backend%next_ssa_value()
+   mlir = mlir//indent_str//temp_ssa//" = llvm.insertvalue "//backend%last_ssa_value// &
+             ", "//struct_ssa//"["//int_to_str(i - 1)//"] : !"//node%name//new_line('a')
+                struct_ssa = temp_ssa
+            end do
+            backend%last_ssa_value = struct_ssa
+        end if
+    end function generate_mlir_type_constructor
+
+    ! Helper function to check if a name is a type name
+    function is_type_name(backend, arena, name) result(is_type)
+        class(mlir_backend_t), intent(in) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        character(len=*), intent(in) :: name
+        logical :: is_type
+        integer :: i
+
+        is_type = .false.
+
+        ! Check if any derived type in the arena has this name
+        do i = 1, arena%size
+            if (allocated(arena%entries(i)%node)) then
+                select type (node => arena%entries(i)%node)
+                type is (derived_type_node)
+                    if (node%name == name) then
+                        is_type = .true.
+                        return
+                    end if
+                end select
+            end if
+        end do
+    end function is_type_name
 
 end module mlir_backend
