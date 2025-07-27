@@ -11,6 +11,9 @@ module backend_interface
         logical :: optimize = .false.
         logical :: debug_info = .false.
         logical :: compile_mode = .false.
+        logical :: generate_llvm = .false.
+        logical :: generate_executable = .false.
+        logical :: link_runtime = .false.
         character(len=:), allocatable :: target
         character(len=:), allocatable :: output_file
     end type backend_options_t

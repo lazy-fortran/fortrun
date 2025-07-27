@@ -144,6 +144,7 @@ contains
             ! Set up backend options
             backend_opts%compile_mode = options%compile_mode
             backend_opts%optimize = .true.  ! Enable optimization by default
+            backend_opts%generate_llvm = options%compile_mode  ! Use LLVM lowering for compile mode
 
             ! Generate code using the backend
    call backend_instance%generate_code(arena, prog_index, backend_opts, code, error_msg)

@@ -1,0 +1,15 @@
+module {
+  // Optimization enabled
+    func.func @main() {
+      func.func @test() {
+        return
+      }
+      %1 = memref.alloca() : memref<i32>
+      return
+    }
+  // Apply optimization passes:
+  // - Constant folding
+  // - Dead code elimination
+  // - Loop optimization
+}
+
