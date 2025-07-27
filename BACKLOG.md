@@ -4,6 +4,14 @@
 
 This backlog outlines the test-driven development approach for implementing an MLIR backend that abstracts the current code generation architecture. The goal is to create a modular backend system where the current Fortran codegen becomes one backend implementation, and the new MLIR backend becomes another.
 
+### Key Features
+
+1. **New `--compile` Command**: Triggers compilation of parsed and analyzed AST to object code (.o) or executable files via MLIR and LLVM for CPU+GPU targets
+2. **Phased Implementation**: Start with CPU-only in the simplest possible way, then add optimization, GPU, and autodiff in that order
+3. **Pipeline Orchestration**: Extract orchestration logic to its own module set for flexible backend selection
+4. **AST as General Concept**: Extract AST from frontend into its own module set, making it backend-agnostic
+5. **Backend Selection**: Default to codegen backend for all existing paths, use MLIR for new --compile mode
+
 ## Test-Driven Development Methodology
 
 ### TDD Cycle
@@ -16,6 +24,9 @@ This backlog outlines the test-driven development approach for implementing an M
 - Each feature should have comprehensive test coverage
 - Tests should validate both syntax and semantics
 - Use real MLIR/LLVM tools for validation where possible
+- Change existing tests first to drive the refactoring
+- Move code, don't copy - no legacy code or duplication allowed
+- Work cleanly - delete obsolete code immediately
 
 ## Prerequisites
 
@@ -53,10 +64,105 @@ spirv-val                 # SPIR-V validator
 
 ### Target Architecture
 ```
-AST Arena → Backend Interface → [ Fortran Backend ]
-                              → [ MLIR Backend   ]
-                              → [ C Backend      ]
+Pipeline Orchestrator → AST Module → Backend Interface → [ Fortran Backend ]
+                                                       → [ MLIR Backend   ]
+                                                       → [ C Backend      ]
 ```
+
+## Epic 0: Pipeline Orchestration and AST Extraction
+
+### Story 0.1: Extract Pipeline Orchestration
+**Priority**: Critical
+**Effort**: 4 days
+
+#### Acceptance Criteria
+- [ ] Pipeline orchestrator module created
+- [ ] Backend selection logic based on command flags
+- [ ] Default to codegen backend for existing paths
+- [ ] MLIR backend selection for --compile mode
+- [ ] All existing tests pass without modification
+
+#### Test Cases
+```fortran
+! Test: Pipeline orchestration
+! File: test/unit/test_pipeline_orchestration.f90
+test_default_backend_selection()
+test_compile_flag_selects_mlir()
+test_existing_paths_use_codegen()
+test_invalid_backend_handling()
+```
+
+#### Implementation Tasks
+1. Create `src/pipeline/orchestrator.f90`
+2. Extract orchestration logic from frontend
+3. Implement backend selection based on CLI flags
+4. Ensure backward compatibility with existing code paths
+
+### Story 0.2: Extract AST as General Module
+**Priority**: Critical
+**Effort**: 5 days
+
+#### Acceptance Criteria
+- [ ] AST types moved to separate module
+- [ ] Frontend depends on AST module
+- [ ] Backend interface uses AST module
+- [ ] No circular dependencies
+- [ ] All existing functionality preserved
+
+#### Test Cases
+```fortran
+! Test: AST module independence
+! File: test/unit/test_ast_module.f90
+test_ast_module_compilation()
+test_ast_node_creation()
+test_ast_traversal()
+test_no_frontend_dependencies()
+```
+
+#### Implementation Tasks
+1. Create `src/ast/` directory structure
+2. Move AST type definitions from frontend
+3. Create AST utilities module
+4. Update all imports in frontend and backends
+5. Verify no legacy code remains
+
+### Story 0.3: CLI --compile Command Implementation
+**Priority**: Critical
+**Effort**: 3 days
+
+#### Acceptance Criteria
+- [ ] New --compile flag added to CLI
+- [ ] Triggers MLIR backend pipeline
+- [ ] Produces .o or executable output
+- [ ] Error handling for unsupported features
+- [ ] Help documentation updated
+
+#### Test Cases
+```bash
+# Test: --compile command
+# File: test/cli/test_compile_command.sh
+test_compile_flag_recognition() {
+    fortran --compile simple.f90
+    test -f simple.o
+}
+
+test_compile_executable_output() {
+    fortran --compile -o simple simple.f90
+    test -x simple
+}
+
+test_compile_error_handling() {
+    fortran --compile unsupported_feature.f90 2>&1 | \
+    grep "not yet supported in --compile mode"
+}
+```
+
+#### Implementation Tasks
+1. Add --compile flag to CLI parser
+2. Route --compile to MLIR backend via orchestrator
+3. Implement output file handling
+4. Add appropriate error messages
+5. Update help text and documentation
 
 ## Epic 1: Backend Abstraction Infrastructure
 
@@ -131,17 +237,18 @@ test_unsupported_backend_error()
 test_backend_selection_logic()
 ```
 
-## Epic 2: MLIR Backend Foundation
+## Epic 2: MLIR Backend Foundation (CPU-Only)
 
-### Story 2.1: Basic FIR Module Generation
+### Story 2.1: Basic FIR Module Generation (CPU Target)
 **Priority**: Critical
 **Effort**: 5 days
 
 #### Acceptance Criteria
-- [ ] Generate valid MLIR module structure
-- [ ] Basic FIR function emission
+- [ ] Generate valid MLIR module structure for CPU execution
+- [ ] Basic FIR function emission targeting CPU
 - [ ] MLIR syntax validation with `mlir-opt --verify-each`
 - [ ] Round-trip testing (text → bytecode → text)
+- [ ] No GPU or optimization features initially
 
 #### Test Cases
 ```bash
@@ -341,11 +448,11 @@ test_semantic_equivalence() {
     # Generate code with both backends
     fortran_compiler --backend=fortran input.f90 > output_fortran.f90
     fortran_compiler --backend=mlir input.f90 > output.mlir
-    
+
     # Compile MLIR to executable
     mlir-opt --convert-fir-to-llvm output.mlir > output.ll
     clang output.ll -o output_mlir
-    
+
     # Compare runtime behavior
     gfortran output_fortran.f90 -o output_fortran
     ./output_fortran > result_fortran.txt
@@ -388,25 +495,43 @@ test_semantic_equivalence() {
 
 ## Implementation Order
 
-### Phase 1: Foundation (Weeks 1-3)
+### Phase 0: Architecture Refactoring (Weeks 1-2)
+1. Pipeline orchestration extraction (Story 0.1)
+2. AST module extraction (Story 0.2)
+3. CLI --compile command (Story 0.3)
+4. Update existing tests for new architecture
+
+### Phase 1: Foundation (Weeks 3-5)
 1. Backend abstraction infrastructure (Epic 1)
-2. Basic MLIR generation (Story 2.1)
+2. Basic MLIR generation for CPU (Story 2.1)
 3. Test harness setup (Story 4.1)
 
-### Phase 2: Core Functionality (Weeks 4-7)
-1. Complete AST to FIR mapping (Story 2.2)
+### Phase 2: CPU-Only Implementation (Weeks 6-9)
+1. Complete AST to FIR mapping for CPU (Story 2.2)
 2. Type system integration (Story 2.3)
-3. LLVM IR lowering (Story 3.2)
+3. LLVM IR lowering for CPU targets (Story 3.2)
+4. Basic executable generation
 
-### Phase 3: Advanced Features (Weeks 8-10)
-1. Optimization pipeline (Story 3.1)
-2. Backend comparison tests (Story 4.2)
-3. Enzyme AD integration (Story 3.3)
+### Phase 3: Optimization (Weeks 10-11)
+1. CPU optimization pipeline (Story 3.1)
+2. Performance benchmarking for CPU (Story 4.3)
+3. Backend comparison tests (Story 4.2)
 
-### Phase 4: Polish (Weeks 11-12)
-1. Performance benchmarking (Story 4.3)
-2. Documentation (Epic 5)
-3. Final integration testing
+### Phase 4: GPU Support (Weeks 12-14)
+1. GPU target support in MLIR backend
+2. GPU kernel generation
+3. Host-device memory management
+4. GPU-specific optimizations
+
+### Phase 5: Automatic Differentiation (Weeks 15-16)
+1. Enzyme AD integration (Story 3.3)
+2. Gradient function generation
+3. AD validation tests
+
+### Phase 6: Polish (Weeks 17-18)
+1. Documentation (Epic 5)
+2. Final integration testing
+3. Performance tuning across all targets
 
 ## Success Criteria
 
