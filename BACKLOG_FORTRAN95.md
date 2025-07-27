@@ -41,14 +41,14 @@ The MLIR backend currently supports only basic features:
   - Optional parameters (pending)
   - Function result variables (pending)
 
-#### Story 6.3: I/O Operations
-- **Test**: Print, write, read statements
+#### Story 6.3: I/O Operations ✓ (Complete)
+- **Test**: Print, write, read statements ✓
 - **Implement**:
-  - print_statement_node with proper formatting
-  - write_statement_node
-  - read_statement_node
-  - Format descriptors
-  - File I/O runtime calls
+  - print_statement_node with proper formatting ✓
+  - write_statement_node ✓
+  - read_statement_node ✓
+  - Format descriptors ✓
+  - File I/O runtime calls ✓
 
 #### Story 6.4: Module System
 - **Test**: Module definition, use statements

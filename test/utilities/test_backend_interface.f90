@@ -26,7 +26,7 @@ contains
 
     subroutine test_backend_generate_code(this, arena, prog_index, options, &
                                           output, error_msg)
-        class(test_backend_t), intent(in) :: this
+        class(test_backend_t), intent(inout) :: this
         type(ast_arena_t), intent(in) :: arena
         integer, intent(in) :: prog_index
         type(backend_options_t), intent(in) :: options
@@ -51,7 +51,7 @@ contains
 
     subroutine test_backend_error_generate_code(this, arena, prog_index, &
                                                 options, output, error_msg)
-        class(test_backend_error_t), intent(in) :: this
+        class(test_backend_error_t), intent(inout) :: this
         type(ast_arena_t), intent(in) :: arena
         integer, intent(in) :: prog_index
         type(backend_options_t), intent(in) :: options

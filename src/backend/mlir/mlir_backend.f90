@@ -203,6 +203,12 @@ contains
             mlir = generate_mlir_return(backend, arena, node, indent_str)
         type is (call_or_subscript_node)
             mlir = generate_mlir_call_or_subscript(backend, arena, node, indent_str)
+        type is (print_statement_node)
+            mlir = generate_mlir_print_statement(backend, arena, node, indent_str)
+        type is (write_statement_node)
+            mlir = generate_mlir_write_statement(backend, arena, node, indent_str)
+        type is (read_statement_node)
+            mlir = generate_mlir_read_statement(backend, arena, node, indent_str)
         class default
             mlir = indent_str//"// Unsupported node type"//new_line('a')
         end select
@@ -1117,6 +1123,205 @@ contains
         ! Return statements are handled by the enclosing function/program
         ! This is a no-op since we already generate returns in function/program nodes
     end function generate_mlir_return
+
+    ! Generate MLIR for print statement
+   function generate_mlir_print_statement(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(print_statement_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: arg_mlir, format_str
+        integer :: i
+
+        mlir = ""
+
+        ! Handle different format types
+        if (trim(node%format_spec) == "*") then
+            ! List-directed output (print *)
+            format_str = "list_directed"
+        else
+            ! Formatted output with specific format
+            format_str = trim(node%format_spec)
+        end if
+
+        ! Generate arguments
+        if (allocated(node%arg_indices) .and. size(node%arg_indices) > 0) then
+            do i = 1, size(node%arg_indices)
+               if (node%arg_indices(i) > 0 .and. node%arg_indices(i) <= arena%size) then
+                    ! Generate the argument value first
+    arg_mlir = generate_mlir_expression(backend, arena, node%arg_indices(i), indent_str)
+
+                    ! Get the SSA value that was just generated
+                    ! The arg_mlir contains the definition, we need the SSA value
+                    select type (arg_node => arena%entries(node%arg_indices(i))%node)
+                    type is (literal_node)
+                        ! Include the literal definition first, then use the SSA value
+                        mlir = mlir//arg_mlir
+
+                        ! Generate runtime call for print statement
+                        if (trim(format_str) == "list_directed") then
+                            ! For list-directed output, use a generic print runtime call
+  mlir = mlir//indent_str//"call @fortran_print("//trim(backend%last_ssa_value)//") : ("
+
+                            if (arg_node%literal_kind == LITERAL_INTEGER) then
+                                mlir = mlir//"i32"
+                            else
+                                mlir = mlir//"!llvm.ptr<i8>"  ! String literals
+                            end if
+
+                            mlir = mlir//") -> ()"//new_line('a')
+                        else
+                            ! For formatted output, include format in the call
+                            mlir = mlir//indent_str//"call @fortran_print_formatted("
+     mlir = mlir//'"'//trim(format_str)//'"'//", "//trim(backend%last_ssa_value)//") : "
+                            mlir = mlir//"(!llvm.ptr<i8>, i32) -> ()"//new_line('a')
+                        end if
+                    class default
+                        ! For non-literal nodes, generate them inline
+                        mlir = mlir//arg_mlir
+
+                        if (trim(format_str) == "list_directed") then
+                            mlir = mlir//indent_str//"call @fortran_print("//trim(backend%last_ssa_value)//") : (i32) -> ()"//new_line('a')
+                        else
+                            mlir = mlir//indent_str//"call @fortran_print_formatted("
+     mlir = mlir//'"'//trim(format_str)//'"'//", "//trim(backend%last_ssa_value)//") : "
+                            mlir = mlir//"(!llvm.ptr<i8>, i32) -> ()"//new_line('a')
+                        end if
+                    end select
+                end if
+            end do
+        else
+            ! Empty print statement (newline only)
+            mlir = indent_str//"call @fortran_print_newline() : () -> ()"//new_line('a')
+        end if
+    end function generate_mlir_print_statement
+
+    ! Generate MLIR for write statement
+   function generate_mlir_write_statement(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(write_statement_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: arg_mlir, format_str, unit_str
+        integer :: i
+
+        mlir = ""
+
+        ! Get unit specifier
+        unit_str = trim(node%unit_spec)
+
+        ! Handle different format types
+        if (allocated(node%format_spec)) then
+            format_str = trim(node%format_spec)
+        else
+            format_str = "list_directed"
+        end if
+
+        ! Generate arguments
+        if (allocated(node%arg_indices) .and. size(node%arg_indices) > 0) then
+            do i = 1, size(node%arg_indices)
+               if (node%arg_indices(i) > 0 .and. node%arg_indices(i) <= arena%size) then
+                    ! Generate the argument value first
+    arg_mlir = generate_mlir_expression(backend, arena, node%arg_indices(i), indent_str)
+
+                    select type (arg_node => arena%entries(node%arg_indices(i))%node)
+                    type is (literal_node)
+                        ! Include the literal definition first, then use the SSA value
+                        mlir = mlir//arg_mlir
+
+                        ! Generate runtime call for write statement
+                        if (trim(format_str) == "list_directed") then
+                            mlir = mlir//indent_str//"call @fortran_write("//trim(unit_str)//", "//trim(backend%last_ssa_value)//") : "
+
+                            if (arg_node%literal_kind == LITERAL_INTEGER) then
+                                mlir = mlir//"(i32, i32"
+                            else
+                                mlir = mlir//"(i32, !llvm.ptr<i8>"
+                            end if
+
+                            mlir = mlir//") -> ()"//new_line('a')
+                        else
+                            ! For formatted output, include format in the call
+         mlir = mlir//indent_str//"call @fortran_write_formatted("//trim(unit_str)//", "
+     mlir = mlir//'"'//trim(format_str)//'"'//", "//trim(backend%last_ssa_value)//") : "
+                           mlir = mlir//"(i32, !llvm.ptr<i8>, i32) -> ()"//new_line('a')
+                        end if
+                    class default
+                        ! For non-literal nodes, generate them inline
+                        mlir = mlir//arg_mlir
+
+                        if (trim(format_str) == "list_directed") then
+                            mlir = mlir//indent_str//"call @fortran_write("//trim(unit_str)//", "//trim(backend%last_ssa_value)//") : (i32, i32) -> ()"//new_line('a')
+                        else
+         mlir = mlir//indent_str//"call @fortran_write_formatted("//trim(unit_str)//", "
+     mlir = mlir//'"'//trim(format_str)//'"'//", "//trim(backend%last_ssa_value)//") : "
+                           mlir = mlir//"(i32, !llvm.ptr<i8>, i32) -> ()"//new_line('a')
+                        end if
+                    end select
+                end if
+            end do
+        else
+            ! Empty write statement (newline only)
+            mlir = indent_str//"call @fortran_write_newline("//trim(unit_str)//") : (i32) -> ()"//new_line('a')
+        end if
+    end function generate_mlir_write_statement
+
+    ! Generate MLIR for read statement
+    function generate_mlir_read_statement(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(read_statement_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: var_mlir, format_str, unit_str
+        integer :: i
+
+        mlir = ""
+
+        ! Get unit specifier
+        unit_str = trim(node%unit_spec)
+
+        ! Handle different format types
+        if (allocated(node%format_spec)) then
+            format_str = trim(node%format_spec)
+        else
+            format_str = "list_directed"
+        end if
+
+        ! Generate variables to read into
+        if (allocated(node%var_indices) .and. size(node%var_indices) > 0) then
+            do i = 1, size(node%var_indices)
+               if (node%var_indices(i) > 0 .and. node%var_indices(i) <= arena%size) then
+                    ! Generate the variable reference
+    var_mlir = generate_mlir_expression(backend, arena, node%var_indices(i), indent_str)
+
+                    select type (var_node => arena%entries(node%var_indices(i))%node)
+                    type is (identifier_node)
+                        ! For variables, we need to get a reference to them
+                        ! Generate runtime call for read statement
+                        if (trim(format_str) == "list_directed") then
+                    mlir = mlir//indent_str//"call @fortran_read("//trim(unit_str)//", "
+                            mlir = mlir//'"'//trim(var_node%name)//'"'//") : (i32, !llvm.ptr<i8>) -> ()"//new_line('a')
+                        else
+                            ! For formatted input, include format in the call
+          mlir = mlir//indent_str//"call @fortran_read_formatted("//trim(unit_str)//", "
+    mlir = mlir//'"'//trim(format_str)//'"'//", "//'"'//trim(var_node%name)//'"'//") : "
+                 mlir = mlir//"(i32, !llvm.ptr<i8>, !llvm.ptr<i8>) -> ()"//new_line('a')
+                        end if
+                    class default
+                        ! For other node types, generate generic read
+                    mlir = mlir//indent_str//"call @fortran_read("//trim(unit_str)//", "
+                mlir = mlir//"%read_target) : (i32, !llvm.ptr<i8>) -> ()"//new_line('a')
+                    end select
+                end if
+            end do
+        else
+            ! Empty read statement
+            mlir = indent_str//"call @fortran_read_line("//trim(unit_str)//") : (i32) -> ()"//new_line('a')
+        end if
+    end function generate_mlir_read_statement
 
     ! Generate MLIR for call_or_subscript node (handles array access and function calls)
  function generate_mlir_call_or_subscript(backend, arena, node, indent_str) result(mlir)
