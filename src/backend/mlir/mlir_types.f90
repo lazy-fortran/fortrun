@@ -10,17 +10,26 @@ module mlir_types
 
 contains
 
-    function fortran_to_mlir_type(fortran_type, kind_value) result(mlir_type)
+ function fortran_to_mlir_type(fortran_type, kind_value, compile_mode) result(mlir_type)
         character(len=*), intent(in) :: fortran_type
         integer, intent(in), optional :: kind_value
+        logical, intent(in), optional :: compile_mode
         character(len=:), allocatable :: mlir_type
         integer :: kind_val
+        logical :: use_compile_mode
 
         ! Determine kind value
         if (present(kind_value)) then
             kind_val = kind_value
         else
             kind_val = 4  ! Default kind
+        end if
+
+        ! Determine compile mode
+        if (present(compile_mode)) then
+            use_compile_mode = compile_mode
+        else
+            use_compile_mode = .false.
         end if
 
         select case (trim(fortran_type))
@@ -49,7 +58,16 @@ contains
         case ("logical")
             mlir_type = "i1"
         case ("character")
-            mlir_type = "!fir.char<1>"
+            if (use_compile_mode) then
+                ! For compile mode, use memref of i8 for better compatibility
+                if (kind_val > 0) then
+                    mlir_type = "memref<"//int_to_str(kind_val)//"xi8>"
+                else
+                    mlir_type = "memref<?xi8>"
+                end if
+            else
+                mlir_type = "!fir.char<1>"
+            end if
         case default
             mlir_type = "i32"  ! Default fallback
         end select
@@ -65,7 +83,7 @@ contains
         integer :: i
 
         ! Get base element type
-        element_type = fortran_to_mlir_type(node%type_name, node%kind_value)
+      element_type = fortran_to_mlir_type(node%type_name, node%kind_value, compile_mode)
 
         ! Build dimension specification
         dim_spec = ""
