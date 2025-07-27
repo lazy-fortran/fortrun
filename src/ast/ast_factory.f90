@@ -8,7 +8,8 @@ module ast_factory
    public :: push_call_or_subscript, push_subroutine_call, push_identifier, push_literal, push_array_literal
     public :: push_derived_type, push_declaration, push_parameter_declaration
     public :: push_if, push_do_loop, push_do_while, push_select_case
-    public :: push_use_statement, push_include_statement, push_print_statement
+    public :: push_use_statement, push_include_statement, push_print_statement, &
+              push_write_statement, push_read_statement
     public :: push_function_def, push_subroutine_def, push_interface_block, push_module
     public :: push_stop, push_return
     public :: push_cycle, push_exit
@@ -540,6 +541,52 @@ contains
         call arena%push(print_stmt, "print_statement", parent_index)
         print_index = arena%size
     end function push_print_statement
+
+    function push_write_statement(arena, unit_spec, arg_indices, format_spec, line, column, parent_index) result(write_index)
+        type(ast_arena_t), intent(inout) :: arena
+        character(len=*), intent(in) :: unit_spec
+        integer, intent(in), optional :: arg_indices(:)
+        character(len=*), intent(in), optional :: format_spec
+        integer, intent(in), optional :: line, column, parent_index
+        integer :: write_index
+        type(write_statement_node) :: write_stmt
+
+        write_stmt%unit_spec = unit_spec
+        if (present(arg_indices)) then
+            if (size(arg_indices) > 0) then
+                write_stmt%arg_indices = arg_indices
+            end if
+        end if
+        if (present(format_spec)) write_stmt%format_spec = format_spec
+        if (present(line)) write_stmt%line = line
+        if (present(column)) write_stmt%column = column
+
+        call arena%push(write_stmt, "write_statement", parent_index)
+        write_index = arena%size
+    end function push_write_statement
+
+    function push_read_statement(arena, unit_spec, var_indices, format_spec, line, column, parent_index) result(read_index)
+        type(ast_arena_t), intent(inout) :: arena
+        character(len=*), intent(in) :: unit_spec
+        integer, intent(in), optional :: var_indices(:)
+        character(len=*), intent(in), optional :: format_spec
+        integer, intent(in), optional :: line, column, parent_index
+        integer :: read_index
+        type(read_statement_node) :: read_stmt
+
+        read_stmt%unit_spec = unit_spec
+        if (present(var_indices)) then
+            if (size(var_indices) > 0) then
+                read_stmt%var_indices = var_indices
+            end if
+        end if
+        if (present(format_spec)) read_stmt%format_spec = format_spec
+        if (present(line)) read_stmt%line = line
+        if (present(column)) read_stmt%column = column
+
+        call arena%push(read_stmt, "read_statement", parent_index)
+        read_index = arena%size
+    end function push_read_statement
 
     ! Create function definition node and add to stack
     function push_function_def(arena, name, param_indices, return_type, body_indices, &

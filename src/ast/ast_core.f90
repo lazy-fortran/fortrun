@@ -211,6 +211,26 @@ module ast_core
         procedure :: to_json => print_statement_to_json
     end type print_statement_node
 
+    ! Write statement node
+    type, extends(ast_node), public :: write_statement_node
+        character(len=:), allocatable :: unit_spec     ! Unit specifier (e.g., "10", "*")
+        character(len=:), allocatable :: format_spec   ! Optional format
+        integer, allocatable :: arg_indices(:)         ! Arguments to write
+    contains
+        procedure :: accept => write_statement_accept
+        procedure :: to_json => write_statement_to_json
+    end type write_statement_node
+
+    ! Read statement node
+    type, extends(ast_node), public :: read_statement_node
+        character(len=:), allocatable :: unit_spec     ! Unit specifier (e.g., "10", "*")
+        character(len=:), allocatable :: format_spec   ! Optional format
+        integer, allocatable :: var_indices(:)         ! Variables to read into
+    contains
+        procedure :: accept => read_statement_accept
+        procedure :: to_json => read_statement_to_json
+    end type read_statement_node
+
     ! Declaration node
     type, extends(ast_node), public :: declaration_node
         character(len=:), allocatable :: type_name     ! real, integer, etc.
@@ -407,7 +427,8 @@ module ast_core
     public :: create_program, create_assignment, create_binary_op
     public :: create_function_def, create_subroutine_def, create_call_or_subscript, create_subroutine_call
     public :: create_identifier, create_literal, create_array_literal
-    public :: create_use_statement, create_include_statement, create_print_statement
+    public :: create_use_statement, create_include_statement, create_print_statement, &
+              create_write_statement, create_read_statement
     public :: create_declaration, create_do_loop, create_do_while, create_if, create_select_case
     public :: create_derived_type, create_interface_block, create_module
     public :: create_stop, create_return
@@ -1020,6 +1041,38 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
         if (present(line)) node%line = line
         if (present(column)) node%column = column
     end function create_print_statement
+
+    function create_write_statement(unit_spec, arg_indices, format_spec, line, column) result(node)
+        character(len=*), intent(in) :: unit_spec
+        integer, intent(in) :: arg_indices(:)
+        character(len=*), intent(in), optional :: format_spec
+        integer, intent(in), optional :: line, column
+        type(write_statement_node) :: node
+
+        node%unit_spec = unit_spec
+        if (size(arg_indices) > 0) then
+            node%arg_indices = arg_indices
+        end if
+        if (present(format_spec)) node%format_spec = format_spec
+        if (present(line)) node%line = line
+        if (present(column)) node%column = column
+    end function create_write_statement
+
+    function create_read_statement(unit_spec, var_indices, format_spec, line, column) result(node)
+        character(len=*), intent(in) :: unit_spec
+        integer, intent(in) :: var_indices(:)
+        character(len=*), intent(in), optional :: format_spec
+        integer, intent(in), optional :: line, column
+        type(read_statement_node) :: node
+
+        node%unit_spec = unit_spec
+        if (size(var_indices) > 0) then
+            node%var_indices = var_indices
+        end if
+        if (present(format_spec)) node%format_spec = format_spec
+        if (present(line)) node%line = line
+        if (present(column)) node%column = column
+    end function create_read_statement
 
     function create_do_loop(var_name, start_expr_index, end_expr_index, step_expr_index, body_indices, line, column) result(node)
         character(len=*), intent(in) :: var_name
@@ -1649,6 +1702,78 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
         call json%add(parent, obj)
     end subroutine print_statement_to_json
 
+    subroutine write_statement_to_json(this, json, parent)
+        class(write_statement_node), intent(in) :: this
+        type(json_core), intent(inout) :: json
+        type(json_value), pointer, intent(in) :: parent
+        type(json_value), pointer :: obj, args_array
+        integer :: i
+
+        call json%create_object(obj, '')
+        call json%add(obj, 'type', 'write_statement')
+        call json%add(obj, 'line', this%line)
+        call json%add(obj, 'column', this%column)
+
+        if (allocated(this%unit_spec)) then
+            call json%add(obj, 'unit_spec', this%unit_spec)
+        end if
+
+        if (allocated(this%format_spec)) then
+            call json%add(obj, 'format_spec', this%format_spec)
+        end if
+
+        call json%create_array(args_array, 'arg_indices')
+        call json%add(obj, args_array)
+        if (allocated(this%arg_indices)) then
+            do i = 1, size(this%arg_indices)
+                block
+                    type(json_value), pointer :: arg_obj
+                    call json%create_object(arg_obj, '')
+                    call json%add(arg_obj, 'stack_index', this%arg_indices(i))
+                    call json%add(args_array, arg_obj)
+                end block
+            end do
+        end if
+
+        call json%add(parent, obj)
+    end subroutine write_statement_to_json
+
+    subroutine read_statement_to_json(this, json, parent)
+        class(read_statement_node), intent(in) :: this
+        type(json_core), intent(inout) :: json
+        type(json_value), pointer, intent(in) :: parent
+        type(json_value), pointer :: obj, vars_array
+        integer :: i
+
+        call json%create_object(obj, '')
+        call json%add(obj, 'type', 'read_statement')
+        call json%add(obj, 'line', this%line)
+        call json%add(obj, 'column', this%column)
+
+        if (allocated(this%unit_spec)) then
+            call json%add(obj, 'unit_spec', this%unit_spec)
+        end if
+
+        if (allocated(this%format_spec)) then
+            call json%add(obj, 'format_spec', this%format_spec)
+        end if
+
+        call json%create_array(vars_array, 'var_indices')
+        call json%add(obj, vars_array)
+        if (allocated(this%var_indices)) then
+            do i = 1, size(this%var_indices)
+                block
+                    type(json_value), pointer :: var_obj
+                    call json%create_object(var_obj, '')
+                    call json%add(var_obj, 'stack_index', this%var_indices(i))
+                    call json%add(vars_array, var_obj)
+                end block
+            end do
+        end if
+
+        call json%add(parent, obj)
+    end subroutine read_statement_to_json
+
     subroutine declaration_to_json(this, json, parent)
         class(declaration_node), intent(in) :: this
         type(json_core), intent(inout) :: json
@@ -2212,6 +2337,18 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
         class(*), intent(inout) :: visitor
         ! Basic accept implementation - can be overridden
     end subroutine print_statement_accept
+
+    subroutine write_statement_accept(this, visitor)
+        class(write_statement_node), intent(in) :: this
+        class(*), intent(inout) :: visitor
+        ! Basic accept implementation - can be overridden
+    end subroutine write_statement_accept
+
+    subroutine read_statement_accept(this, visitor)
+        class(read_statement_node), intent(in) :: this
+        class(*), intent(inout) :: visitor
+        ! Basic accept implementation - can be overridden
+    end subroutine read_statement_accept
 
     subroutine declaration_accept(this, visitor)
         class(declaration_node), intent(in) :: this
