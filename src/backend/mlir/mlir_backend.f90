@@ -206,6 +206,10 @@ contains
             mlir = generate_mlir_literal(backend, arena, node, indent_str)
         type is (return_node)
             mlir = generate_mlir_return(backend, arena, node, indent_str)
+        type is (exit_node)
+            mlir = generate_mlir_exit(backend, arena, node, indent_str)
+        type is (cycle_node)
+            mlir = generate_mlir_cycle(backend, arena, node, indent_str)
         type is (call_or_subscript_node)
             mlir = generate_mlir_call_or_subscript(backend, arena, node, indent_str)
         type is (print_statement_node)
@@ -1031,6 +1035,54 @@ contains
         ! Return statements are handled by the enclosing function/program
         ! This is a no-op since we already generate returns in function/program nodes
     end function generate_mlir_return
+
+    ! Generate MLIR for exit statement
+    function generate_mlir_exit(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(exit_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+
+        mlir = ""
+
+        ! For exit statements, we need to branch to the loop exit block
+        ! In the context of structured control flow, this would be handled
+        ! by the enclosing loop construct. For now, generate a comment
+        ! and a branch that the loop context can handle.
+        
+        if (allocated(node%loop_label)) then
+            mlir = indent_str//"// Exit from labeled loop: "//trim(node%loop_label)//new_line('a')
+            mlir = mlir//indent_str//"cf.br ^"//trim(node%loop_label)//"_end"//new_line('a')
+        else
+            mlir = indent_str//"// Exit statement"//new_line('a')
+            mlir = mlir//indent_str//"cf.br ^loop_end"//new_line('a')
+        end if
+    end function generate_mlir_exit
+
+    ! Generate MLIR for cycle statement
+    function generate_mlir_cycle(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(cycle_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+
+        mlir = ""
+
+        ! For cycle statements, we need to branch to the loop start block
+        ! In the context of structured control flow, this would be handled
+        ! by the enclosing loop construct. For now, generate a comment
+        ! and a branch that the loop context can handle.
+        
+        if (allocated(node%loop_label)) then
+            mlir = indent_str//"// Cycle to labeled loop: "//trim(node%loop_label)//new_line('a')
+            mlir = mlir//indent_str//"cf.br ^"//trim(node%loop_label)//"_start"//new_line('a')
+        else
+            mlir = indent_str//"// Cycle statement"//new_line('a')
+            mlir = mlir//indent_str//"cf.br ^loop_start"//new_line('a')
+        end if
+    end function generate_mlir_cycle
 
     ! Generate MLIR for print statement
    function generate_mlir_print_statement(backend, arena, node, indent_str) result(mlir)
