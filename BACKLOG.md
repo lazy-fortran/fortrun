@@ -373,10 +373,10 @@ test_basic_optimization() {
 **Effort**: 6 days
 
 #### Acceptance Criteria
-- [ ] FIR to LLVM IR conversion
-- [ ] Executable binary generation
-- [ ] Runtime library linking
-- [ ] Debugging information preservation
+- [x] FIR to LLVM IR conversion
+- [x] Executable binary generation
+- [x] Runtime library linking
+- [x] Debugging information preservation
 
 #### Test Cases
 ```bash
