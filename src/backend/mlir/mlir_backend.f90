@@ -2,6 +2,8 @@ module mlir_backend
     use backend_interface
     use ast_core
     use ast_core, only: LITERAL_INTEGER
+    use mlir_utils
+    use mlir_types
     implicit none
     private
 
@@ -448,7 +450,7 @@ contains
 
         ! Convert Fortran type to MLIR type (considering arrays)
         if (node%is_array .and. allocated(node%dimension_indices)) then
-            mlir_type = fortran_array_to_mlir_type(backend, arena, node, indent_str)
+   mlir_type = fortran_array_to_mlir_type(backend%compile_mode, arena, node, indent_str)
         else
             mlir_type = fortran_to_mlir_type(node%type_name, node%kind_value)
         end if
@@ -791,191 +793,6 @@ contains
             mlir = ""
         end if
     end function generate_mlir_expression
-
-    ! Convert Fortran type to MLIR type
-    function fortran_to_mlir_type(fortran_type, kind_value) result(mlir_type)
-        character(len=*), intent(in) :: fortran_type
-        integer, intent(in), optional :: kind_value
-        character(len=:), allocatable :: mlir_type
-        integer :: kind_val
-
-        ! Determine kind value
-        if (present(kind_value)) then
-            kind_val = kind_value
-        else
-            kind_val = 4  ! Default kind
-        end if
-
-        select case (trim(fortran_type))
-        case ("integer")
-            select case (kind_val)
-            case (1)
-                mlir_type = "i8"
-            case (2)
-                mlir_type = "i16"
-            case (4)
-                mlir_type = "i32"
-            case (8)
-                mlir_type = "i64"
-            case default
-                mlir_type = "i32"
-            end select
-        case ("real")
-            select case (kind_val)
-            case (4)
-                mlir_type = "f32"
-            case (8)
-                mlir_type = "f64"
-            case default
-                mlir_type = "f32"
-            end select
-        case ("logical")
-            mlir_type = "i1"
-        case ("character")
-            mlir_type = "!fir.char<1>"
-        case default
-            mlir_type = "i32"  ! Default fallback
-        end select
-    end function fortran_to_mlir_type
-
-    ! Convert Fortran array type to MLIR type
- function fortran_array_to_mlir_type(backend, arena, node, indent_str) result(mlir_type)
-        class(mlir_backend_t), intent(inout) :: backend
-        type(ast_arena_t), intent(in) :: arena
-        type(declaration_node), intent(in) :: node
-        character(len=*), intent(in) :: indent_str
-        character(len=:), allocatable :: mlir_type
-        character(len=:), allocatable :: element_type, dim_spec
-        integer :: i
-
-        ! Get base element type
-        element_type = fortran_to_mlir_type(node%type_name, node%kind_value)
-
-        ! Build dimension specification
-        dim_spec = ""
-        if (allocated(node%dimension_indices)) then
-            do i = 1, size(node%dimension_indices)
-                if (i > 1) dim_spec = dim_spec//"x"
-                ! Try to extract constant dimension from AST
-                block
-                    type(literal_node) :: lit_node
-                    integer :: dim_idx
-                    character(len=20) :: dim_str
-
-                    dim_idx = node%dimension_indices(i)
-                    if (dim_idx > 0 .and. dim_idx <= arena%size) then
-                        if (allocated(arena%entries(dim_idx)%node)) then
-                            select type (dim_node => arena%entries(dim_idx)%node)
-                            type is (literal_node)
-                                if (dim_node%literal_kind == LITERAL_INTEGER) then
-                                    dim_spec = dim_spec//trim(dim_node%value)
-                                else
-                                    dim_spec = dim_spec//"?"
-                                end if
-                            class default
-                                dim_spec = dim_spec//"?"
-                            end select
-                        end if
-                    else
-                        dim_spec = dim_spec//"?"
-                    end if
-                end block
-            end do
-        else
-            dim_spec = "?"
-        end if
-
-        ! For compile mode, use memref instead of FIR array
-        if (backend%compile_mode) then
-            mlir_type = "memref<"//dim_spec//"x"//element_type//">"
-        else
-            mlir_type = "!fir.array<"//dim_spec//"x"//element_type//">"
-        end if
-    end function fortran_array_to_mlir_type
-
-    ! Generate type conversion operations when needed
-    function generate_type_conversion(backend, from_type, to_type, value_ssa, indent_str) result(mlir)
-        class(mlir_backend_t), intent(inout) :: backend
-        character(len=*), intent(in) :: from_type, to_type, value_ssa, indent_str
-        character(len=:), allocatable :: mlir
-        character(len=:), allocatable :: result_ssa
-
-        mlir = ""
-
-        ! Skip conversion if types are the same
-        if (from_type == to_type) then
-            return
-        end if
-
-        result_ssa = backend%next_ssa_value()
-
-        ! Integer to float conversion
-        if (index(from_type, "i") == 1 .and. index(to_type, "f") == 1) then
-            mlir = indent_str//result_ssa//" = arith.sitofp "//value_ssa//" : "// &
-                   from_type//" to "//to_type//new_line('a')
-            ! Float to integer conversion
-        else if (index(from_type, "f") == 1 .and. index(to_type, "i") == 1) then
-            mlir = indent_str//result_ssa//" = arith.fptosi "//value_ssa//" : "// &
-                   from_type//" to "//to_type//new_line('a')
-            ! Integer extension/truncation
-        else if (index(from_type, "i") == 1 .and. index(to_type, "i") == 1) then
-            mlir = indent_str//result_ssa//" = arith.extsi "//value_ssa//" : "// &
-                   from_type//" to "//to_type//new_line('a')
-            ! Float extension/truncation
-        else if (index(from_type, "f") == 1 .and. index(to_type, "f") == 1) then
-            mlir = indent_str//result_ssa//" = arith.extf "//value_ssa//" : "// &
-                   from_type//" to "//to_type//new_line('a')
-        else
-            ! Fallback - just comment the conversion
-            mlir = indent_str // "// Type conversion needed: " // from_type // " to " // to_type // new_line('a')
-        end if
-    end function generate_type_conversion
-
-    ! Convert Fortran type to LLVM dialect type
-    function fortran_to_llvm_type(fortran_type, kind_value) result(llvm_type)
-        character(len=*), intent(in) :: fortran_type
-        integer, intent(in), optional :: kind_value
-        character(len=:), allocatable :: llvm_type
-        integer :: kind_val
-
-        ! Determine kind value
-        if (present(kind_value)) then
-            kind_val = kind_value
-        else
-            kind_val = 4  ! Default kind
-        end if
-
-        select case (trim(fortran_type))
-        case ("integer")
-            select case (kind_val)
-            case (1)
-                llvm_type = "i8"
-            case (2)
-                llvm_type = "i16"
-            case (4)
-                llvm_type = "i32"
-            case (8)
-                llvm_type = "i64"
-            case default
-                llvm_type = "i32"
-            end select
-        case ("real")
-            select case (kind_val)
-            case (4)
-                llvm_type = "f32"
-            case (8)
-                llvm_type = "f64"
-            case default
-                llvm_type = "f32"
-            end select
-        case ("logical")
-            llvm_type = "i1"
-        case ("character")
-            llvm_type = "!llvm.ptr<i8>"  ! Pointer to char for LLVM
-        case default
-            llvm_type = "i32"  ! Default fallback
-        end select
-    end function fortran_to_llvm_type
 
     ! Compile MLIR to object code or executable
     subroutine compile_mlir_to_output(mlir_code, options, success, error_msg)
@@ -1501,23 +1318,5 @@ contains
             end if
         end if
     end function generate_mlir_call_or_subscript
-
-    ! Convert integer to string
-    function int_to_str(n) result(str)
-        integer, intent(in) :: n
-        character(len=:), allocatable :: str
-        character(len=20) :: tmp
-
-        write (tmp, '(I0)') n
-        str = trim(tmp)
-    end function int_to_str
-
-    ! Convert string to integer
-    function string_to_int(str) result(n)
-        character(len=*), intent(in) :: str
-        integer :: n
-
-        read (str, *) n
-    end function string_to_int
 
 end module mlir_backend
