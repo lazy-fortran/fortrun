@@ -176,7 +176,7 @@ contains
 
         ! Determine return type
         if (allocated(node%return_type)) then
-            return_type = fortran_to_mlir_type(node%return_type)
+            return_type = fortran_to_mlir_type(node%return_type, 4)
         else
             return_type = "i32"  ! Default
         end if
@@ -207,8 +207,12 @@ contains
         character(len=:), allocatable :: mlir
         character(len=:), allocatable :: mlir_type, ssa_val
 
-        ! Convert Fortran type to MLIR type
-        mlir_type = fortran_to_mlir_type(node%type_name)
+        ! Convert Fortran type to MLIR type (considering arrays)
+        if (node%is_array .and. allocated(node%dimension_indices)) then
+            mlir_type = fortran_array_to_mlir_type(backend, arena, node, indent_str)
+        else
+            mlir_type = fortran_to_mlir_type(node%type_name, node%kind_value)
+        end if
 
         ! Generate alloca for local variable
         ssa_val = backend%next_ssa_value()
@@ -417,15 +421,42 @@ contains
     end function generate_mlir_expression
 
     ! Convert Fortran type to MLIR type
-    function fortran_to_mlir_type(fortran_type) result(mlir_type)
+    function fortran_to_mlir_type(fortran_type, kind_value) result(mlir_type)
         character(len=*), intent(in) :: fortran_type
+        integer, intent(in), optional :: kind_value
         character(len=:), allocatable :: mlir_type
+        integer :: kind_val
+
+        ! Determine kind value
+        if (present(kind_value)) then
+            kind_val = kind_value
+        else
+            kind_val = 4  ! Default kind
+        end if
 
         select case (trim(fortran_type))
         case ("integer")
-            mlir_type = "i32"
+            select case (kind_val)
+            case (1)
+                mlir_type = "i8"
+            case (2)
+                mlir_type = "i16"
+            case (4)
+                mlir_type = "i32"
+            case (8)
+                mlir_type = "i64"
+            case default
+                mlir_type = "i32"
+            end select
         case ("real")
-            mlir_type = "f32"
+            select case (kind_val)
+            case (4)
+                mlir_type = "f32"
+            case (8)
+                mlir_type = "f64"
+            case default
+                mlir_type = "f32"
+            end select
         case ("logical")
             mlir_type = "i1"
         case ("character")
@@ -434,5 +465,71 @@ contains
             mlir_type = "i32"  ! Default fallback
         end select
     end function fortran_to_mlir_type
+
+    ! Convert Fortran array type to MLIR type
+ function fortran_array_to_mlir_type(backend, arena, node, indent_str) result(mlir_type)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(declaration_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir_type
+        character(len=:), allocatable :: element_type, dim_spec
+        integer :: i
+
+        ! Get base element type
+        element_type = fortran_to_mlir_type(node%type_name, node%kind_value)
+
+        ! Build dimension specification
+        dim_spec = ""
+        if (allocated(node%dimension_indices)) then
+            do i = 1, size(node%dimension_indices)
+                if (i > 1) dim_spec = dim_spec//"x"
+                dim_spec = dim_spec//"?"  ! Unknown dimension at compile time
+            end do
+        else
+            dim_spec = "?"
+        end if
+
+        ! Generate FIR array type or memref
+        mlir_type = "!fir.array<"//dim_spec//"x"//element_type//">"
+    end function fortran_array_to_mlir_type
+
+    ! Generate type conversion operations when needed
+    function generate_type_conversion(backend, from_type, to_type, value_ssa, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        character(len=*), intent(in) :: from_type, to_type, value_ssa, indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: result_ssa
+
+        mlir = ""
+
+        ! Skip conversion if types are the same
+        if (from_type == to_type) then
+            return
+        end if
+
+        result_ssa = backend%next_ssa_value()
+
+        ! Integer to float conversion
+        if (index(from_type, "i") == 1 .and. index(to_type, "f") == 1) then
+            mlir = indent_str//result_ssa//" = arith.sitofp "//value_ssa//" : "// &
+                   from_type//" to "//to_type//new_line('a')
+            ! Float to integer conversion
+        else if (index(from_type, "f") == 1 .and. index(to_type, "i") == 1) then
+            mlir = indent_str//result_ssa//" = arith.fptosi "//value_ssa//" : "// &
+                   from_type//" to "//to_type//new_line('a')
+            ! Integer extension/truncation
+        else if (index(from_type, "i") == 1 .and. index(to_type, "i") == 1) then
+            mlir = indent_str//result_ssa//" = arith.extsi "//value_ssa//" : "// &
+                   from_type//" to "//to_type//new_line('a')
+            ! Float extension/truncation
+        else if (index(from_type, "f") == 1 .and. index(to_type, "f") == 1) then
+            mlir = indent_str//result_ssa//" = arith.extf "//value_ssa//" : "// &
+                   from_type//" to "//to_type//new_line('a')
+        else
+            ! Fallback - just comment the conversion
+            mlir = indent_str // "// Type conversion needed: " // from_type // " to " // to_type // new_line('a')
+        end if
+    end function generate_type_conversion
 
 end module mlir_backend
