@@ -11,6 +11,7 @@ module mlir_backend
     type, extends(backend_t) :: mlir_backend_t
         integer :: ssa_counter = 0  ! SSA value counter
         logical :: use_standard_dialects = .false.  ! Use standard MLIR dialects for LLVM lowering
+        logical :: enable_ad = .false.  ! Enable automatic differentiation
     contains
         procedure :: generate_code => mlir_generate_code
         procedure :: get_name => mlir_get_name
@@ -82,7 +83,8 @@ contains
         character(len=:), allocatable :: body_content
 
         ! Store options in backend for use by generation functions
-        backend%use_standard_dialects = options%generate_llvm .or. options%generate_executable
+  backend%use_standard_dialects = options%generate_llvm .or. options%generate_executable
+        backend%enable_ad = options%enable_ad
 
         ! Start MLIR module
         mlir = "module {"//new_line('a')
@@ -102,6 +104,20 @@ contains
             mlir = mlir//"  // - Constant folding"//new_line('a')
             mlir = mlir//"  // - Dead code elimination"//new_line('a')
             mlir = mlir//"  // - Loop optimization"//new_line('a')
+        end if
+
+        ! Add AD-specific annotations
+        if (options%enable_ad) then
+            mlir = mlir//"  // Enzyme AD support:"//new_line('a')
+            if (options%generate_gradients) then
+                mlir = mlir//"  // - Gradient generation enabled"//new_line('a')
+            end if
+            if (options%ad_annotations) then
+                mlir = mlir//"  // - AD annotations enabled"//new_line('a')
+            end if
+            if (options%validate_gradients) then
+                mlir = mlir//"  // - Gradient validation enabled"//new_line('a')
+            end if
         end if
 
         ! Close module
@@ -210,8 +226,13 @@ contains
             return_type = "i32"  ! Default
         end if
 
-        ! Generate function signature
-        mlir = indent_str // "func.func @" // trim(node%name) // "() -> " // return_type // " {" // new_line('a')
+        ! Generate function signature with AD attributes if enabled
+        if (backend%enable_ad) then
+            mlir = indent_str//"func.func @"//trim(node%name)//"() -> "//return_type// &
+                   " attributes {enzyme.differentiable} {"//new_line('a')
+        else
+            mlir = indent_str // "func.func @" // trim(node%name) // "() -> " // return_type // " {" // new_line('a')
+        end if
 
         ! Generate body
         if (allocated(node%body_indices)) then
@@ -245,13 +266,13 @@ contains
 
         ! Generate alloca for local variable
         ssa_val = backend%next_ssa_value()
-        
+
         if (backend%use_standard_dialects) then
             ! Use standard memref dialect for LLVM lowering
             mlir = indent_str//ssa_val//" = memref.alloca() : memref<"//mlir_type//">"//new_line('a')
         else
             ! Use FIR dialect
-            mlir = indent_str//ssa_val//" = fir.alloca "//mlir_type//" {bindc_name = """// &
+        mlir = indent_str//ssa_val//" = fir.alloca "//mlir_type//" {bindc_name = """// &
                    trim(node%var_name)//"""}"//new_line('a')
         end if
     end function generate_mlir_declaration
@@ -276,7 +297,7 @@ contains
 
         ! Generate store operation
         if (backend%use_standard_dialects) then
-            mlir = mlir//indent_str//"// memref.store operation would go here"//new_line('a')
+       mlir = mlir//indent_str//"// memref.store operation would go here"//new_line('a')
         else
             mlir = mlir//indent_str//"// Store operation"//new_line('a')
         end if
