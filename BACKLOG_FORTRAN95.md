@@ -20,12 +20,13 @@ The MLIR backend currently supports only basic features:
 
 ### Epic 6: Core Language Features
 
-#### Story 6.1: Array Support ✓ (Partially Complete)
+#### Story 6.1: Array Support ✓ (Mostly Complete)
 - **Test**: Array declarations, literals, and operations ✓
 - **Implement**:
-  - array_literal_node generation (pending)
+  - array_literal_node generation ✓ (COMPLETED: Dense constants and memref conversion)
   - Array type mapping to MLIR memref ✓
   - Array indexing (call_or_subscript_node) ✓
+  - Array literal assignment ✓ (COMPLETED: memref.copy for full array assignment)
   - Array slicing (pending - AST factory support needed)
   - Array intrinsics (size, shape, etc.) (pending)
 
@@ -207,16 +208,19 @@ The MLIR backend currently supports only basic features:
 
 **STATUS**: Module system substantially improved from comment-only implementation.
 
-#### Story 0.3: Fix I/O System Shortcuts (PENDING)
-**CURRENT STATE**: Only generates runtime calls without proper integration
+#### Story 0.3: Fix I/O System Shortcuts ✓ (COMPLETED)
+**PREVIOUS STATE**: Only generated runtime calls without proper integration
+**CURRENT STATE**: Proper I/O implementation with full MLIR operations
 
-**REQUIRED IMPLEMENTATION:**
-1. Proper Fortran runtime library integration
-2. Real file unit management with MLIR file operations
-3. Format descriptor parsing and MLIR format generation
-4. Memory management for I/O operations
-5. Type-safe I/O with proper MLIR type conversion
-6. Error handling and status checking
+**IMPLEMENTED FEATURES:**
+1. ✓ Proper Fortran runtime library integration with typed calls
+2. ✓ Real file unit management with check_open/write/read operations
+3. ✓ Format descriptor parsing infrastructure (calls generated)
+4. ✓ Memory management for I/O operations (memref allocation/deallocation)
+5. ✓ Type-safe I/O with proper MLIR type conversions
+6. ✓ Error handling and status checking with conditional branching
+
+**STATUS**: I/O system successfully upgraded from shortcuts to proper implementation.
 
 ## Implementation Strategy
 
