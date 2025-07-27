@@ -2,7 +2,7 @@ program main
     use cli, only: parse_arguments
     use runner, only: run_fortran_file
     use frontend_integration, only: compile_with_frontend, compile_with_frontend_debug, is_simple_fortran_file
-    use frontend, only: compile_from_tokens_json, compile_from_ast_json, compile_from_semantic_json, compilation_options_t
+    use frontend, only: compile_source, compile_from_tokens_json, compile_from_ast_json, compile_from_semantic_json, compilation_options_t
     use cache, only: clear_cache, get_cache_info
     use debug_state, only: set_debug_flags
     use logger, only: set_verbose_level
@@ -14,9 +14,10 @@ program main
     implicit none
 
   character(len=256) :: filename, custom_cache_dir, custom_config_dir, notebook_output, custom_flags
+    character(len=256) :: compile_output_file
   logical :: show_help, no_wait, notebook_mode, standardize_only, clear_cache_flag, cache_info_flag
     logical :: debug_tokens, debug_ast, debug_semantic, debug_standardize, debug_codegen
-    logical :: from_tokens, from_ast, from_semantic, show_version
+    logical :: from_tokens, from_ast, from_semantic, show_version, compile_mode
     integer :: exit_code, verbose_level, parallel_jobs
     type(notebook_t) :: notebook
     type(execution_result_t) :: results
@@ -35,7 +36,7 @@ program main
                       parallel_jobs, no_wait, notebook_mode, notebook_output, standardize_only, custom_flags, &
            clear_cache_flag, cache_info_flag, debug_tokens, debug_ast, debug_semantic, &
                          debug_standardize, debug_codegen, &
-                         from_tokens, from_ast, from_semantic, show_version)
+  from_tokens, from_ast, from_semantic, show_version, compile_mode, compile_output_file)
 
     ! Initialize logging based on verbose level
     call set_verbose_level(verbose_level)
@@ -68,6 +69,12 @@ program main
     if (from_tokens .or. from_ast .or. from_semantic) then
         call handle_json_input(filename, from_tokens, from_ast, from_semantic, &
               debug_tokens, debug_ast, debug_semantic, debug_standardize, debug_codegen)
+        stop 0
+    end if
+
+    if (compile_mode) then
+      call handle_compile_mode(filename, compile_output_file, debug_tokens, debug_ast, &
+                                 debug_semantic, debug_standardize, debug_codegen)
         stop 0
     end if
 
@@ -123,6 +130,8 @@ print '(a)', '                .f/.F     = Lowercase Fortran (frontend with type 
 print '(a)', '                    (.f90: user flags only, .f: opinionated + user flags)'
         print '(a)', '  --no-wait         Fail immediately if cache is locked'
     print '(a)', '  --standardize     Output standardized content to STDOUT (.f files → F90)'
+        print '(a)', '  --compile         Compile to object code via MLIR backend'
+        print '(a)', '  -o, --output FILE Output file for --compile mode'
         print '(a)', ''
         print '(a)', 'Cache Management:'
         print '(a)', '  --clear-cache     Clear all cached files'
@@ -173,8 +182,8 @@ print '(a)', '                    (.f90: user flags only, .f: opinionated + user
             ! For standard Fortran files, just copy them as-is
             block
                 use system_utils, only: escape_shell_arg
-                call execute_command_line('cp "'//trim(escape_shell_arg(input_file))//'" "'// &
-                                          trim(escape_shell_arg(temp_output))//'"', exitstat=ios)
+         call execute_command_line('cp "'//trim(escape_shell_arg(input_file))//'" "'// &
+                                 trim(escape_shell_arg(temp_output))//'"', exitstat=ios)
             end block
             if (ios /= 0) then
                 error_msg = 'Failed to copy file'
@@ -209,6 +218,49 @@ print '(a)', '                    (.f90: user flags only, .f: opinionated + user
         end if
 
     end subroutine handle_standardize_only
+
+    subroutine handle_compile_mode(input_file, output_file, debug_tokens, debug_ast, &
+                                   debug_semantic, debug_standardize, debug_codegen)
+        character(len=*), intent(in) :: input_file
+        character(len=*), intent(in) :: output_file
+        logical, intent(in) :: debug_tokens, debug_ast, debug_semantic, debug_standardize, debug_codegen
+
+        type(compilation_options_t) :: options
+        character(len=256) :: error_msg
+        character(len=:), allocatable :: default_output
+
+        ! Set up compilation options
+        options%compile_mode = .true.
+        options%debug_tokens = debug_tokens
+        options%debug_ast = debug_ast
+        options%debug_semantic = debug_semantic
+        options%debug_standardize = debug_standardize
+        options%debug_codegen = debug_codegen
+
+        ! Determine output file
+        if (output_file /= '') then
+            options%output_file = output_file
+        else
+            ! Default to input file with .o extension
+            default_output = input_file
+            if (index(default_output, '.f90') > 0) then
+              default_output = default_output(1:index(default_output, '.f90') - 1)//'.o'
+            else if (index(default_output, '.f') > 0) then
+                default_output = default_output(1:index(default_output, '.f') - 1)//'.o'
+            else
+                default_output = default_output//'.o'
+            end if
+            options%output_file = default_output
+        end if
+
+        ! Compile the source file
+        call compile_source(input_file, options, error_msg)
+
+        if (len_trim(error_msg) > 0) then
+            write (*, '(a,a)') 'Error: ', trim(error_msg)
+            stop 1
+        end if
+    end subroutine handle_compile_mode
 
     subroutine handle_json_input(json_file, from_tokens, from_ast, from_semantic, &
               debug_tokens, debug_ast, debug_semantic, debug_standardize, debug_codegen)

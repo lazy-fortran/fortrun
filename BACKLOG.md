@@ -131,11 +131,11 @@ test_no_frontend_dependencies()
 **Effort**: 3 days
 
 #### Acceptance Criteria
-- [ ] New --compile flag added to CLI
-- [ ] Triggers MLIR backend pipeline
+- [x] New --compile flag added to CLI
+- [x] Triggers MLIR backend pipeline
 - [ ] Produces .o or executable output
-- [ ] Error handling for unsupported features
-- [ ] Help documentation updated
+- [x] Error handling for unsupported features
+- [x] Help documentation updated
 
 #### Test Cases
 ```bash
