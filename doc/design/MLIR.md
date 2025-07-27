@@ -1,16 +1,17 @@
-**Design Document: FIR Text‑Based Workflow with Enzyme AD (Linked Program Execution)**
+**Design Document: HLFIR Text‑Based Workflow with Enzyme AD (Linked Program Execution)**
 
 **1. Overview**
 
-- Frontend emits FIR MLIR text files (.mlir) from the annotated Fortran AST.
-- `mlir-opt` pipeline applies optimizations and optional Enzyme AD, producing optimized FIR.
+- Frontend emits HLFIR (High-Level Fortran IR) MLIR text files (.mlir) from the annotated Fortran AST.
+- `mlir-opt` pipeline applies HLFIR optimizations, then lowers to FIR, and applies optional Enzyme AD.
 - Lower FIR to CPU (LLVM IR → object) and GPU (SPIR‑V → binary) artifacts.
 - Host driver links CPU object code and loads GPU kernels at runtime for dispatch and data exchange.
 
 **2. Goals**
 
 - Maintain text‑first workflow for debugging.
-- Support reverse‑mode AD via Enzyme on FIR.
+- Support reverse‑mode AD via Enzyme on HLFIR and FIR.
+- Leverage HLFIR's higher-level abstractions for better optimization.
 - Produce a single host executable plus GPU shader assets.
 - Define clear linking and execution steps for primal and adjoint runs.
 - Abstract backend architecture to support multiple code generation targets.
@@ -54,56 +55,71 @@ Pipeline Orchestrator → AST Module → Backend Interface → [ Fortran Backend
 **4. High‑Level Pipeline**
 
 ```text
-1. Frontend:             gen_fir    → module.mlir
-2. Optimization & AD:    mlir-opt   → module.opt.mlir    # fusion, enzyme, canonicalize
-3. CPU Lowering:         fir-to-llvm → module.ll       # FIR→LLVM IR
-                         llc         → module.o        # LLVM IR→object
-4. GPU Lowering:         mlir-opt    → module.spv       # FIR→SPIR‑V dialect→.spv
-                         spirv-opt   → module.opt.spv   # optimize & validate
-5. Linking:              c++ linker  → host_exec       # link module.o + RTL + driver
-6. Deployment:           host_exec + module.opt.spv files
+1. Frontend:             gen_hlfir  → module.mlir        # HLFIR generation
+2. HLFIR Optimization:   mlir-opt   → module.hlfir.mlir  # HLFIR-level opts, elemental fusion
+3. HLFIR→FIR Lowering:   mlir-opt   → module.fir.mlir    # convert-hlfir-to-fir
+4. FIR Optimization:     mlir-opt   → module.opt.mlir    # FIR optimization, enzyme AD
+5. CPU Lowering:         fir-to-llvm → module.ll        # FIR→LLVM IR
+                         llc         → module.o         # LLVM IR→object
+6. GPU Lowering:         mlir-opt    → module.spv        # FIR→SPIR‑V dialect→.spv
+                         spirv-opt   → module.opt.spv    # optimize & validate
+7. Linking:              c++ linker  → host_exec        # link module.o + RTL + driver
+8. Deployment:           host_exec + module.opt.spv files
 ```
 
-**5. Emit FIR Text**  
+**5. Emit HLFIR Text**  
 
-Emit your FIR MLIR in plain text for maximum debug visibility.  
+Emit your HLFIR MLIR in plain text for maximum debug visibility.  
 
+- **HLFIR Documentation**: See the HLFIR specification → https://github.com/llvm/llvm-project/blob/main/flang/docs/HighLevelFIR.md
 - **FIR Dialect Reference**: See the FIR dialect spec → https://mlir.llvm.org/docs/Dialects/FIR/  
 - **Flang Tutorial**: `-emit-mlir` example → https://mlir.llvm.org/docs/FlangTutorial/#emit-mlir  
 
 **Workflow**:  
-1. **AST Mapping**: For each procedure in your semantically annotated AST, print a `module { ... }` with FIR ops.  
+1. **AST Mapping**: For each procedure in your semantically annotated AST, print a `module { ... }` with HLFIR ops.  
    - `fir.func` for functions (see `fir.func` docs)  
-   - `fir.alloca` and `fir.global` for variables  
+   - `hlfir.declare` for variable declarations with metadata  
+   - `hlfir.elemental` for elemental operations on arrays
+   - `hlfir.assign` for high-level assignments
+   - `!hlfir.expr` types for expression values
    - `scf.for` for loops  
    - `fir.call` for calls  
    - `func.return` for returns  
-2. **Autodiff Annotation**: If `-fad` is enabled, emit a separate `grad_` function with `call @__enzyme_autodiff`.  
-3. **Example Snippet**:  
+2. **Expression Handling**: Use `!hlfir.expr` types to defer materialization of temporaries
+3. **Autodiff Annotation**: If `-fad` is enabled, emit a separate `grad_` function with `call @__enzyme_autodiff`.  
+4. **Example Snippet**:  
 ```mlir
-// module.mlir
+// module.mlir - HLFIR representation
 module {
   // Main entry
   fir.func @main() attributes {llvm.linkage = #llvm.linkage<"external">} {
-    %0 = fir.alloca() : memref<1xi32>
+    %0 = hlfir.declare "i" : !fir.ref<i32>
     ...
     func.return
   }
 
-  // Kernel with autodiff
-  fir.func @compute(%arg: memref<128xf32>) attributes {llvm.linkage = #llvm.linkage<"external">} {
-    scf.for %i = %c0 to %cN step %c1 {
-      %v = fir.load %arg[%i] : memref<128xf32>
-      %r = arith.mulf %v, %v : f32
-      fir.store %r, %arg[%i] : memref<128xf32>
+  // Kernel with autodiff using HLFIR
+  fir.func @compute(%arg: !fir.ref<!fir.array<128xf32>>) attributes {llvm.linkage = #llvm.linkage<"external">} {
+    %0 = hlfir.declare %arg : !fir.ref<!fir.array<128xf32>>
+
+    // Use hlfir.elemental for array operations
+    %1 = hlfir.elemental !fir.array<128xf32> {
+    ^bb0(%i: index):
+      %v = hlfir.designate %0 (%i) : (!fir.ref<!fir.array<128xf32>>, index) -> !fir.ref<f32>
+      %val = fir.load %v : !fir.ref<f32>
+      %result = arith.mulf %val, %val : f32
+      hlfir.yield_element %result : f32
     }
+
+    // High-level assignment
+    hlfir.assign %1 to %0 : !hlfir.expr<!fir.array<128xf32>>, !fir.ref<!fir.array<128xf32>>
     func.return
   }
 
   // Gradient entry (Enzyme annotation)
-  fir.func @grad_compute(%arg: memref<128xf32>) {
-    %g = call @__enzyme_autodiff(%arg) : (memref<128xf32>) -> memref<128xf32>
-    func.return %g : memref<128xf32>
+  fir.func @grad_compute(%arg: !fir.ref<!fir.array<128xf32>>) {
+    %g = call @__enzyme_autodiff(%arg) : (!fir.ref<!fir.array<128xf32>>) -> !fir.ref<!fir.array<128xf32>>
+    func.return %g : !fir.ref<!fir.array<128xf32>>
   }
 }
 ```
@@ -114,7 +130,11 @@ module {
 
 **Proceed to** **6. IR Optimization & AD**
 
-- Run passes:
+- Run HLFIR passes first:
+  - `--passes="canonicalize,hlfir-fuse,inline,canonicalize"`
+- Then convert to FIR:
+  - `--convert-hlfir-to-fir`
+- Then run FIR optimization passes:
   - `--passes="canonicalize,fir-fuse,inline,canonicalize"`
   - Optional Enzyme: `--load-dialect-plugin=libEnzymeFIR.so --pass-pipeline="enzyme,canonicalize"`
 - Output: `module.opt.mlir` containing both primal and adjoint FIR definitions.
@@ -214,12 +234,13 @@ The MLIR backend will be implemented in clearly defined phases:
 
 **Phase 1: CPU-Only Implementation**
 - Focus on simplest possible CPU target generation
-- Basic FIR emission without optimizations
+- Basic HLFIR emission with conversion to FIR
 - LLVM IR lowering and object file generation
 - Executable linking with minimal runtime
 
 **Phase 2: Optimization Support**
-- Integration with MLIR optimization passes
+- Integration with HLFIR optimization passes
+- HLFIR to FIR lowering optimization
 - CPU-specific optimizations
 - Performance benchmarking infrastructure
 - Comparison with existing codegen backend
@@ -241,9 +262,10 @@ The MLIR backend will be implemented in clearly defined phases:
 The MLIR backend implementation will follow a comprehensive test-driven development approach:
 
 **Test Infrastructure Requirements:**
-- Unit tests for AST-to-FIR conversion
+- Unit tests for AST-to-HLFIR conversion
 - Integration tests using `mlir-opt` and `mlir-translate`
-- Round-trip validation tests (AST → FIR → LLVM IR → execution)
+- Round-trip validation tests (AST → HLFIR → FIR → LLVM IR → execution)
+- HLFIR to FIR lowering validation tests
 - Regression tests comparing outputs between backends
 - Performance benchmarks for code generation
 
@@ -254,11 +276,12 @@ The MLIR backend implementation will follow a comprehensive test-driven developm
 - Custom test harness for backend comparison
 
 **Test Categories:**
-1. **Syntax Tests**: Verify correct FIR dialect generation
+1. **Syntax Tests**: Verify correct HLFIR and FIR dialect generation
 2. **Semantic Tests**: Ensure behavior preservation across backends
-3. **Optimization Tests**: Validate AD and optimization passes
-4. **Integration Tests**: End-to-end compilation and execution
-5. **Error Handling Tests**: Proper error reporting and recovery
+3. **Lowering Tests**: Validate HLFIR to FIR conversion correctness
+4. **Optimization Tests**: Validate HLFIR optimization and AD passes
+5. **Integration Tests**: End-to-end compilation and execution
+6. **Error Handling Tests**: Proper error reporting and recovery
 
 **14. Future Extensions**
 
