@@ -26,12 +26,12 @@ print_warning() {
 run_test_group() {
     local group=$1
     print_status "Running test group: $group"
-    
+
     case $group in
         "core")
             # Lexer tests
             fpm test test_lexer_direct
-            # Parser tests  
+            # Parser tests
             fpm test test_parser_edge_cases
             fpm test test_parse_multi_decl
             fpm test test_param_body_order
@@ -121,6 +121,16 @@ run_test_group() {
             fpm test test_frontend_integration_trace
             fpm test test_critical_functionality
             ;;
+        "mlir")
+            # MLIR backend tests
+            fpm test test_basic_generation
+            fpm test test_ast_mapping
+            fpm test test_types
+            fpm test test_optimization
+            fpm test test_llvm_lowering
+            fpm test test_enzyme_ad
+            fpm test test_mlir_harness
+            ;;
         "quick")
             # Run a quick subset for rapid feedback
             fpm test test_string_utils
@@ -130,7 +140,7 @@ run_test_group() {
             ;;
         "all")
             # Run all test groups
-            for g in core utilities cache runner cli notebook fpm module misc frontend integration; do
+            for g in core utilities cache runner cli notebook fpm module misc frontend integration mlir; do
                 run_test_group "$g"
             done
             return
