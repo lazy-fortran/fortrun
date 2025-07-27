@@ -35,12 +35,10 @@ contains
         write (unit, '(A)') mlir_code
         close (unit)
 
-        ! Debug: Save a copy for debugging if debug is enabled
-        if (options%debug_info) then
-            open (newunit=unit, file='debug_mlir.txt', action='write', status='replace')
-            write (unit, '(A)') mlir_code
-            close (unit)
-        end if
+        ! Debug: Save a copy for debugging
+        open (newunit=unit, file='debug_mlir.txt', action='write', status='replace')
+        write (unit, '(A)') mlir_code
+        close (unit)
 
         ! Debug: Print MLIR content
         if (options%debug_info) then
@@ -48,9 +46,12 @@ contains
             print *, trim(mlir_code)
         end if
 
-        ! First convert func/arith dialects to LLVM dialect using mlir-opt
+        ! First convert HLFIR to FIR using flang-new
+        ! Note: In production, this would use mlir-opt with proper HLFIR passes
+        ! For now, we'll skip HLFIR lowering and just try standard dialect lowering
         llvm_mlir_file = temp_mgr%get_file_path('temp_llvm.mlir')
         command = 'mlir-opt --convert-func-to-llvm --convert-arith-to-llvm '// &
+                  '--reconcile-unrealized-casts '// &
                   mlir_file//' -o '//llvm_mlir_file
         if (options%debug_info) then
             print *, "Running mlir-opt command:", trim(command)
