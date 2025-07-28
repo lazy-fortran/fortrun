@@ -235,7 +235,7 @@ contains
                     ! Use the existing type for consistency
                     typ = target_type
                 end if
-                
+
                 ! Check for INTENT violations will be done by caller if needed
                 ! This avoids circular dependency
 
@@ -245,13 +245,9 @@ contains
                 end if
                 target%inferred_type = typ
 
-                ! If new variable, generalize and add to environment
+                ! If new variable, this is an error in Fortran - all variables must be declared
                 if (.not. allocated(existing_scheme)) then
-                    scheme = ctx%generalize(typ)
-                    call ctx%scopes%define(var_name, scheme)
-
-                    ! Also add to legacy flat environment for compatibility
-                    call ctx%env%extend(var_name, scheme)
+                    error stop "Assignment to undeclared variable: "//trim(var_name)
                 end if
             class default
                 error stop "Assignment target must be identifier"
@@ -292,13 +288,13 @@ contains
                 use iso_fortran_env, only: error_unit
                 integer :: i
                 logical :: is_array_slice
-                
+
                 ! Simple heuristic: if any argument contains a colon operator, it's array slicing
                 is_array_slice = .false.
-                
+
                 ! TODO: Properly detect array slicing vs function calls
                 ! For now, try function call inference and catch errors
-                
+
                 typ = infer_function_call(this, arena, expr)
             end block
 
@@ -372,8 +368,8 @@ contains
             ! Found in environment - instantiate the type scheme
             typ = ctx%instantiate(scheme)
         else
-            ! Not found - create fresh type variable
-            typ = create_mono_type(TVAR, var=ctx%fresh_type_var())
+            ! Not found - this is an undeclared variable error
+            error stop "Undeclared variable: "//trim(ident%name)
         end if
     end function infer_identifier
 
@@ -401,7 +397,7 @@ contains
             ! TODO: This should return a proper range/slice type
             typ = create_mono_type(TINT)
             return
-            
+
         case ("+", "-", "*", "/", "**")
             ! Numeric operations: check compatibility
             if (is_compatible(left_typ, right_typ, compat_level)) then
@@ -459,14 +455,14 @@ contains
                 s1 = ctx%unify(left_typ, create_mono_type(TCHAR))
                 call ctx%compose_with_subst(s1)
             end if
-            
+
             if (right_typ%kind == TCHAR .or. right_typ%kind == TVAR) then
                 ! Right is char or will be inferred as char
             else
                 s2 = ctx%unify(right_typ, create_mono_type(TCHAR))
                 call ctx%compose_with_subst(s2)
             end if
-            
+
             ! Result is a character type with combined length
             ! For now, use default size
             result_typ = create_mono_type(TCHAR)
@@ -499,7 +495,7 @@ contains
                 fun_ident = create_identifier(call_node%name, &
                                               call_node%line, call_node%column)
                 fun_typ = infer_identifier(ctx, fun_ident)
-                
+
                 ! If this is an array type, we're doing array subscripting
                 if (fun_typ%kind == TARRAY) then
                     ! Array subscripting - return element type
@@ -526,9 +522,9 @@ contains
 
             ! Infer all argument types
             do i = 1, size(call_node%arg_indices)
-                if (call_node%arg_indices(i) > 0 .and. call_node%arg_indices(i) <= arena%size) then
+     if (call_node%arg_indices(i) > 0 .and. call_node%arg_indices(i) <= arena%size) then
                     arg_types(i) = infer_type(ctx, arena, call_node%arg_indices(i))
-                    
+
                     ! Check if we got a valid type
                     if (arg_types(i)%kind < TVAR .or. arg_types(i)%kind > TARRAY) then
                         print *, "WARNING: Invalid type inferred for argument ", i
@@ -537,7 +533,7 @@ contains
                         arg_types(i) = create_mono_type(TVAR, var=ctx%fresh_type_var())
                     end if
                 else
-                    print *, "WARNING: Invalid argument index: ", call_node%arg_indices(i)
+                  print *, "WARNING: Invalid argument index: ", call_node%arg_indices(i)
                     arg_types(i) = create_mono_type(TVAR, var=ctx%fresh_type_var())
                 end if
             end do
@@ -549,7 +545,7 @@ contains
                 typ = create_mono_type(TINT)
                 return
             end if
-            
+
             ! Unify with function type
             result_typ = fun_typ
             do i = 1, size(arg_types)
@@ -564,14 +560,13 @@ contains
 
                     ! Unify current function type with expected
                     ! Check if we're trying to unify incompatible types
-                    if (result_typ%kind /= TFUN .and. expected_fun_type%kind == TFUN) then
+                  if (result_typ%kind /= TFUN .and. expected_fun_type%kind == TFUN) then
                         ! Create a type variable as result
                         tv = ctx%fresh_type_var()
                         result_typ = create_mono_type(TVAR, var=tv)
                         cycle
                     end if
-                    
-                    
+
                     s = ctx%unify(result_typ, expected_fun_type)
                     call ctx%compose_with_subst(s)
 
@@ -629,17 +624,17 @@ contains
 
         ! Both are concrete types
         if (t1_subst%kind /= t2_subst%kind) then
-            
+
             ! Special case: trying to unify integer with function type likely means array subscripting
             if ((t1_subst%kind == TINT .and. t2_subst%kind == TFUN) .or. &
                 (t1_subst%kind == TFUN .and. t2_subst%kind == TINT)) then
                 ! Return empty substitution to continue
                 subst%count = 0
-                allocate(subst%vars(0))
-                allocate(subst%types(0))
+                allocate (subst%vars(0))
+                allocate (subst%types(0))
                 return
             end if
-            
+
             ! Check if we have valid types before calling to_string
             if (t1_subst%kind >= TVAR .and. t1_subst%kind <= TARRAY .and. &
                 t2_subst%kind >= TVAR .and. t2_subst%kind <= TARRAY) then
@@ -854,56 +849,56 @@ contains
             ! Precision inquiry function (real -> integer)
         case ("precision")
             typ = create_fun_type(real_type, int_type)
-            
-        ! Array intrinsic functions
+
+            ! Array intrinsic functions
         case ("size")
             ! size(array) -> integer
             ! For now, create a polymorphic array type
             block
                 type(mono_type_t) :: array_type, elem_var
                 type(mono_type_t), allocatable :: array_args(:)
-                
+
                 elem_var = create_mono_type(TVAR, var=this%fresh_type_var())
-                allocate(array_args(1))
+                allocate (array_args(1))
                 array_args(1) = elem_var
                 array_type = create_mono_type(TARRAY, args=array_args)
                 typ = create_fun_type(array_type, int_type)
             end block
-            
+
         case ("sum")
             ! sum(array) -> element_type (numeric)
             ! For now, handle integer and real arrays
             block
                 type(mono_type_t) :: array_type
                 type(mono_type_t), allocatable :: array_args(:)
-                
-                allocate(array_args(1))
+
+                allocate (array_args(1))
                 array_args(1) = int_type
                 array_type = create_mono_type(TARRAY, args=array_args)
                 typ = create_fun_type(array_type, int_type)
             end block
-            
+
         case ("shape")
             ! shape(array) -> integer array
             block
                 type(mono_type_t) :: array_type, result_type, elem_var
                 type(mono_type_t), allocatable :: array_args(:), result_args(:)
-                
+
                 ! Input: array of any type
                 elem_var = create_mono_type(TVAR, var=this%fresh_type_var())
-                allocate(array_args(1))
+                allocate (array_args(1))
                 array_args(1) = elem_var
                 array_type = create_mono_type(TARRAY, args=array_args)
-                
+
                 ! Output: integer array
-                allocate(result_args(1))
+                allocate (result_args(1))
                 result_args(1) = int_type
                 result_type = create_mono_type(TARRAY, args=result_args)
-                
+
                 typ = create_fun_type(array_type, result_type)
             end block
 
-        ! String intrinsic functions
+            ! String intrinsic functions
         case ("len")
             ! len(string) -> integer
             block
@@ -911,7 +906,7 @@ contains
                 char_type = create_mono_type(TCHAR)
                 typ = create_fun_type(char_type, int_type)
             end block
-            
+
         case ("len_trim")
             ! len_trim(string) -> integer
             block
@@ -919,7 +914,7 @@ contains
                 char_type = create_mono_type(TCHAR)
                 typ = create_fun_type(char_type, int_type)
             end block
-            
+
         case ("trim")
             ! trim(string) -> string
             block
@@ -927,7 +922,7 @@ contains
                 char_type = create_mono_type(TCHAR)
                 typ = create_fun_type(char_type, char_type)
             end block
-            
+
         case ("adjustl", "adjustr")
             ! adjustl/adjustr(string) -> string
             block
@@ -935,7 +930,7 @@ contains
                 char_type = create_mono_type(TCHAR)
                 typ = create_fun_type(char_type, char_type)
             end block
-            
+
         case ("index")
             ! index(string, substring) -> integer
             ! For now, simplified as string -> integer
@@ -944,7 +939,7 @@ contains
                 char_type = create_mono_type(TCHAR)
                 typ = create_fun_type(char_type, int_type)
             end block
-            
+
         case ("present")
             ! present(optional_param) -> logical
             ! Takes any type and returns logical
@@ -1120,12 +1115,12 @@ contains
             ! Unknown type - use type variable
             typ = create_mono_type(TVAR, var=ctx%fresh_type_var())
         end select
-        
+
         ! If this is an array declaration, wrap the type in an array type
         if (decl%is_array) then
             block
                 type(mono_type_t), allocatable :: array_args(:)
-                allocate(array_args(1))
+                allocate (array_args(1))
                 array_args(1) = typ  ! Element type
                 typ = create_mono_type(TARRAY, args=array_args)
                 ! TODO: Set array size from dimension_indices
@@ -1186,7 +1181,7 @@ contains
 
         ! Enter function scope
         call ctx%scopes%enter_function(func_def%name)
-        
+
         ! Clear parameter tracker for new function
         call ctx%param_tracker%clear()
 
@@ -1278,7 +1273,7 @@ contains
 
         ! Enter subroutine scope
         call ctx%scopes%enter_subroutine(sub_def%name)
-        
+
         ! Clear parameter tracker for new subroutine
         call ctx%param_tracker%clear()
 
@@ -1537,7 +1532,7 @@ contains
 
         ! If no elements, default to integer array
         if (.not. allocated(arr_node%element_indices) .or. size(arr_node%element_indices) == 0) then
-            allocate(array_args(1))
+            allocate (array_args(1))
             array_args(1) = create_mono_type(TINT)
             typ = create_mono_type(TARRAY, args=array_args)
             typ%size = 0
@@ -1551,7 +1546,7 @@ contains
         ! Check if all elements have the same type
         do i = 2, size(arr_node%element_indices)
             current_type = this%infer(arena, arr_node%element_indices(i))
-            
+
             ! If types differ, we need to find common type
             if (current_type%kind /= elem_type%kind) then
                 all_same_type = .false.
@@ -1565,7 +1560,7 @@ contains
         end do
 
         ! Create array type with element type in args(1)
-        allocate(array_args(1))
+        allocate (array_args(1))
         array_args(1) = elem_type
         typ = create_mono_type(TARRAY, args=array_args)
         typ%size = size(arr_node%element_indices)
@@ -1582,28 +1577,28 @@ contains
         type(mono_type_t) :: elem_type, start_type, end_type, step_type
         type(mono_type_t), allocatable :: array_args(:)
         type(poly_type_t) :: loop_var_scheme
-        
+
         ! Enter a new scope for the implied DO loop
         call this%scopes%enter_block()
-        
+
         ! Add loop variable to scope as integer
         loop_var_scheme = create_poly_type(forall_vars=[type_var_t::], &
-                                         mono=create_mono_type(TINT))
+                                           mono=create_mono_type(TINT))
         call this%scopes%define(do_node%var_name, loop_var_scheme)
-        
+
         ! Infer types of bounds
         if (do_node%start_expr_index > 0) then
             start_type = this%infer(arena, do_node%start_expr_index)
         end if
-        
+
         if (do_node%end_expr_index > 0) then
             end_type = this%infer(arena, do_node%end_expr_index)
         end if
-        
+
         if (do_node%step_expr_index > 0) then
             step_type = this%infer(arena, do_node%step_expr_index)
         end if
-        
+
         ! Infer type of the body expression
         if (allocated(do_node%body_indices) .and. size(do_node%body_indices) > 0) then
             elem_type = this%infer(arena, do_node%body_indices(1))
@@ -1611,17 +1606,17 @@ contains
             ! Default to integer if no body
             elem_type = create_mono_type(TINT)
         end if
-        
+
         ! Leave the implied DO scope
         call this%scopes%leave_scope()
-        
+
         ! Return array type with element type
-        allocate(array_args(1))
+        allocate (array_args(1))
         array_args(1) = elem_type
         typ = create_mono_type(TARRAY, args=array_args)
         ! Size is not known at compile time for implied DO
         typ%size = -1
-        
+
     end function infer_implied_do_loop
 
 end module semantic_analyzer
