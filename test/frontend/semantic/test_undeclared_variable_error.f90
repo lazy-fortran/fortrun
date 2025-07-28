@@ -6,7 +6,7 @@ program test_undeclared_variable_error
 
     logical :: passed
     character(len=:), allocatable :: command, test_file, exe_file
-    integer :: exit_code
+    integer :: exit_code, unit
 
     print *, "=== Undeclared Variable Error Test ==="
     print *
@@ -50,6 +50,4 @@ program test_undeclared_variable_error
         stop 1
     end if
 
-contains
-    integer :: unit
 end program test_undeclared_variable_error
