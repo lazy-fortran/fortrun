@@ -249,7 +249,14 @@ Instead, we'll use standard MLIR dialects and progressive lowering.
     - Generates proper MLIR with func.func private declarations
     - Three test cases: simple interface, generic interface, operator interface
     - All interface block tests passing (3/3)
-  - [ ] Generic procedures (runtime dispatch)
+  - [x] Generic procedures (runtime dispatch) - PARTIAL: Basic resolution implemented
+    - Added is_generic_procedure_call to detect generic interface calls
+    - Implemented generate_mlir_generic_procedure_call for call resolution
+    - Added find_interface_block and resolve_generic_procedure functions
+    - Basic static resolution working (selects first procedure in interface)
+    - Generated MLIR calls resolve to specific procedures (@add_int, @sqrt_int, @sum_1d)
+    - 2/3 tests passing (simple resolution and rank-based working)
+    - TODO: Full type-based resolution with argument type matching
   - [ ] Operator overloading (call resolution)
   - [ ] Assignment overloading
 - [ ] Additional Intrinsic Functions
