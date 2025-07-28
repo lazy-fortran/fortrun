@@ -15,7 +15,6 @@ module frontend
     use standardizer, only: standardize_ast
     use codegen_core, only: generate_code_from_arena, generate_code_polymorphic
     use logger, only: log_debug, log_verbose, set_verbose_level
-    use pipeline_orchestrator, only: pipeline_options_t, select_backend_from_options
     use backend_constants
 
   use debug_utils, only: debug_output_tokens, debug_output_ast, debug_output_semantic, &
@@ -44,6 +43,9 @@ module frontend
         logical :: optimize = .false.
         logical :: compile_mode = .false.
         logical :: enable_ad = .false.
+        logical :: emit_hlfir = .false.
+        logical :: emit_fir = .false.
+        logical :: emit_llvm = .false.
         character(len=:), allocatable :: output_file
     contains
         procedure :: deep_copy => compilation_options_deep_copy
@@ -117,25 +119,17 @@ contains
             use backend_factory, only: create_backend
             use backend_interface, only: backend_options_t, backend_t
 
-            type(pipeline_options_t) :: pipeline_opts
-            integer :: selected_backend
             class(backend_t), allocatable :: backend_instance
             type(backend_options_t) :: backend_opts
             character(len=256) :: backend_error_msg
 
-            pipeline_opts%compile_mode = options%compile_mode
-            selected_backend = select_backend_from_options(pipeline_opts)
-
-            ! Map backend constants to backend type names
-            select case (selected_backend)
-            case (BACKEND_FORTRAN)
-                call create_backend("fortran", backend_instance, backend_error_msg)
-            case (BACKEND_MLIR)
+            ! Select backend based on compile mode and emission flags
+            if (options%compile_mode .or. options%emit_hlfir .or. &
+                options%emit_fir .or. options%emit_llvm) then
                 call create_backend("mlir", backend_instance, backend_error_msg)
-            case default
-                error_msg = "Unknown backend selected"
-                return
-            end select
+            else
+                call create_backend("fortran", backend_instance, backend_error_msg)
+            end if
 
             if (len_trim(backend_error_msg) > 0) then
                 error_msg = backend_error_msg
@@ -147,6 +141,9 @@ contains
             backend_opts%optimize = .true.  ! Enable optimization by default
             backend_opts%generate_llvm = options%compile_mode  ! Use LLVM lowering for compile mode
             backend_opts%enable_ad = options%enable_ad
+            backend_opts%emit_hlfir = options%emit_hlfir
+            backend_opts%emit_fir = options%emit_fir
+            backend_opts%emit_llvm = options%emit_llvm
 
             ! Set output file if in compile mode
             if (options%compile_mode .and. allocated(options%output_file)) then
@@ -157,13 +154,22 @@ contains
             end if
 
             ! Generate code using the backend
-   call backend_instance%generate_code(arena, prog_index, backend_opts, code, error_msg)
+            call backend_instance%generate_code(arena, prog_index, backend_opts, code, error_msg)
         end block
 
         if (options%debug_codegen) call debug_output_codegen(input_file, code)
 
-        ! Write output (only if not in compile mode - backend handles file creation)
-        if (allocated(options%output_file) .and. .not. options%compile_mode) then
+        ! Write output
+        if (options%emit_hlfir .or. options%emit_fir .or. options%emit_llvm) then
+            ! For emission modes, write to stdout or file
+        if (allocated(options%output_file) .and. len_trim(options%output_file) > 0) then
+                call write_output_file(options%output_file, code, error_msg)
+            else
+                ! Write to stdout
+                print '(a)', code
+            end if
+        else if (allocated(options%output_file) .and. .not. options%compile_mode) then
+            ! Regular code generation to file
             call write_output_file(options%output_file, code, error_msg)
         end if
 
@@ -1100,6 +1106,9 @@ if (options%debug_semantic) call debug_output_semantic(ast_json_file, arena, pro
         copy%optimize = this%optimize
         copy%compile_mode = this%compile_mode
         copy%enable_ad = this%enable_ad
+        copy%emit_hlfir = this%emit_hlfir
+        copy%emit_fir = this%emit_fir
+        copy%emit_llvm = this%emit_llvm
 
         if (allocated(this%output_file)) then
             copy%output_file = this%output_file
@@ -1119,6 +1128,9 @@ if (options%debug_semantic) call debug_output_semantic(ast_json_file, arena, pro
         lhs%optimize = rhs%optimize
         lhs%compile_mode = rhs%compile_mode
         lhs%enable_ad = rhs%enable_ad
+        lhs%emit_hlfir = rhs%emit_hlfir
+        lhs%emit_fir = rhs%emit_fir
+        lhs%emit_llvm = rhs%emit_llvm
 
         if (allocated(rhs%output_file)) then
             lhs%output_file = rhs%output_file

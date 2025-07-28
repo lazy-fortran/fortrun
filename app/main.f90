@@ -18,6 +18,7 @@ program main
   logical :: show_help, no_wait, notebook_mode, standardize_only, clear_cache_flag, cache_info_flag
     logical :: debug_tokens, debug_ast, debug_semantic, debug_standardize, debug_codegen
   logical :: from_tokens, from_ast, from_semantic, show_version, compile_mode, enable_ad
+    logical :: emit_hlfir, emit_fir, emit_llvm, emit_f90
     integer :: exit_code, verbose_level, parallel_jobs
     type(notebook_t) :: notebook
     type(execution_result_t) :: results
@@ -36,7 +37,8 @@ program main
                       parallel_jobs, no_wait, notebook_mode, notebook_output, standardize_only, custom_flags, &
            clear_cache_flag, cache_info_flag, debug_tokens, debug_ast, debug_semantic, &
                          debug_standardize, debug_codegen, &
-  from_tokens, from_ast, from_semantic, show_version, compile_mode, compile_output_file, enable_ad)
+  from_tokens, from_ast, from_semantic, show_version, compile_mode, compile_output_file, enable_ad, &
+                         emit_hlfir, emit_fir, emit_llvm, emit_f90)
 
     ! Initialize logging based on verbose level
     call set_verbose_level(verbose_level)
@@ -63,6 +65,13 @@ program main
 
     if (standardize_only) then
         call handle_standardize_only(filename)
+        stop 0
+    end if
+
+    ! Handle MLIR emission flags
+    if (emit_hlfir .or. emit_fir .or. emit_llvm .or. emit_f90) then
+        call handle_emission_mode(filename, emit_hlfir, emit_fir, emit_llvm, emit_f90, &
+                                  compile_output_file, enable_ad)
         stop 0
     end if
 
@@ -130,9 +139,13 @@ print '(a)', '                .f/.F     = Lowercase Fortran (frontend with type 
 print '(a)', '                    (.f90: user flags only, .f: opinionated + user flags)'
         print '(a)', '  --no-wait         Fail immediately if cache is locked'
     print '(a)', '  --standardize     Output standardized content to STDOUT (.f files → F90)'
-        print '(a)', '  --compile         Compile to object code via MLIR backend'
+        print '(a)', '  --emit-f90        Synonym for --standardize'
+        print '(a)', '  --emit-hlfir      Emit HLFIR (High-Level Fortran IR) to STDOUT'
+  print '(a)', '  --emit-fir        Emit FIR (Fortran IR, lowered from HLFIR) to STDOUT'
+        print '(a)', '  --emit-llvm       Emit LLVM IR (lowered from FIR) to STDOUT'
+        print '(a)', '  --compile         Compile to object code via full MLIR pipeline'
         print '(a)', '  --enable-ad       Enable automatic differentiation with Enzyme'
-        print '(a)', '  -o, --output FILE Output file for --compile mode'
+        print '(a)', '  -o, --output FILE Output file for --compile/--emit-* modes'
         print '(a)', ''
         print '(a)', 'Cache Management:'
         print '(a)', '  --clear-cache     Clear all cached files'
@@ -263,6 +276,44 @@ print '(a)', '                    (.f90: user flags only, .f: opinionated + user
             stop 1
         end if
     end subroutine handle_compile_mode
+
+subroutine handle_emission_mode(input_file, emit_hlfir, emit_fir, emit_llvm, emit_f90, &
+                                    output_file, enable_ad)
+        character(len=*), intent(in) :: input_file
+        logical, intent(in) :: emit_hlfir, emit_fir, emit_llvm, emit_f90
+        character(len=*), intent(in) :: output_file
+        logical, intent(in) :: enable_ad
+
+        type(compilation_options_t) :: options
+        character(len=256) :: error_msg
+
+        if (emit_f90) then
+            ! This is handled by standardize_only flag
+            call handle_standardize_only(input_file)
+            return
+        end if
+
+        ! Set up compilation options for emission
+        options%compile_mode = .false.
+        options%enable_ad = enable_ad
+        options%emit_hlfir = emit_hlfir
+        options%emit_fir = emit_fir
+        options%emit_llvm = emit_llvm
+
+        if (len_trim(output_file) > 0) then
+            options%output_file = trim(output_file)
+        else
+            options%output_file = ""
+        end if
+
+        ! Use frontend's compile_source
+        call compile_source(input_file, options, error_msg)
+
+        if (len_trim(error_msg) > 0) then
+            write (*, '(a,a)') 'Error: ', trim(error_msg)
+            stop 1
+        end if
+    end subroutine handle_emission_mode
 
     subroutine handle_json_input(json_file, from_tokens, from_ast, from_semantic, &
               debug_tokens, debug_ast, debug_semantic, debug_standardize, debug_codegen)

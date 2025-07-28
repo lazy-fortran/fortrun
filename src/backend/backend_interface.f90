@@ -18,6 +18,9 @@ module backend_interface
         logical :: generate_gradients = .false.
         logical :: ad_annotations = .false.
         logical :: validate_gradients = .false.
+        logical :: emit_hlfir = .false.
+        logical :: emit_fir = .false.
+        logical :: emit_llvm = .false.
         character(len=:), allocatable :: target
         character(len=:), allocatable :: output_file
     end type backend_options_t

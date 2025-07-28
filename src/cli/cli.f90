@@ -9,7 +9,8 @@ contains
                              custom_config_dir, parallel_jobs, no_wait, notebook_mode, &
                                notebook_output, standardize_only, custom_flags, &
       clear_cache, cache_info, debug_tokens, debug_ast, debug_semantic, debug_standardize, debug_codegen, &
-          from_tokens, from_ast, from_semantic, show_version, compile_mode, output_file, enable_ad)
+          from_tokens, from_ast, from_semantic, show_version, compile_mode, output_file, enable_ad, &
+                               emit_hlfir, emit_fir, emit_llvm, emit_f90)
         character(len=*), intent(out) :: filename
         logical, intent(out) :: show_help
         integer, intent(out) :: verbose_level
@@ -35,6 +36,10 @@ contains
         logical, intent(out), optional :: compile_mode
         character(len=*), intent(out), optional :: output_file
         logical, intent(out), optional :: enable_ad
+        logical, intent(out), optional :: emit_hlfir
+        logical, intent(out), optional :: emit_fir
+        logical, intent(out), optional :: emit_llvm
+        logical, intent(out), optional :: emit_f90
 
         integer :: nargs, i, iostat
         character(len=256) :: arg
@@ -74,6 +79,18 @@ contains
         end if
         if (present(enable_ad)) then
             enable_ad = .false.
+        end if
+        if (present(emit_hlfir)) then
+            emit_hlfir = .false.
+        end if
+        if (present(emit_fir)) then
+            emit_fir = .false.
+        end if
+        if (present(emit_llvm)) then
+            emit_llvm = .false.
+        end if
+        if (present(emit_f90)) then
+            emit_f90 = .false.
         end if
         filename_found = .false.
         expecting_cache_dir = .false.
@@ -168,6 +185,12 @@ contains
                 notebook_mode = .true.
             else if (arg == '--standardize') then
                 standardize_only = .true.
+            else if (arg == '--emit-f90') then
+                ! --emit-f90 is a synonym for --standardize
+                standardize_only = .true.
+                if (present(emit_f90)) then
+                    emit_f90 = .true.
+                end if
             else if (arg == '--clear-cache') then
                 clear_cache = .true.
             else if (arg == '--cache-info') then
@@ -191,6 +214,18 @@ contains
             else if (arg == '--compile') then
                 if (present(compile_mode)) then
                     compile_mode = .true.
+                end if
+            else if (arg == '--emit-hlfir') then
+                if (present(emit_hlfir)) then
+                    emit_hlfir = .true.
+                end if
+            else if (arg == '--emit-fir') then
+                if (present(emit_fir)) then
+                    emit_fir = .true.
+                end if
+            else if (arg == '--emit-llvm') then
+                if (present(emit_llvm)) then
+                    emit_llvm = .true.
                 end if
             else if (arg == '--enable-ad') then
                 if (present(enable_ad)) then
