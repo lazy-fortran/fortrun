@@ -181,15 +181,15 @@ contains
         mlir = indent_str//status_expr//" = hlfir.expr { %zero = fir.constant 0 : i32; "// &
                "fir.result %zero : i32 } : !hlfir.expr<i32>"//new_line('a')
 
-        ! Generate condition check
+        ! Generate condition check using HLFIR
         cond_ssa = backend%next_ssa_value()
-        mlir = mlir//indent_str//cond_ssa//" = hlfir.expr { %cmp = arith.cmpi ne, "//status_var//", "//status_expr// &
-               " : i32; fir.result %cmp : i1 } : !hlfir.expr<i1>"//new_line('a')
+        mlir = mlir//indent_str//cond_ssa//" = hlfir.ne "//status_var//", "//status_expr// &
+               " : (!hlfir.expr<i32>, !hlfir.expr<i32>) -> !hlfir.expr<i1>"//new_line('a')
 
-        ! Generate conditional branch
+        ! Generate conditional branch using HLFIR
         branch_ssa = backend%next_ssa_value()
-        mlir = mlir//indent_str//branch_ssa//" = scf.if "//cond_ssa//" {"//new_line('a')
-        mlir = mlir//indent_str//"  cf.br ^"//error_label//new_line('a')
+        mlir = mlir//indent_str//branch_ssa//" = hlfir.if "//cond_ssa//" {"//new_line('a')
+        mlir = mlir//indent_str//"  hlfir.goto ^"//error_label//new_line('a')
         mlir = mlir//indent_str//"}"//new_line('a')
     end function generate_io_error_check
 
