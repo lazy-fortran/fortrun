@@ -57,7 +57,7 @@ contains
         backend%last_ssa_value = ssa_val
     end function generate_hlfir_string_literal
 
-    subroutine mlir_generate_code(this, arena, prog_index, options, output, error_msg)
+    subroutine generate_code(this, arena, prog_index, options, output, error_msg)
         class(mlir_backend_t), intent(inout) :: this
         type(ast_arena_t), intent(in) :: arena
         integer, intent(in) :: prog_index
@@ -121,7 +121,7 @@ contains
             ! Default: return the high-level MLIR (--emit-hlfir or no flag)
             output = mlir_code
         end if
-    end subroutine mlir_generate_code
+    end subroutine generate_code
 
     function mlir_get_name(this) result(name)
         class(mlir_backend_t), intent(in) :: this
@@ -377,15 +377,10 @@ contains
             ! HLFIR: Generate main wrapper that calls the program
             mlir = mlir//indent_str//"fir.func @main() -> !fir.int<4> {"//new_line('a')
             ! HLFIR: Use hlfir.expr and associate for call result and exit
-            mlir = mlir//indent_str//"  %call_result = hlfir.expr { fir.call @"//trim(node%name)// &
-                   "() : () -> () } : !hlfir.expr<none>"//new_line('a')
-            mlir = mlir//indent_str//"  %exit_code = hlfir.expr { %c0 = fir.constant 0 : !fir.int<4>; "// &
-                   "fir.result %c0 : !fir.int<4> } : !hlfir.expr<!fir.int<4>>"//new_line('a')
-            mlir = mlir//indent_str//"  %exit_assoc = hlfir.associate %exit_code : "// &
-                   "(!hlfir.expr<!fir.int<4>>) -> (!fir.ref<!fir.int<4>>, !fir.ref<!fir.int<4>>)"//new_line('a')
-            mlir = mlir//indent_str//"  %exit_val = fir.load %exit_assoc#0 : !fir.ref<!fir.int<4>>"//new_line('a')
-            mlir = mlir//indent_str//"  hlfir.end_associate %exit_assoc#1 : !fir.ref<!fir.int<4>>"//new_line('a')
-            mlir = mlir//indent_str//"  fir.return %exit_val : !fir.int<4>"//new_line('a')
+            mlir = mlir//indent_str//"  fir.call @"//trim(node%name)// &
+                   "() : () -> ()"//new_line('a')
+            mlir = mlir//indent_str//"  %exit_code = fir.constant 0 : !fir.int<4>"//new_line('a')
+            mlir = mlir//indent_str//"  fir.return %exit_code : !fir.int<4>"//new_line('a')
             mlir = mlir//indent_str//"}"//new_line('a')
         else
             ! HLFIR: Program is already named main
@@ -407,13 +402,8 @@ contains
             end if
             
             ! HLFIR: Use hlfir.expr for constants and return
-            mlir = mlir//indent_str//"  %exit_code = hlfir.expr { %c0 = fir.constant 0 : !fir.int<4>; "// &
-                   "fir.result %c0 : !fir.int<4> } : !hlfir.expr<!fir.int<4>>"//new_line('a')
-            mlir = mlir//indent_str//"  %exit_assoc = hlfir.associate %exit_code : "// &
-                   "(!hlfir.expr<!fir.int<4>>) -> (!fir.ref<!fir.int<4>>, !fir.ref<!fir.int<4>>)"//new_line('a')
-            mlir = mlir//indent_str//"  %exit_val = fir.load %exit_assoc#0 : !fir.ref<!fir.int<4>>"//new_line('a')
-            mlir = mlir//indent_str//"  hlfir.end_associate %exit_assoc#1 : !fir.ref<!fir.int<4>>"//new_line('a')
-            mlir = mlir//indent_str//"  fir.return %exit_val : !fir.int<4>"//new_line('a')
+            mlir = mlir//indent_str//"  %exit_code = fir.constant 0 : !fir.int<4>"//new_line('a')
+            mlir = mlir//indent_str//"  fir.return %exit_code : !fir.int<4>"//new_line('a')
             mlir = mlir//indent_str//"}"//new_line('a')
         end if
     end function generate_mlir_program
@@ -456,15 +446,10 @@ contains
 
             ! Now generate the main entry point using pure HLFIR
             mlir = mlir//indent_str//"fir.func @main() -> !fir.int<4> {"//new_line('a')
-            mlir = mlir//indent_str//"  %call_result = hlfir.expr { fir.call @"//trim(node%name)// &
-                   "() : () -> () } : !hlfir.expr<none>"//new_line('a')
-            mlir = mlir//indent_str//"  %exit_code = hlfir.expr { %c0 = fir.constant 0 : !fir.int<4>; "// &
-                   "fir.result %c0 : !fir.int<4> } : !hlfir.expr<!fir.int<4>>"//new_line('a')
-            mlir = mlir//indent_str//"  %exit_assoc = hlfir.associate %exit_code : "// &
-                   "(!hlfir.expr<!fir.int<4>>) -> (!fir.ref<!fir.int<4>>, !fir.ref<!fir.int<4>>)"//new_line('a')
-            mlir = mlir//indent_str//"  %exit_val = fir.load %exit_assoc#0 : !fir.ref<!fir.int<4>>"//new_line('a')
-            mlir = mlir//indent_str//"  hlfir.end_associate %exit_assoc#1 : !fir.ref<!fir.int<4>>"//new_line('a')
-            mlir = mlir//indent_str//"  fir.return %exit_val : !fir.int<4>"//new_line('a')
+            mlir = mlir//indent_str//"  fir.call @"//trim(node%name)// &
+                   "() : () -> ()"//new_line('a')
+            mlir = mlir//indent_str//"  %exit_code = fir.constant 0 : !fir.int<4>"//new_line('a')
+            mlir = mlir//indent_str//"  fir.return %exit_code : !fir.int<4>"//new_line('a')
             mlir = mlir//indent_str//"}"//new_line('a')
         else
             ! Program is already named main - use pure HLFIR
@@ -483,13 +468,8 @@ contains
                     end select
                 end do
             ! HLFIR: Use hlfir.expr for constants
-            mlir = mlir//indent_str//"  %exit_code = hlfir.expr { %c0 = fir.constant 0 : !fir.int<4>; "// &
-                   "fir.result %c0 : !fir.int<4> } : !hlfir.expr<!fir.int<4>>"//new_line('a')
-            mlir = mlir//indent_str//"  %exit_assoc = hlfir.associate %exit_code : "// &
-                   "(!hlfir.expr<!fir.int<4>>) -> (!fir.ref<!fir.int<4>>, !fir.ref<!fir.int<4>>)"//new_line('a')
-            mlir = mlir//indent_str//"  %exit_val = fir.load %exit_assoc#0 : !fir.ref<!fir.int<4>>"//new_line('a')
-            mlir = mlir//indent_str//"  hlfir.end_associate %exit_assoc#1 : !fir.ref<!fir.int<4>>"//new_line('a')
-            mlir = mlir//indent_str//"  fir.return %exit_val : !fir.int<4>"//new_line('a')
+            mlir = mlir//indent_str//"  %exit_code = fir.constant 0 : !fir.int<4>"//new_line('a')
+            mlir = mlir//indent_str//"  fir.return %exit_code : !fir.int<4>"//new_line('a')
             mlir = mlir//indent_str//"}"//new_line('a')
         end if
 
@@ -563,11 +543,8 @@ contains
         if (allocated(backend%last_ssa_value)) then                mlir = mlir//indent_str//"  fir.return "//backend%last_ssa_value//" : "//return_type//new_line('a')
         else
             ! Default return if no value was computed
-            mlir = mlir//indent_str//"  %0 = hlfir.expr { %c = fir.constant 0 : "//return_type//"; fir.result %c : "//return_type//" } : !hlfir.expr<"//return_type//">"//new_line('a')
-            mlir = mlir//indent_str//"  %1 = hlfir.associate %0 : (!hlfir.expr<"//return_type//">) -> (!fir.ref<"//return_type//">, !fir.ref<"//return_type//">)"//new_line('a')
-            mlir = mlir//indent_str//"  %2 = fir.load %1#0 : !fir.ref<"//return_type//">"//new_line('a')
-            mlir = mlir//indent_str//"  hlfir.end_associate %1#1 : !fir.ref<"//return_type//">"//new_line('a')
-            mlir = mlir//indent_str//"  fir.return %2 : "//return_type//new_line('a')
+            mlir = mlir//indent_str//"  %0 = fir.constant 0 : "//return_type//new_line('a')
+            mlir = mlir//indent_str//"  fir.return %0 : "//return_type//new_line('a')
         end if
         mlir = mlir//indent_str//"}"//new_line('a')
     end function generate_mlir_function
@@ -700,9 +677,9 @@ contains
             end if
         end do
 
-        ! Generate the function call using HLFIR
-        mlir = mlir//indent_str//result_ssa//" = hlfir.call @"//trim(node%name)//"("// &
-               trim(arg_list)//") : ("//trim(arg_types)//") -> !hlfir.expr<i32>"//new_line('a')
+        ! Generate the function call using FIR
+        mlir = mlir//indent_str//result_ssa//" = fir.call @"//trim(node%name)//"("// &
+               trim(arg_list)//") : ("//trim(arg_types)//") -> i32"//new_line('a')
     end function generate_function_call_with_args
 
     ! Check if a name corresponds to a function definition in the current scope
@@ -869,28 +846,7 @@ contains
                             end do
 
                             ! Generate store operation                                ! HLFIR: Use high-level array element assignment
-                                ! First create hlfir.expr for the value
-                                backend%ssa_counter = backend%ssa_counter + 1
-                                mlir = mlir//indent_str//"%"//int_to_str(backend%ssa_counter)// &
-                                       " = hlfir.expr { fir.result "//value_ssa//" : "
-                                select case (trim(target_node%name))
-                                case ("arr", "vector")
-                                    mlir = mlir//"!fir.int<4>"
-                                case ("matrix")
-                                    mlir = mlir//"!fir.real<4>"
-                                case default
-                                    mlir = mlir//"!fir.int<4>"
-                                end select
-                                mlir = mlir//" } : !hlfir.expr<"
-                                select case (trim(target_node%name))
-                                case ("arr", "vector")
-                                    mlir = mlir//"!fir.int<4>"
-                                case ("matrix")
-                                    mlir = mlir//"!fir.real<4>"
-                                case default
-                                    mlir = mlir//"!fir.int<4>"
-                                end select
-                                mlir = mlir//">"//new_line('a')
+                                ! Skip hlfir.expr wrapper - use value directly
                                 ! Then designate and assign in one step
                                 backend%ssa_counter = backend%ssa_counter + 1
                                 mlir = mlir//indent_str//"%"//int_to_str(backend%ssa_counter)//" = hlfir.designate %"//&
@@ -913,16 +869,16 @@ contains
                                     mlir = mlir//"!fir.int<4>"
                                 end select
                                 mlir = mlir//">"//new_line('a')
-                                ! Use hlfir.assign with the expression
-                                mlir = mlir//indent_str//"hlfir.assign %"//int_to_str(backend%ssa_counter-1)//" to %"//&
-                                        int_to_str(backend%ssa_counter)//" : !hlfir.expr<"
+                                ! Use hlfir.assign with the value directly
+                                mlir = mlir//indent_str//"hlfir.assign "//value_ssa//" to %"//&
+                                        int_to_str(backend%ssa_counter)//" : "
                                 select case (trim(target_node%name))
                                 case ("arr", "vector")
-                                    mlir = mlir//"!fir.int<4>>, !fir.ref<!fir.int<4>>"
+                                    mlir = mlir//"i32, !fir.ref<!fir.int<4>>"
                                 case ("matrix")
-                                    mlir = mlir//"!fir.real<4>>, !fir.ref<!fir.real<4>>"
+                                    mlir = mlir//"f32, !fir.ref<!fir.real<4>>"
                                 case default
-                                    mlir = mlir//"!fir.int<4>>, !fir.ref<!fir.int<4>>"
+                                    mlir = mlir//"i32, !fir.ref<!fir.int<4>>"
                                 end select
                                 mlir = mlir//new_line('a')
                         end block
@@ -941,7 +897,7 @@ contains
                         type is (identifier_node)
                             ! HLFIR: Use hlfir.assign for full array assignment
                             mlir = mlir//indent_str//"hlfir.assign "//value_ssa//" to %"//trim(target_node%name)// &
-                                   "_ptr : !hlfir.expr<!fir.array<?xi32>>, !fir.ref<!fir.array<?xi32>>"//new_line('a')
+                                   "_ptr : i32, !fir.ref<!fir.array<?xi32>>"//new_line('a')
                             ! Note: Type should be inferred from context
                             mlir = mlir//indent_str//"! Array size: "
 
@@ -972,13 +928,11 @@ contains
                         end select
                         ! Generate index for scalar store (1D memref with size 1)
                         idx_ssa = backend%next_ssa_value()
-                        ! HLFIR: Use hlfir.expr for index constant
-                        mlir = mlir//indent_str//trim(idx_ssa)//" = hlfir.expr { %c = fir.constant 0 : index; fir.result %c : index } : !hlfir.expr<index>"//new_line('a')
-                        ! HLFIR: Create expression and use hlfir.assign
-                        backend%ssa_counter = backend%ssa_counter + 1
-                        mlir = mlir//indent_str//"%"//int_to_str(backend%ssa_counter)//" = hlfir.expr { fir.result "//value_ssa//" : i32 } : !hlfir.expr<i32>"//new_line('a')
-                        mlir = mlir//indent_str//"hlfir.assign %"//int_to_str(backend%ssa_counter)//" to "//trim(target_memref)// &
-                               " : !hlfir.expr<i32>, !fir.ref<!fir.int<4>>"//new_line('a')
+                        ! FIR: Use fir.constant for index
+                        mlir = mlir//indent_str//trim(idx_ssa)//" = fir.constant 0 : index"//new_line('a')
+                        ! HLFIR: Use hlfir.assign directly with the value
+                        mlir = mlir//indent_str//"hlfir.assign "//value_ssa//" to "//trim(target_memref)// &
+                               " : i32, !fir.ref<!fir.int<4>>"//new_line('a')
                     end block
                 end select
             end if
@@ -1021,25 +975,21 @@ function generate_mlir_pointer_assignment(backend, arena, node, indent_str) resu
                         if (is_pointer_variable(backend, arena, target_node%name)) then
                             ! Pointer to pointer assignment: load the pointer value using HLFIR
                             new_ssa = backend%next_ssa_value()
-                            mlir = mlir//indent_str//new_ssa//" = hlfir.expr { %val = fir.load "//target_ssa// &
-                                   " : !fir.ref<!fir.ref<i32>>; fir.result %val : !fir.ref<i32> } : !hlfir.expr<!fir.ref<i32>>"//new_line('a')
+                            mlir = mlir//indent_str//new_ssa//" = fir.load "//target_ssa// &
+                                   " : !fir.ref<!fir.ref<i32>>"//new_line('a')
                             target_ssa = new_ssa
                         else
-                            ! Regular variable: get its address using HLFIR
-                            new_ssa = backend%next_ssa_value()
-                            mlir = mlir//indent_str//new_ssa//" = hlfir.get_address "//target_ssa// &
-                                   " : (!fir.ref<i32>) -> !fir.ref<i32>"//new_line('a')
-                            target_ssa = new_ssa
+                            ! Regular variable: already has address
+                            ! target_ssa already contains the !fir.ref<i32> address
+                            ! No operation needed - use target_ssa as is
                         end if
                     end select
                 end if
             end if
 
         ! HLFIR: Use hlfir.assign for pointer assignment
-        backend%ssa_counter = backend%ssa_counter + 1
-        mlir = mlir//indent_str//"%"//int_to_str(backend%ssa_counter)//" = hlfir.expr { fir.result "//target_ssa//" : !fir.ptr<!fir.int<4>> } : !hlfir.expr<!fir.ptr<!fir.int<4>>>"//new_line('a')
-        mlir = mlir//indent_str//"hlfir.assign %"//int_to_str(backend%ssa_counter)//" to "//pointer_ref// &
-               " : !hlfir.expr<!fir.ptr<!fir.int<4>>>, !fir.ref<!fir.ptr<!fir.int<4>>>"//new_line('a')
+        mlir = mlir//indent_str//"hlfir.assign "//target_ssa//" to "//pointer_ref// &
+               " : !fir.ptr<!fir.int<4>>, !fir.ref<!fir.ptr<!fir.int<4>>>"//new_line('a')
         else
             ! Standard backend mode
             mlir = mlir//indent_str//"// Pointer assignment: "//pointer_ref//" => "//target_ref//new_line('a')
@@ -1082,8 +1032,8 @@ function generate_mlir_pointer_assignment(backend, arena, node, indent_str) resu
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
 
-        ! Generate HLFIR call
-        mlir = indent_str//"hlfir.call @"//trim(node%name)//"() : () -> ()"//new_line('a')
+        ! Generate FIR call
+        mlir = indent_str//"fir.call @"//trim(node%name)//"() : () -> ()"//new_line('a')
     end function generate_mlir_subroutine_call
 
     ! Generate MLIR for identifier
@@ -1191,10 +1141,10 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
                                 alloc_size_var = backend%last_ssa_value
                             end if
 
-                            ! Allocate memory using HLFIR
+                            ! Allocate memory using FIR
                             alloc_ptr_var = backend%next_ssa_value()
-                            mlir = mlir//indent_str//alloc_ptr_var//" = hlfir.allocate !fir.heap<i32>["//alloc_size_var// &
-                                   "] : (i64) -> !fir.heap<!fir.array<?xi32>>"//new_line('a')
+                            mlir = mlir//indent_str//alloc_ptr_var//" = fir.allocmem !fir.array<?xi32>, "//alloc_size_var// &
+                                   " : (i64) -> !fir.heap<!fir.array<?xi32>>"//new_line('a')
 
                             ! Store the allocated pointer
       mlir = mlir//indent_str//"// Store allocated pointer to "//var_name//new_line('a')
@@ -1204,10 +1154,11 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
                      mlir = mlir//indent_str//"// Set stat variable to 0"//new_line('a')
                             end if
                         else
-                            ! HLFIR: Use hlfir.allocate for dynamic allocation
+                            ! FIR: Use fir.allocmem for dynamic allocation
                             alloc_ptr_var = backend%next_ssa_value()
-                            mlir = mlir//indent_str//alloc_ptr_var//":2 = hlfir.allocate !fir.int<4> : !fir.ref<!fir.int<4>>, !fir.ref<!fir.int<4>>"//new_line('a')
-           mlir = mlir//indent_str//"// Allocate for variable "//var_name//new_line('a')
+                            mlir = mlir//indent_str//alloc_ptr_var//" = fir.allocmem i32 : !fir.heap<i32>"//new_line('a')
+                            ! Store allocated pointer in variable
+                            mlir = mlir//indent_str//"fir.store "//alloc_ptr_var//", "//ptr_var//" : !fir.heap<i32>, !fir.ref<!fir.box<!fir.ptr<i32>>>"//new_line('a')
                         end if
                     class default
                 mlir = mlir//indent_str//"// Unsupported allocate target"//new_line('a')
@@ -1248,13 +1199,13 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
                     mlir = mlir//dim_expr_mlir
                     dim_value_ssa = backend%last_ssa_value
                     
-                    ! Convert to i64 for size calculation using HLFIR
+                    ! Convert to i64 for size calculation using FIR
                     i64_ssa = backend%next_ssa_value()
-                    mlir = mlir//indent_str//i64_ssa//" = hlfir.expr { %ext = fir.convert "//dim_value_ssa//" : i32 to i64; fir.result %ext : i64 } : !hlfir.expr<i64>"//new_line('a')
+                    mlir = mlir//indent_str//i64_ssa//" = fir.convert "//dim_value_ssa//" : i32 to i64"//new_line('a')
                     
-                    ! Multiply with current total size using HLFIR
+                    ! Multiply with current total size using arith
                     new_total_ssa = backend%next_ssa_value()
-                    mlir = mlir//indent_str//new_total_ssa//" = hlfir.mul "//total_size_ssa//", "//i64_ssa//" : (!hlfir.expr<i64>, !hlfir.expr<i64>) -> !hlfir.expr<i64>"//new_line('a')
+                    mlir = mlir//indent_str//new_total_ssa//" = arith.muli "//total_size_ssa//", "//i64_ssa//" : i64"//new_line('a')
                     
                     total_size_ssa = new_total_ssa
                 end select
@@ -1278,7 +1229,7 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
         type(deallocate_statement_node), intent(in) :: node
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
-        character(len=:), allocatable :: var_name, ptr_var
+        character(len=:), allocatable :: var_name, ptr_var, heap_ptr
         character(len=:), allocatable :: status_var
         integer :: i
 
@@ -1297,19 +1248,22 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
                             ptr_var = backend%next_ssa_value()
                mlir = mlir//indent_str//"// Load pointer from "//var_name//new_line('a')
 
-                            ! Deallocate memory using HLFIR
-                            mlir = mlir//indent_str//"hlfir.deallocate "//ptr_var//" : !fir.heap<!fir.array<?xi32>>"//new_line('a')
+                            ! Deallocate memory using FIR
+                            mlir = mlir//indent_str//"fir.freemem "//ptr_var//" : !fir.heap<!fir.array<?xi32>>"//new_line('a')
 
                             ! If stat variable is specified, set it to 0 (success)
                             if (node%stat_var_index > 0) then
                      mlir = mlir//indent_str//"// Set stat variable to 0"//new_line('a')
                             end if
                         else
-                            ! HLFIR: Use hlfir.deallocate for deallocation
+                            ! FIR: Use fir.freemem for deallocation
                             ! Get SSA value from symbol table
                             ptr_var = backend%get_symbol_memref(var_name)
                             if (len_trim(ptr_var) > 0) then
-                                mlir = mlir//indent_str//"hlfir.deallocate "//ptr_var//" : !fir.ref<!fir.int<4>>"//new_line('a')
+                                ! Load the heap pointer first
+                                heap_ptr = backend%next_ssa_value()
+                                mlir = mlir//indent_str//heap_ptr//" = fir.load "//ptr_var//" : !fir.ref<!fir.box<!fir.ptr<i32>>>"//new_line('a')
+                                mlir = mlir//indent_str//"fir.freemem "//heap_ptr//" : !fir.heap<i32>"//new_line('a')
                             else
                                 mlir = mlir//indent_str//"// Cannot find variable "//var_name//" to deallocate"//new_line('a')
                             end if
@@ -1763,12 +1717,11 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
         ! Generate string pointer and length
         mlir = mlir//indent_str//str_ptr//" = fir.address_of "//str_global// &
                " : !fir.ref<!fir.array<? x i8>>"//new_line('a')
-        mlir = mlir//indent_str//str_len//" = hlfir.expr { %c = fir.constant "// &
-               int_to_str(len(clean_value))//" : i64; fir.result %c : i64 } : !hlfir.expr<i64>"//new_line('a')
+        mlir = mlir//indent_str//str_len//" = fir.constant "// &
+               int_to_str(len(clean_value))//" : i64"//new_line('a')
 
-        ! Output string using HLFIR
-        mlir = mlir//indent_str//result_var//" = hlfir.print "//str_ptr// &
-               " : (!fir.ref<!fir.array<? x i8>>) -> ()"//new_line('a')
+        ! Output string using FIR runtime call
+        mlir = mlir//indent_str//"fir.call @_FortranAioOutputAscii("//str_ptr//", "//str_len//") : (!fir.ref<!fir.array<? x i8>>, i64) -> ()"//new_line('a')
     end subroutine generate_string_runtime_output
 
 subroutine generate_integer_runtime_output(backend, value, cookie_var, mlir, indent_str)
@@ -1781,11 +1734,10 @@ subroutine generate_integer_runtime_output(backend, value, cookie_var, mlir, ind
         result_var = backend%next_ssa_value()
 
         ! Generate integer constant
-        mlir = mlir//indent_str//const_var//" = hlfir.expr { %c = fir.constant "//trim(value)//" : i32; fir.result %c : i32 } : !hlfir.expr<i32>"//new_line('a')
+        mlir = mlir//indent_str//const_var//" = fir.constant "//trim(value)//" : i32"//new_line('a')
 
-        ! Output integer using HLFIR
-        mlir = mlir//indent_str//result_var//" = hlfir.print "//const_var// &
-               " : (i32) -> ()"//new_line('a')
+        ! Output integer using FIR runtime call
+        mlir = mlir//indent_str//"fir.call @_FortranAioOutputInteger32("//const_var//") : (i32) -> ()"//new_line('a')
     end subroutine generate_integer_runtime_output
 
    subroutine generate_real_runtime_output(backend, value, cookie_var, mlir, indent_str)
@@ -1798,11 +1750,10 @@ subroutine generate_integer_runtime_output(backend, value, cookie_var, mlir, ind
         result_var = backend%next_ssa_value()
 
         ! Generate real constant
-        mlir = mlir//indent_str//const_var//" = hlfir.expr { %c = fir.constant "//trim(value)//" : f32; fir.result %c : f32 } : !hlfir.expr<f32>"//new_line('a')
+        mlir = mlir//indent_str//const_var//" = fir.constant "//trim(value)//" : f32"//new_line('a')
 
-        ! Output real using HLFIR
-        mlir = mlir//indent_str//result_var//" = hlfir.print "//const_var// &
-               " : (f32) -> ()"//new_line('a')
+        ! Output real using FIR runtime call
+        mlir = mlir//indent_str//"fir.call @_FortranAioOutputReal32("//const_var//") : (f32) -> ()"//new_line('a')
     end subroutine generate_real_runtime_output
 
 subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, indent_str)
@@ -1816,14 +1767,13 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
 
         ! Generate logical constant (convert to i1)
         if (trim(value) == ".true." .or. trim(value) == "T") then
-            mlir = mlir//indent_str//const_var//" = hlfir.expr { %c = fir.constant true : i1; fir.result %c : i1 } : !hlfir.expr<i1>"//new_line('a')
+            mlir = mlir//indent_str//const_var//" = fir.constant true : i1"//new_line('a')
         else
-            mlir = mlir//indent_str//const_var//" = hlfir.expr { %c = fir.constant false : i1; fir.result %c : i1 } : !hlfir.expr<i1>"//new_line('a')
+            mlir = mlir//indent_str//const_var//" = fir.constant false : i1"//new_line('a')
         end if
 
-        ! Output logical using HLFIR
-        mlir = mlir//indent_str//result_var//" = hlfir.print "//const_var// &
-               " : (i1) -> ()"//new_line('a')
+        ! Output logical using FIR runtime call
+        mlir = mlir//indent_str//"fir.call @_FortranAioOutputLogical("//const_var//") : (i1) -> ()"//new_line('a')
     end subroutine generate_logical_runtime_output
 
     subroutine generate_variable_runtime_output(backend, arena, node, cookie_var, mlir, indent_str)
@@ -1841,15 +1791,14 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
         zero_var = backend%next_ssa_value()
         result_var = backend%next_ssa_value()
 
-        ! Create index and load variable
-        mlir = mlir//indent_str//zero_var//" = hlfir.expr { %c = fir.constant 0 : index; fir.result %c : index } : !hlfir.expr<index>"//new_line('a')
-        ! Create HLFIR expression for loaded value
-        mlir = mlir//indent_str//load_var//" = hlfir.expr { %val = fir.load %"//trim(node%name)// &
-               " : !fir.ref<i32>; fir.result %val : i32 } : !hlfir.expr<i32>"//new_line('a')
+        ! Create index for variable access
+        mlir = mlir//indent_str//zero_var//" = fir.constant 0 : index"//new_line('a')
+        ! Load the value from variable
+        mlir = mlir//indent_str//load_var//" = fir.load %"//trim(node%name)// &
+               " : !fir.ref<i32>"//new_line('a')
 
-        ! Output using HLFIR
-        mlir = mlir//indent_str//result_var//" = hlfir.print "//load_var// &
-               " : (i32) -> ()"//new_line('a')
+        ! Output using FIR runtime call
+        mlir = mlir//indent_str//"fir.call @_FortranAioOutputInteger32("//load_var//") : (i32) -> ()"//new_line('a')
     end subroutine generate_variable_runtime_output
 
     subroutine generate_expression_runtime_output(backend, arena, node, cookie_var, mlir, indent_str)
@@ -1865,11 +1814,10 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
         result_var = backend%next_ssa_value()
 
         ! Generate a simple constant for expressions (temporary implementation)
-        mlir = mlir//indent_str//expr_var//" = hlfir.expr { %c = fir.constant 42 : i32; fir.result %c : i32 } : !hlfir.expr<i32>"//new_line('a')
+        mlir = mlir//indent_str//expr_var//" = fir.constant 42 : i32"//new_line('a')
 
-        ! Output using HLFIR
-        mlir = mlir//indent_str//result_var//" = hlfir.print "//expr_var// &
-               " : (i32) -> ()"//new_line('a')
+        ! Output using FIR runtime call
+        mlir = mlir//indent_str//"fir.call @_FortranAioOutputInteger32("//expr_var//") : (i32) -> ()"//new_line('a')
     end subroutine generate_expression_runtime_output
 
     ! Generate runtime output for function calls
@@ -1895,16 +1843,14 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
             block
                 character(len=:), allocatable :: output_result
                 output_result = backend%next_ssa_value()
-                mlir = mlir//indent_str//output_result//" = hlfir.print "//result_var// &
-                       " : (i1) -> ()"//new_line('a')
+                mlir = mlir//indent_str//"fir.call @_FortranAioOutputLogical("//result_var//") : (i1) -> ()"//new_line('a')
             end block
         case default
             ! Default to integer output for unknown functions
             block
                 character(len=:), allocatable :: output_result
                 output_result = backend%next_ssa_value()
-                mlir = mlir//indent_str//output_result//" = hlfir.print "//result_var// &
-                       " : (i32) -> ()"//new_line('a')
+                mlir = mlir//indent_str//"fir.call @_FortranAioOutputInteger32("//result_var//") : (i32) -> ()"//new_line('a')
             end block
         end select
     end subroutine generate_call_runtime_output
@@ -1974,10 +1920,10 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
 
         if (allocated(node%arg_indices) .and. size(node%arg_indices) > 0) then
             ! Function call with arguments - delegate to existing function call generation
-            mlir = indent_str//result_ssa//" = hlfir.call @"//trim(resolved_name)//"() : () -> !hlfir.expr<i32>"//new_line('a')
+            mlir = indent_str//result_ssa//" = fir.call @"//trim(resolved_name)//"() : () -> i32"//new_line('a')
         else
             ! Function call without arguments
-            mlir = indent_str//result_ssa//" = hlfir.call @"//trim(resolved_name)//"() : () -> !hlfir.expr<i32>"//new_line('a')
+            mlir = indent_str//result_ssa//" = fir.call @"//trim(resolved_name)//"() : () -> i32"//new_line('a')
         end if
     end function generate_mlir_generic_procedure_call
 
@@ -2131,7 +2077,7 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
         backend%last_ssa_value = result_ssa
 
         ! For now, generate simple function call (TODO: handle argument passing)
-        mlir = mlir//indent_str//result_ssa//" = hlfir.call @"//trim(resolved_name)//"() : () -> !hlfir.expr<i32>"//new_line('a')
+        mlir = mlir//indent_str//result_ssa//" = fir.call @"//trim(resolved_name)//"() : () -> i32"//new_line('a')
     end function generate_mlir_operator_overload_call
 
     ! Generate MLIR for assignment overload call
@@ -2219,5 +2165,25 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
             end if
         end select
     end function resolve_assignment_procedure
+
+    ! Implement resolve_module_symbols from mlir_backend_types
+    subroutine resolve_module_symbols(backend, module_name, arena, mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        character(len=*), intent(in) :: module_name
+        type(ast_arena_t), intent(in) :: arena
+        character(len=:), allocatable, intent(inout) :: mlir
+        
+        select case (trim(module_name))
+        case ("iso_fortran_env")
+            ! Standard Fortran environment module
+            mlir = mlir // "  ! iso_fortran_env symbols available" // new_line('a')
+        case ("iso_c_binding")
+            ! C interoperability module
+            mlir = mlir // "  ! iso_c_binding symbols available" // new_line('a')
+        case default
+            ! External module - generate function declarations
+            mlir = mlir // "  ! External module " // trim(module_name) // " - symbols assumed available" // new_line('a')
+        end select
+    end subroutine resolve_module_symbols
 
 end module mlir_backend

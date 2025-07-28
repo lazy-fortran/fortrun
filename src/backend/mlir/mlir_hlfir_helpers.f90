@@ -1,13 +1,19 @@
 ! HLFIR Helper Functions Module
 ! This module contains helper functions for generating HLFIR operations
 module mlir_hlfir_helpers
-    use string_utils, only: int_to_str
     implicit none
 
     private
     public :: generate_hlfir_constant_code, generate_hlfir_load_code, generate_hlfir_string_literal_code
 
 contains
+
+    ! Helper function for integer to string conversion
+    function int_to_str(i) result(str)
+        integer, intent(in) :: i
+        character(len=20) :: str
+        write(str, '(I0)') i
+    end function int_to_str
 
     ! Helper function to generate HLFIR constant expressions
     function generate_hlfir_constant_code(ssa_val, value, mlir_type, indent_str) result(mlir)

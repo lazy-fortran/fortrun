@@ -2,6 +2,7 @@
 ! This module defines the core types used by the MLIR backend
 module mlir_backend_types
     use backend_interface
+    use ast_core, only: ast_arena_t
     implicit none
 
     public :: mlir_backend_t
@@ -23,7 +24,7 @@ module mlir_backend_types
         character(len=64) :: current_loop_var = ""  ! Current loop variable name
         character(len=32) :: current_loop_ssa = ""  ! Current loop SSA value
     contains
-        procedure :: generate_code => mlir_generate_code
+        procedure :: generate_code
         procedure :: get_name => mlir_get_name
         procedure :: get_version => mlir_get_version
         procedure :: reset_ssa_counter
@@ -31,23 +32,23 @@ module mlir_backend_types
         procedure :: add_symbol
         procedure :: get_symbol_memref
         procedure :: add_error
-        procedure :: resolve_module_symbols
     end type mlir_backend_t
 
-    ! Interface for the main generate_code procedure
-    abstract interface
-        subroutine mlir_generate_code_interface(this, arena, prog_index, options, output, error_msg)
-            import :: mlir_backend_t, ast_arena_t, backend_options_t
-            class(mlir_backend_t), intent(inout) :: this
-            type(ast_arena_t), intent(in) :: arena  
-            integer, intent(in) :: prog_index
-            type(backend_options_t), intent(in) :: options
-            character(len=:), allocatable, intent(out) :: output
-            character(len=:), allocatable, intent(out) :: error_msg
-        end subroutine mlir_generate_code_interface
-    end interface
-
 contains
+
+    ! Stub generate_code - will be overridden in mlir_backend module
+    subroutine generate_code(this, arena, prog_index, options, output, error_msg)
+        class(mlir_backend_t), intent(inout) :: this
+        type(ast_arena_t), intent(in) :: arena
+        integer, intent(in) :: prog_index
+        type(backend_options_t), intent(in) :: options
+        character(len=:), allocatable, intent(out) :: output
+        character(len=*), intent(out) :: error_msg
+        
+        ! This should never be called - the real implementation is in mlir_backend
+        error_msg = "INTERNAL ERROR: generate_code stub called instead of real implementation"
+        output = ""
+    end subroutine generate_code
 
     function mlir_get_name(this) result(name)
         class(mlir_backend_t), intent(in) :: this
@@ -69,6 +70,77 @@ contains
         ssa_name = "%"//trim(adjustl(int_to_str(this%ssa_counter)))
     end function next_ssa_value
 
-    ! The actual implementation procedures will be defined in separate modules
+    ! Reset SSA counter
+    subroutine reset_ssa_counter(this)
+        class(mlir_backend_t), intent(inout) :: this
+        this%ssa_counter = 0
+        this%last_ssa_value = ""
+    end subroutine reset_ssa_counter
+
+    ! Add symbol to symbol table
+    subroutine add_symbol(this, name, memref)
+        class(mlir_backend_t), intent(inout) :: this
+        character(len=*), intent(in) :: name, memref
+        integer :: n
+        character(len=64), allocatable :: new_names(:)
+        character(len=32), allocatable :: new_memrefs(:)
+
+        if (.not. allocated(this%symbol_names)) then
+            allocate(this%symbol_names(1))
+            allocate(this%symbol_memrefs(1))
+            this%symbol_names(1) = name
+            this%symbol_memrefs(1) = memref
+        else
+            n = size(this%symbol_names)
+            allocate(new_names(n+1))
+            allocate(new_memrefs(n+1))
+            new_names(1:n) = this%symbol_names
+            new_memrefs(1:n) = this%symbol_memrefs
+            new_names(n+1) = name
+            new_memrefs(n+1) = memref
+            deallocate(this%symbol_names)
+            deallocate(this%symbol_memrefs)
+            this%symbol_names = new_names
+            this%symbol_memrefs = new_memrefs
+        end if
+    end subroutine add_symbol
+
+    ! Get symbol memref from symbol table
+    function get_symbol_memref(this, name) result(memref)
+        class(mlir_backend_t), intent(in) :: this
+        character(len=*), intent(in) :: name
+        character(len=:), allocatable :: memref
+        integer :: i
+
+        memref = ""
+        if (allocated(this%symbol_names)) then
+            do i = 1, size(this%symbol_names)
+                if (trim(this%symbol_names(i)) == trim(name)) then
+                    memref = trim(this%symbol_memrefs(i))
+                    exit
+                end if
+            end do
+        end if
+    end function get_symbol_memref
+
+    ! Add error message
+    subroutine add_error(this, msg)
+        class(mlir_backend_t), intent(inout) :: this
+        character(len=*), intent(in) :: msg
+
+        if (.not. allocated(this%error_messages)) then
+            this%error_messages = msg
+        else
+            this%error_messages = this%error_messages // new_line('a') // msg
+        end if
+    end subroutine add_error
+
+
+    ! Helper function for integer to string conversion
+    function int_to_str(i) result(str)
+        integer, intent(in) :: i
+        character(len=20) :: str
+        write(str, '(I0)') i
+    end function int_to_str
 
 end module mlir_backend_types
