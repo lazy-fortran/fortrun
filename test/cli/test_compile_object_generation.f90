@@ -113,13 +113,25 @@ contains
         if (exit_stat == 0) then
             ! Check if executable was created
             if (sys_file_exists(exe_file)) then
-                ! Try to run it
-                command = '"'//trim(exe_file)//'"'
-               call execute_command_line(command, exitstat=exit_stat, cmdmsg=run_output)
+                ! Try to run it and capture output
+                command = '"'//trim(exe_file)//'" > "'//trim(temp_dir)//'/output.txt"'
+                call execute_command_line(command, exitstat=exit_stat)
 
-                if (exit_stat == 0 .and. index(run_output, "Hello, World!") > 0) then
-                    print *, "PASS: --compile -o generates working executable"
-                    passed = .true.
+                if (exit_stat == 0) then
+                    ! Read output
+                    open (11, file=temp_dir//'/output.txt', status='old', iostat=stat)
+                    if (stat == 0) then
+                        read (11, '(a)', iostat=stat) run_output
+                        close (11)
+                        if (stat == 0 .and. index(run_output, "Hello, World!") > 0) then
+                            print *, "PASS: --compile -o generates working executable"
+                            passed = .true.
+                        else
+                            print *, "FAIL: Executable doesn't produce expected output"
+                        end if
+                    else
+                        print *, "FAIL: Could not read executable output"
+                    end if
                 else
                     print *, "FAIL: Executable doesn't run correctly"
                 end if

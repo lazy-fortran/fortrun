@@ -5,7 +5,7 @@ module mlir_compile
     implicit none
     private
 
-    public :: compile_mlir_to_output
+    public :: compile_mlir_to_output, apply_mlir_lowering_passes
 
 contains
 
@@ -51,7 +51,7 @@ contains
         ! First convert standard dialects to LLVM dialect
         ! Add memref-to-llvm conversion for memref dialect
         llvm_mlir_file = temp_mgr%get_file_path('temp_llvm.mlir')
-        command = 'mlir-opt --convert-func-to-llvm --convert-arith-to-llvm '// &
+        command = 'mlir-opt --convert-scf-to-cf --convert-cf-to-llvm --convert-func-to-llvm --convert-arith-to-llvm '// &
                   '--finalize-memref-to-llvm --reconcile-unrealized-casts '// &
                   mlir_file//' -o '//llvm_mlir_file
         if (options%debug_info) then
@@ -143,5 +143,82 @@ contains
         end if
 
     end subroutine compile_mlir_to_output
+
+    subroutine apply_mlir_lowering_passes(mlir_code, target_level, output, success, error_msg)
+        character(len=*), intent(in) :: mlir_code
+        character(len=*), intent(in) :: target_level  ! "fir" or "llvm"
+        character(len=:), allocatable, intent(out) :: output
+        logical, intent(out) :: success
+        character(len=*), intent(out) :: error_msg
+
+        type(temp_dir_manager) :: temp_mgr
+        character(len=:), allocatable :: mlir_file, output_file, llvm_mlir_file
+        character(len=:), allocatable :: command
+        character(len=1024) :: cmd_output
+        integer :: unit, exit_code, file_size
+        logical :: file_exists
+
+        success = .false.
+        error_msg = ""
+        output = ""
+
+        ! Create temporary directory
+        call temp_mgr%create('mlir_lowering')
+
+        ! Write MLIR to temporary file
+        mlir_file = temp_mgr%get_file_path('input.mlir')
+        open (newunit=unit, file=mlir_file, action='write', status='replace')
+        write (unit, '(A)') mlir_code
+        close (unit)
+
+        if (target_level == "fir") then
+            ! Apply partial lowering passes for FIR emission
+            output_file = temp_mgr%get_file_path('output_fir.mlir')
+            command = 'mlir-opt '//mlir_file//' --convert-scf-to-cf -o '//output_file
+        else if (target_level == "llvm") then
+            ! Apply full lowering to LLVM IR
+            ! First lower to LLVM dialect
+            llvm_mlir_file = temp_mgr%get_file_path('llvm.mlir')
+            command = 'mlir-opt '//mlir_file//' --convert-scf-to-cf --convert-cf-to-llvm --convert-func-to-llvm --convert-arith-to-llvm '// &
+            '--finalize-memref-to-llvm --reconcile-unrealized-casts -o '//llvm_mlir_file
+            call sys_run_command(command, cmd_output, exit_code)
+            if (exit_code /= 0) then
+                error_msg = "mlir-opt lowering failed: "//trim(cmd_output)
+                return
+            end if
+
+            ! Then translate to LLVM IR
+            output_file = temp_mgr%get_file_path('output.ll')
+       command = 'mlir-translate --mlir-to-llvmir '//llvm_mlir_file//' -o '//output_file
+        else
+            error_msg = "Unknown target level: "//target_level
+            return
+        end if
+
+        ! Execute the command
+        call sys_run_command(command, cmd_output, exit_code)
+        if (exit_code /= 0) then
+            error_msg = "Lowering command failed: "//trim(cmd_output)
+            return
+        end if
+
+        ! Read the output file
+        inquire (file=output_file, exist=file_exists, size=file_size)
+        if (.not. file_exists .or. file_size == 0) then
+            error_msg = "Output file not created or empty"
+            return
+        end if
+
+        ! Read the file content
+        block
+            character(len=file_size) :: file_content
+            open (newunit=unit, file=output_file, action='read', status='old', access='stream', form='unformatted')
+            read (unit) file_content
+            close (unit)
+            output = trim(file_content)
+        end block
+
+        success = .true.
+    end subroutine apply_mlir_lowering_passes
 
 end module mlir_compile

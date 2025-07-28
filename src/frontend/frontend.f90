@@ -154,7 +154,7 @@ contains
             end if
 
             ! Generate code using the backend
-            call backend_instance%generate_code(arena, prog_index, backend_opts, code, error_msg)
+   call backend_instance%generate_code(arena, prog_index, backend_opts, code, error_msg)
         end block
 
         if (options%debug_codegen) call debug_output_codegen(input_file, code)

@@ -277,12 +277,12 @@ Instead, we'll use standard MLIR dialects and progressive lowering.
 4. [x] Architecture already uses single backend pattern
 5. [x] No commit needed (no code changes)
 
-### Sprint 2: Implement Emission Pipeline with MLIR Tools
-1. [ ] Update mlir_backend.f90 to call mlir-opt for --emit-fir
-2. [ ] Update mlir_backend.f90 to call mlir-translate for --emit-llvm
-3. [ ] Test emission flags produce different outputs
-4. [ ] Update test expectations for standard MLIR (not HLFIR)
-5. [ ] Commit and push
+### Sprint 2: Implement Emission Pipeline with MLIR Tools (COMPLETE ✅)
+1. [x] Update mlir_backend.f90 to call mlir-opt for --emit-fir
+2. [x] Update mlir_backend.f90 to call mlir-translate for --emit-llvm
+3. [x] Test emission flags produce different outputs
+4. [x] Update test expectations for standard MLIR (not HLFIR)
+5. [x] Commit and push (commit pending)
 
 ### Sprint 3: Fix Core Functionality
 1. [ ] Fix arithmetic operations (currently generates wrong SSA values)

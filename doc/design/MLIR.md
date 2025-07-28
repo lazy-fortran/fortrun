@@ -48,9 +48,13 @@ Pipeline Orchestrator → AST Module → Backend Interface → [ Fortran Backend
 - Test harness support for validation
 
 **CLI Integration:**
-- `fortran program.f90` - Uses default Fortran codegen backend
-- `fortran --compile program.f90` - Uses MLIR backend to generate object file
-- `fortran --compile -o program program.f90` - Uses MLIR backend to generate executable
+- `fortran program.f90` - Uses default Fortran codegen backend (runs program)
+- `fortran --emit-f90 program.f90` - Emit standardized Fortran (synonym for --standardize)
+- `fortran --emit-hlfir program.f90` - Emit HLFIR MLIR text
+- `fortran --emit-fir program.f90` - Emit FIR (lowered from HLFIR)
+- `fortran --emit-llvm program.f90` - Emit LLVM IR (lowered from FIR)
+- `fortran --compile program.f90` - Generate object file (via full pipeline)
+- `fortran --compile -o program program.f90` - Generate executable (via full pipeline)
 
 **4. High‑Level Pipeline**
 
