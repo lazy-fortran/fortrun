@@ -823,6 +823,12 @@ contains
         mlir = mlir//right_ref
         right_ssa = backend%last_ssa_value  ! Capture right SSA value
 
+        ! Check if this is complex arithmetic first
+        if (is_complex_operation(backend, arena, node)) then
+            mlir = mlir//generate_complex_arithmetic(backend, arena, node, left_ssa, right_ssa, indent_str)
+            return
+        end if
+
         ! Determine operation
         if (backend%use_standard_dialects) then
             select case (trim(node%operator))
@@ -867,11 +873,6 @@ contains
                 end if
                 return
             case default
-                ! Check if this is complex arithmetic
-                if (is_complex_operation(backend, arena, node)) then
-                    mlir = mlir//generate_complex_arithmetic(backend, arena, node, left_ssa, right_ssa, indent_str)
-                    return
-                end if
                 op_name = "// Unknown operator: "//trim(node%operator)
             end select
         end if
@@ -2951,10 +2952,10 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
             select case (trim(node%name))
             case ("real")
                 ! Extract real part using extractvalue
-                mlir = mlir//indent_str//result_ssa//" = llvm.extractvalue "//arg_ssa//"[0] : !llvm.struct<(f32, f32)>"//new_line('a')
+                mlir = mlir//indent_str//result_ssa//" = llvm.extractvalue "//arg_ssa//"[0] : !llvm.struct<(f32, f32)>  // real("//arg_ssa//")"//new_line('a')
             case ("aimag")
                 ! Extract imaginary part using extractvalue
-                mlir = mlir//indent_str//result_ssa//" = llvm.extractvalue "//arg_ssa//"[1] : !llvm.struct<(f32, f32)>"//new_line('a')
+                mlir = mlir//indent_str//result_ssa//" = llvm.extractvalue "//arg_ssa//"[1] : !llvm.struct<(f32, f32)>  // aimag("//arg_ssa//")"//new_line('a')
             case ("abs")
                 ! Complex absolute value: sqrt(real^2 + imag^2)
   mlir = mlir//indent_str//result_ssa//" = func.call @complex_abs("//arg_ssa//") : "// &
