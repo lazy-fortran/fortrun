@@ -59,30 +59,18 @@ contains
         case ("logical")
             mlir_type = "i1"
         case ("character")
-            if (use_compile_mode) then
-                ! For compile mode, use memref of i8 for better compatibility
-                if (kind_val > 0) then
-                    mlir_type = "memref<"//int_to_str(kind_val)//"xi8>"
-                else
-                    mlir_type = "memref<?xi8>"
-                end if
-            else
-                mlir_type = "!hlfir.char<1>"
-            end if
+            ! Always use HLFIR character types
+            mlir_type = "!fir.char<1>"
         case ("complex")
-            if (use_compile_mode) then
-                ! For compile mode, use LLVM struct with two f32 components
-                select case (kind_val)
-                case (4)
-                    mlir_type = "!llvm.struct<(f32, f32)>"
-                case (8)
-                    mlir_type = "!llvm.struct<(f64, f64)>"
-                case default
-                    mlir_type = "!llvm.struct<(f32, f32)>"
-                end select
-            else
-                mlir_type = "!hlfir.complex<4>"
-            end if
+            ! Always use FIR complex types
+            select case (kind_val)
+            case (4)
+                mlir_type = "!fir.complex<4>"
+            case (8)
+                mlir_type = "!fir.complex<8>"
+            case default
+                mlir_type = "!fir.complex<4>"
+            end select
         case default
             mlir_type = "i32"  ! Default fallback
         end select
@@ -178,54 +166,9 @@ contains
         character(len=*), intent(in) :: fortran_type
         integer, intent(in), optional :: kind_value
         character(len=:), allocatable :: llvm_type
-        integer :: kind_val
-
-        ! Determine kind value
-        if (present(kind_value)) then
-            kind_val = kind_value
-        else
-            kind_val = 4  ! Default kind
-        end if
-
-        select case (trim(fortran_type))
-        case ("integer")
-            select case (kind_val)
-            case (1)
-                llvm_type = "i8"
-            case (2)
-                llvm_type = "i16"
-            case (4)
-                llvm_type = "i32"
-            case (8)
-                llvm_type = "i64"
-            case default
-                llvm_type = "i32"
-            end select
-        case ("real")
-            select case (kind_val)
-            case (4)
-                llvm_type = "f32"
-            case (8)
-                llvm_type = "f64"
-            case default
-                llvm_type = "f32"
-            end select
-        case ("logical")
-            llvm_type = "i1"
-        case ("character")
-            llvm_type = "!llvm.ptr<i8>"  ! Pointer to char for LLVM
-        case ("complex")
-            select case (kind_val)
-            case (4)
-                llvm_type = "!llvm.struct<(f32, f32)>"
-            case (8)
-                llvm_type = "!llvm.struct<(f64, f64)>"
-            case default
-                llvm_type = "!llvm.struct<(f32, f32)>"
-            end select
-        case default
-            llvm_type = "i32"  ! Default fallback
-        end select
+        
+        ! Redirect to FIR types - no LLVM types in pure HLFIR approach
+        llvm_type = fortran_to_fir_type(fortran_type, kind_value)
     end function fortran_to_llvm_type
 
     ! Convert Fortran type to FIR type for HLFIR
