@@ -62,7 +62,7 @@ contains
             call execute_command_line(command, exitstat=exit_code)
 
             if (exit_code == 0) then
-                ! Check output contains both 10 and 20  
+                ! Check output contains both 10 and 20
                 open (newunit=io_unit, file=output_file, status='old', iostat=stat)
                 if (stat == 0) then
                     ! Read all content to check for both values
@@ -76,7 +76,7 @@ contains
                     end do
                     close (io_unit)
 
-             if (found_10 .and. found_20) then
+                    if (found_10 .and. found_20) then
                         print *, "PASS: Multiple integers print works"
                         passed = .true.
                     else
@@ -144,7 +144,7 @@ contains
                     end do
                     close (io_unit)
 
-             if (found_42 .and. found_99) then
+                    if (found_42 .and. found_99) then
                         print *, "PASS: Mixed types print works"
                         passed = .true.
                     else
