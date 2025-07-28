@@ -174,12 +174,12 @@ contains
         if (target_level == "fir") then
             ! Apply partial lowering passes for FIR emission
             output_file = temp_mgr%get_file_path('output_fir.mlir')
-            command = 'mlir-opt '//mlir_file//' --convert-scf-to-cf -o '//output_file
+            command = 'mlir-opt --load-dialect=arith --load-dialect=memref --load-dialect=scf --load-dialect=cf '//mlir_file//' --convert-scf-to-cf -o '//output_file
         else if (target_level == "llvm") then
             ! Apply full lowering to LLVM IR
             ! First lower to LLVM dialect
             llvm_mlir_file = temp_mgr%get_file_path('llvm.mlir')
-            command = 'mlir-opt '//mlir_file//' --convert-scf-to-cf --convert-cf-to-llvm --convert-func-to-llvm --convert-arith-to-llvm '// &
+            command = 'mlir-opt --load-dialect=arith --load-dialect=memref --load-dialect=scf --load-dialect=cf --load-dialect=func '//mlir_file//' --convert-scf-to-cf --convert-cf-to-llvm --convert-func-to-llvm --convert-arith-to-llvm '// &
             '--finalize-memref-to-llvm --reconcile-unrealized-casts -o '//llvm_mlir_file
             call sys_run_command(command, cmd_output, exit_code)
             if (exit_code /= 0) then

@@ -1,0 +1,9 @@
+module {
+  llvm.func @printf(!llvm.ptr, ...) -> i32
+
+    llvm.func @main() -> i32 {
+      %exit_code = llvm.mlir.constant(0 : i32) : i32
+      llvm.return %exit_code : i32
+    }
+}
+
