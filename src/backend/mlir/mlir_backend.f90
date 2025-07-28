@@ -558,7 +558,8 @@ contains
             mlir = indent_str//"func.func @"//func_name//"("//trim(param_list)//") -> "//return_type// &
                    " attributes {enzyme.differentiable} {"//new_line('a')
         else
-            mlir = indent_str // "func.func @" // func_name // "(" // trim(param_list) // ") -> " // return_type // " {" // new_line('a')
+            mlir = indent_str // "func.func @" // func_name // "(" // trim(param_list) // ") -> " // &
+                   return_type // " {" // new_line('a')
         end if
 
         ! Generate body
@@ -939,7 +940,8 @@ contains
                             ! Generate index for scalar store (1D memref with size 1)
                             idx_ssa = backend%next_ssa_value()
     mlir = mlir//indent_str//trim(idx_ssa)//" = arith.constant 0 : index"//new_line('a')
-                            mlir = mlir//indent_str//"memref.store "//value_ssa//", "//trim(target_memref)//"["//trim(idx_ssa)//"] : memref<1xi32>"//new_line('a')
+                            mlir = mlir//indent_str//"memref.store "//value_ssa//", "//trim(target_memref)// &
+                                   "["//trim(idx_ssa)//"] : memref<1xi32>"//new_line('a')
                         end block
                     else
                         ! Check if this is a character assignment
@@ -996,7 +998,8 @@ function generate_mlir_pointer_assignment(backend, arena, node, indent_str) resu
                         else
                             ! Regular variable: get its address using memref.extract
                             new_ssa = backend%next_ssa_value()
-                            mlir = mlir//indent_str//new_ssa//" = memref.extract_aligned_pointer_as_index "//target_ssa//" : memref<1xi32> -> index"//new_line('a')
+                            mlir = mlir//indent_str//new_ssa//" = memref.extract_aligned_pointer_as_index "// &
+                                   target_ssa//" : memref<1xi32> -> index"//new_line('a')
                             target_ssa = new_ssa
                         end if
                     end select
@@ -1168,30 +1171,19 @@ function generate_mlir_pointer_assignment(backend, arena, node, indent_str) resu
         end_ssa = "%"//int_to_str(backend%ssa_counter - 1)    ! end value
         step_ssa = "%"//int_to_str(backend%ssa_counter)       ! step value
 
-        ! Convert i32 to index type for scf.for
-        start_index_ssa = backend%next_ssa_value()
-        mlir = mlir//indent_str//start_index_ssa//" = arith.index_cast "//start_ssa//" : i32 to index"//new_line('a')
-
-        end_index_ssa = backend%next_ssa_value()
-        mlir = mlir//indent_str//end_index_ssa//" = arith.index_cast "//end_ssa//" : i32 to index"//new_line('a')
-
-        step_index_ssa = backend%next_ssa_value()
-        mlir = mlir//indent_str//step_index_ssa//" = arith.index_cast "//step_ssa//" : i32 to index"//new_line('a')
-
+        ! HLFIR Implementation: Use fir.do_loop instead of fir.do_loop
         ! Set loop context to track loop variable
         if (allocated(node%var_name)) then
             backend%current_loop_var = trim(node%var_name)
             backend%current_loop_ssa = "%iv"
         end if
 
-        ! Generate SCF for loop with label if present
+        ! Generate FIR do loop with label if present
         if (allocated(node%label)) then
             mlir = mlir//indent_str//"// Loop label: "//node%label//new_line('a')
-            mlir = mlir//indent_str//"cf.br ^"//node%label//"_start"//new_line('a')
-            mlir = mlir//indent_str//"^"//node%label//"_start:"//new_line('a')
-            mlir = mlir//indent_str//"scf.for %iv = "//start_index_ssa//" to "//end_index_ssa//" step "//step_index_ssa//" {"//new_line('a')
+            mlir = mlir//indent_str//"fir.do_loop %iv = "//start_ssa//" to "//end_ssa//" step "//step_ssa//" {"//new_line('a')
         else
-            mlir = mlir//indent_str//"scf.for %iv = "//start_index_ssa//" to "//end_index_ssa//" step "//step_index_ssa//" {"//new_line('a')
+            mlir = mlir//indent_str//"fir.do_loop %iv = "//start_ssa//" to "//end_ssa//" step "//step_ssa//" {"//new_line('a')
         end if
 
         ! Generate body
@@ -2905,10 +2897,10 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
                 c1_ssa = "%"//int_to_str(backend%ssa_counter)
            mlir = mlir//indent_str//c1_ssa//" = arith.constant 1 : index"//new_line('a')
 
-                ! Generate loop using scf.for
+                ! Generate loop using fir.do_loop
                 backend%ssa_counter = backend%ssa_counter + 1
                 acc_ssa = "%"//int_to_str(backend%ssa_counter)
-                mlir = mlir//indent_str//acc_ssa//" = scf.for "//c0_ssa//" to "//size_ssa//" step "//c1_ssa
+                mlir = mlir//indent_str//acc_ssa//" = fir.do_loop "//c0_ssa//" to "//size_ssa//" step "//c1_ssa
   mlir = mlir//" iter_args("//result_ssa//" = "//zero_ssa//") -> (i32) {"//new_line('a')
 
                 ! Loop body
@@ -2972,10 +2964,10 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
                 c1_ssa = "%"//int_to_str(backend%ssa_counter)
            mlir = mlir//indent_str//c1_ssa//" = arith.constant 1 : index"//new_line('a')
 
-                ! Generate loop using scf.for
+                ! Generate loop using fir.do_loop
                 backend%ssa_counter = backend%ssa_counter + 1
                 acc_ssa = "%"//int_to_str(backend%ssa_counter)
-                mlir = mlir//indent_str//acc_ssa//" = scf.for "//c0_ssa//" to "//size_ssa//" step "//c1_ssa
+                mlir = mlir//indent_str//acc_ssa//" = fir.do_loop "//c0_ssa//" to "//size_ssa//" step "//c1_ssa
    mlir = mlir//" iter_args("//result_ssa//" = "//one_ssa//") -> (i32) {"//new_line('a')
 
                 ! Loop body
@@ -3042,7 +3034,7 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
                 ! Generate loop starting from index 1
                 backend%ssa_counter = backend%ssa_counter + 1
                 acc_ssa = "%"//int_to_str(backend%ssa_counter)
-                mlir = mlir//indent_str//acc_ssa//" = scf.for "//c1_ssa//" to "//size_ssa//" step "//c1_ssa
+                mlir = mlir//indent_str//acc_ssa//" = fir.do_loop "//c1_ssa//" to "//size_ssa//" step "//c1_ssa
                 mlir = mlir//" iter_args("//result_ssa//" = "//first_elem_ssa//") -> (i32) {"//new_line('a')
 
                 ! Loop body
@@ -3109,7 +3101,7 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
                 ! Generate loop starting from index 1
                 backend%ssa_counter = backend%ssa_counter + 1
                 acc_ssa = "%"//int_to_str(backend%ssa_counter)
-                mlir = mlir//indent_str//acc_ssa//" = scf.for "//c1_ssa//" to "//size_ssa//" step "//c1_ssa
+                mlir = mlir//indent_str//acc_ssa//" = fir.do_loop "//c1_ssa//" to "//size_ssa//" step "//c1_ssa
                 mlir = mlir//" iter_args("//result_ssa//" = "//first_elem_ssa//") -> (i32) {"//new_line('a')
 
                 ! Loop body
