@@ -749,30 +749,52 @@ contains
         type(declaration_node), intent(in) :: node
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
-        character(len=:), allocatable :: mlir_type, ssa_val
+        character(len=:), allocatable :: mlir_type, ssa_val, base_type
 
-        ! Convert Fortran type to MLIR type (considering arrays)
-        if (node%is_array .and. allocated(node%dimension_indices)) then
-   mlir_type = fortran_array_to_mlir_type(backend%compile_mode, arena, node, indent_str)
-        else
- mlir_type = fortran_to_mlir_type(node%type_name, node%kind_value, backend%compile_mode)
-        end if
-
-        ! Generate HLFIR declare for variable
-        ! For arrays, use a name-based SSA value for easier tracking
-        if (node%is_array) then
-            ssa_val = "%"//trim(node%var_name)//"_ptr"
-        else
+        ! Handle pointer declarations differently
+        if (node%is_pointer) then
+            ! For pointers, we need to allocate a pointer variable
             ssa_val = backend%next_ssa_value()
+
+            ! Get the base type
+            if (node%is_array .and. allocated(node%dimension_indices)) then
+   base_type = fortran_array_to_mlir_type(backend%compile_mode, arena, node, indent_str)
+                ! For array pointers, allocate a pointer to the array type
+                mlir = indent_str//ssa_val//" = memref.alloca() : memref<!llvm.ptr<memref<"//base_type//">>"//new_line('a')
+            else
+ base_type = fortran_to_mlir_type(node%type_name, node%kind_value, backend%compile_mode)
+                ! For scalar pointers, allocate a pointer variable
+                mlir = indent_str//ssa_val//" = memref.alloca() : memref<1x!llvm.ptr<"//base_type//">>"//new_line('a')
+            end if
+
+            ! Initialize pointer to null
+           mlir = mlir//indent_str//"// TODO: Initialize pointer to null"//new_line('a')
+        else
+            ! Regular (non-pointer) declarations
+            ! Convert Fortran type to MLIR type (considering arrays)
+            if (node%is_array .and. allocated(node%dimension_indices)) then
+   mlir_type = fortran_array_to_mlir_type(backend%compile_mode, arena, node, indent_str)
+            else
+ mlir_type = fortran_to_mlir_type(node%type_name, node%kind_value, backend%compile_mode)
+            end if
+
+            ! Generate HLFIR declare for variable
+            ! For arrays, use a name-based SSA value for easier tracking
+            if (node%is_array) then
+                ssa_val = "%"//trim(node%var_name)//"_ptr"
+            else
+                ssa_val = backend%next_ssa_value()
+            end if
+
+            ! Generate allocation - use 1D memref with size 1 for scalars
+      if (allocated(node%dimension_indices) .and. size(node%dimension_indices) > 0) then
+                mlir = indent_str//ssa_val//" = memref.alloca() : memref<"//mlir_type//">"//new_line('a')
+            else
+                ! Scalar - use 1D memref with size 1
+                mlir = indent_str//ssa_val//" = memref.alloca() : memref<1x"//mlir_type//">"//new_line('a')
+            end if
         end if
 
-        ! Generate allocation - use 1D memref with size 1 for scalars
-      if (allocated(node%dimension_indices) .and. size(node%dimension_indices) > 0) then
-            mlir = indent_str//ssa_val//" = memref.alloca() : memref<"//mlir_type//">"//new_line('a')
-        else
-            ! Scalar - use 1D memref with size 1
-            mlir = indent_str//ssa_val//" = memref.alloca() : memref<1x"//mlir_type//">"//new_line('a')
-        end if
         ! Add to symbol table
         call backend%add_symbol(trim(node%var_name), ssa_val)
     end function generate_mlir_declaration

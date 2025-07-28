@@ -258,6 +258,7 @@ module ast_core
         type(ast_node_wrapper), allocatable :: dimensions(:) ! Array dimensions (legacy)
         integer, allocatable :: dimension_indices(:)  ! Dimension indices (stack-based)
         logical :: is_allocatable = .false.           ! Whether allocatable attribute is present
+        logical :: is_pointer = .false.                ! Whether pointer attribute is present
     contains
         procedure :: accept => declaration_accept
         procedure :: to_json => declaration_to_json
@@ -966,13 +967,14 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
         if (present(column)) node%column = column
     end function create_array_literal
 
-    function create_declaration(type_name, var_name, kind_value, initializer, dimensions, is_allocatable, line, column) result(node)
+    function create_declaration(type_name, var_name, kind_value, initializer, dimensions, is_allocatable, is_pointer, line, column) result(node)
         character(len=*), intent(in) :: type_name
         character(len=*), intent(in) :: var_name
         integer, intent(in), optional :: kind_value
         class(ast_node), allocatable, intent(in), optional :: initializer
         type(ast_node_wrapper), intent(in), optional :: dimensions(:)
         logical, intent(in), optional :: is_allocatable
+        logical, intent(in), optional :: is_pointer
         integer, intent(in), optional :: line, column
         type(declaration_node) :: node
 
@@ -1002,6 +1004,12 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
             node%is_allocatable = is_allocatable
         else
             node%is_allocatable = .false.
+        end if
+
+        if (present(is_pointer)) then
+            node%is_pointer = is_pointer
+        else
+            node%is_pointer = .false.
         end if
 
         if (present(line)) node%line = line
@@ -1856,9 +1864,17 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
 
         if (this%is_array) then
             call json%add(obj, 'is_array', .true.)
-            if (this%is_allocatable) then
-                call json%add(obj, 'is_allocatable', .true.)
-            end if
+        end if
+
+        if (this%is_allocatable) then
+            call json%add(obj, 'is_allocatable', .true.)
+        end if
+
+        if (this%is_pointer) then
+            call json%add(obj, 'is_pointer', .true.)
+        end if
+
+        if (this%is_array) then
 
             if (allocated(this%dimensions)) then
                 block
