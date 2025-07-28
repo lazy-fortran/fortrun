@@ -345,9 +345,17 @@ contains
 
         if (this%is_array) then
             call json%add(obj, 'is_array', .true.)
-            if (this%is_allocatable) then
-                call json%add(obj, 'is_allocatable', .true.)
-            end if
+        end if
+
+        if (this%is_allocatable) then
+            call json%add(obj, 'is_allocatable', .true.)
+        end if
+
+        if (this%is_pointer) then
+            call json%add(obj, 'is_pointer', .true.)
+        end if
+
+        if (this%is_array) then
 
             if (allocated(this%dimensions)) then
                 block
