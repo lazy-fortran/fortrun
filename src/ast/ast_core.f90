@@ -520,7 +520,7 @@ module ast_core
 
     ! Public interface for creating nodes and stack
     public :: create_ast_stack
-    public :: create_program, create_assignment, create_pointer_assignment, create_binary_op
+public :: create_program, create_assignment, create_pointer_assignment, create_binary_op
     public :: create_function_def, create_subroutine_def, create_call_or_subscript, create_subroutine_call
     public :: create_identifier, create_literal, create_array_literal
     public :: create_use_statement, create_include_statement, create_print_statement, &
