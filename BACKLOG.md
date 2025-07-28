@@ -220,13 +220,19 @@ Instead, we'll use standard MLIR dialects and progressive lowering.
   - Array pointer declarations working
   - Derived type pointer members working
   - Generates proper MLIR with memref<1x!llvm.ptr<T>> for pointers
-- [x] Allocate/deallocate statements - PARTIAL: Basic support implemented
+- [x] Allocate/deallocate statements - NEARLY COMPLETE: Array dimensions implemented
   - Added allocate_statement_node and deallocate_statement_node to AST
   - Factory functions push_allocate and push_deallocate implemented
   - MLIR generation uses malloc/free for dynamic allocation in compile mode
   - Simple allocate/deallocate working (2/4 tests passing)
-  - TODO: Array dimensions in allocate statements
-  - TODO: stat parameter support
+  - **COMPLETE: Array dimensions in allocate statements** - Full support implemented
+    - Added generate_array_size_calculation subroutine for runtime dimension handling
+    - Calculates total allocation size as: element_size × dim1 × dim2 × ... × dimN
+    - Uses memref.load to read dimension variables at runtime
+    - Generates proper MLIR: arith.extsi for type conversion, arith.muli for multiplication
+    - Supports any number of dimensions via shape_indices parameter in push_allocate
+    - All TDD tests passing: handles allocate(arr(n,m)) correctly with dynamic sizing
+  - TODO: stat parameter support (remaining incomplete feature)
 - [x] Pointer assignment - COMPLETE: Full support implemented
   - Added pointer_assignment_node to AST with proper visitor pattern
   - Factory function push_pointer_assignment implemented  

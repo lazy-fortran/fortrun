@@ -6,3 +6,4 @@ module {
       llvm.return %exit_code : i32
     }
 }
+

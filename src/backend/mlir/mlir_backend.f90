@@ -2087,9 +2087,15 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
 
                         ! For pointers/allocatables, we need dynamic allocation
                         if (backend%compile_mode) then
-                            ! Calculate allocation size (for now, assume scalar)
-                            alloc_size_var = backend%next_ssa_value()
-     mlir = mlir//indent_str//alloc_size_var//" = arith.constant 8 : i64"//new_line('a')
+                            ! Calculate allocation size based on shape_indices
+                            if (allocated(node%shape_indices) .and. size(node%shape_indices) > 0) then
+                                ! Array allocation with runtime dimensions
+                                call generate_array_size_calculation(backend, arena, node, indent_str, mlir, alloc_size_var)
+                            else
+                                ! Scalar allocation (fallback to original behavior)
+                                alloc_size_var = backend%next_ssa_value()
+                                mlir = mlir//indent_str//alloc_size_var//" = arith.constant 8 : i64"//new_line('a')
+                            end if
 
                             ! Call malloc to allocate memory
                             alloc_ptr_var = backend%next_ssa_value()
@@ -2119,6 +2125,56 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
             mlir = indent_str//"// Empty allocate statement"//new_line('a')
         end if
     end function generate_mlir_allocate_statement
+
+    ! Helper subroutine to generate array size calculation for allocate statements
+    subroutine generate_array_size_calculation(backend, arena, node, indent_str, mlir, alloc_size_var)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(allocate_statement_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable, intent(inout) :: mlir
+        character(len=:), allocatable, intent(out) :: alloc_size_var
+        character(len=:), allocatable :: dim_ssa, total_size_ssa
+        character(len=:), allocatable :: dim_expr_mlir, dim_value_ssa
+        character(len=:), allocatable :: load_ssa, i64_ssa, new_total_ssa
+        integer :: j
+
+        ! Start with element size (assume 4 bytes for integer)
+        total_size_ssa = backend%next_ssa_value()
+        mlir = mlir//indent_str//total_size_ssa//" = arith.constant 4 : i64"//new_line('a')
+
+        ! Multiply by each dimension
+        do j = 1, size(node%shape_indices)
+            if (node%shape_indices(j) > 0 .and. node%shape_indices(j) <= arena%size) then
+                select type (dim_node => arena%entries(node%shape_indices(j))%node)
+                type is (identifier_node)
+                    ! Generate expression to load the dimension variable
+                    dim_expr_mlir = generate_mlir_expression(backend, arena, node%shape_indices(j), indent_str)
+                    mlir = mlir//dim_expr_mlir
+                    dim_value_ssa = backend%last_ssa_value
+                    
+                    ! Convert to i64 for size calculation
+                    i64_ssa = backend%next_ssa_value()
+                    mlir = mlir//indent_str//i64_ssa//" = arith.extsi "//dim_value_ssa//" : i32 to i64"//new_line('a')
+                    
+                    ! Multiply with current total size
+                    new_total_ssa = backend%next_ssa_value()
+                    mlir = mlir//indent_str//new_total_ssa//" = arith.muli "//total_size_ssa//", "//i64_ssa//" : i64"//new_line('a')
+                    
+                    total_size_ssa = new_total_ssa
+                end select
+            end if
+        end do
+
+        alloc_size_var = total_size_ssa
+    end subroutine generate_array_size_calculation
+
+    ! Convert integer to character string helper
+    function int_to_char(i) result(str)
+        integer, intent(in) :: i
+        character(len=10) :: str
+        write(str, '(I0)') i
+    end function int_to_char
 
     ! Generate MLIR for deallocate statement
     function generate_mlir_deallocate_statement(backend, arena, node, indent_str) result(mlir)
@@ -4733,9 +4789,9 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
         end if
 
         ! Resolve to the specific procedure (simplified - take first one)
-        resolved_proc_idx = resolve_assignment_procedure(backend, arena, interface_idx, node)
+   resolved_proc_idx = resolve_assignment_procedure(backend, arena, interface_idx, node)
         if (resolved_proc_idx == 0) then
-            mlir = indent_str//"// Error: Cannot resolve assignment procedure"//new_line('a')
+       mlir = indent_str//"// Error: Cannot resolve assignment procedure"//new_line('a')
             return
         end if
 
@@ -4743,12 +4799,12 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
         resolved_name = get_procedure_name(arena, resolved_proc_idx)
 
         ! Generate target expression (lhs) and capture SSA value
-        target_ref = generate_mlir_expression(backend, arena, node%target_index, indent_str)
+    target_ref = generate_mlir_expression(backend, arena, node%target_index, indent_str)
         mlir = mlir//target_ref
         target_ssa = backend%last_ssa_value
 
         ! Generate value expression (rhs) and capture SSA value
-        value_ref = generate_mlir_expression(backend, arena, node%value_index, indent_str)
+      value_ref = generate_mlir_expression(backend, arena, node%value_index, indent_str)
         mlir = mlir//value_ref
         value_ssa = backend%last_ssa_value
 
