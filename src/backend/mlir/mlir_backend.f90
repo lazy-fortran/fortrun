@@ -2870,8 +2870,9 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
 
         mlir = ""
 
-        ! For now, handle simple string literal prints
+        ! Handle all types of print arguments
         if (allocated(node%arg_indices) .and. size(node%arg_indices) > 0) then
+            ! For simplicity, handle single arguments first
             if (node%arg_indices(1) > 0 .and. node%arg_indices(1) <= arena%size) then
                 select type (arg_node => arena%entries(node%arg_indices(1))%node)
                 type is (literal_node)
@@ -2934,13 +2935,22 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
                         backend%ssa_counter = backend%ssa_counter + 1
                        mlir = mlir//indent_str//"%"//int_to_str(backend%ssa_counter)// &
                                " = llvm.call @printf(" // format_ptr // ") vararg(!llvm.func<i32 (!llvm.ptr, ...)>) : (!llvm.ptr) -> i32" // new_line('a')
+                    else if (arg_node%literal_kind == LITERAL_INTEGER) then
+                        ! Integer literal - generate format string "%d\n" and pass the integer
+                 call generate_integer_printf(backend, arg_node%value, mlir, indent_str)
                     else
-                        ! Non-string literal - generate placeholder
-                   mlir = indent_str//"// TODO: Print non-string literal"//new_line('a')
+                        ! Other literal types - generate placeholder
+                  mlir = indent_str//"// TODO: Print other literal types"//new_line('a')
                     end if
+                type is (identifier_node)
+                    ! Variable reference - load and print as integer
+               call generate_variable_printf(backend, arena, arg_node, mlir, indent_str)
+                type is (binary_op_node)
+                    ! Expression - evaluate and print result
+             call generate_expression_printf(backend, arena, arg_node, mlir, indent_str)
                 class default
                     ! Other node types - generate placeholder
-                    mlir = indent_str//"// TODO: Print expression"//new_line('a')
+                    mlir = indent_str//"// TODO: Print other node types"//new_line('a')
                 end select
             end if
         else
@@ -2949,6 +2959,132 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
         end if
 
     end function generate_print_with_printf
+
+    ! Helper subroutine to generate printf for integer literals
+    subroutine generate_integer_printf(backend, int_value, mlir, indent_str)
+        class(mlir_backend_t), intent(inout) :: backend
+        character(len=*), intent(in) :: int_value
+        character(len=:), allocatable, intent(inout) :: mlir
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: format_str, str_global, format_ptr
+        integer :: str_len
+
+        ! Create format string "%d\n"
+        format_str = "%d\n"
+        str_len = 4  ! "%d\n" + null terminator
+
+        ! Create global string constant for format
+        backend%ssa_counter = backend%ssa_counter + 1
+        str_global = "@str_"//int_to_str(backend%ssa_counter)
+
+        if (.not. allocated(backend%global_declarations)) then
+            backend%global_declarations = ""
+        end if
+
+        ! Add global declaration for format string
+        backend%global_declarations = backend%global_declarations// &
+                                  "  llvm.mlir.global private constant "//str_global// &
+         "(dense<[37, 100, 10, 0]> : tensor<4xi8>) : !llvm.array<4 x i8>"//new_line('a')
+
+        ! Generate addressof for format string
+        format_ptr = backend%next_ssa_value()
+        mlir = mlir//indent_str//format_ptr//" = llvm.mlir.addressof "//str_global//": !llvm.ptr"//new_line('a')
+
+        ! Create constant for the integer value
+        backend%ssa_counter = backend%ssa_counter + 1
+        mlir = mlir//indent_str//"%"//int_to_str(backend%ssa_counter)// &
+               " = llvm.mlir.constant("//trim(int_value)//" : i32) : i32"//new_line('a')
+
+        ! Call printf with format and value
+        backend%ssa_counter = backend%ssa_counter + 1
+        mlir = mlir//indent_str//"%"//int_to_str(backend%ssa_counter)// &
+ " = llvm.call @printf("//format_ptr//", %"//int_to_str(backend%ssa_counter-1)//") "// &
+     "vararg(!llvm.func<i32 (!llvm.ptr, ...)>) : (!llvm.ptr, i32) -> i32"//new_line('a')
+    end subroutine generate_integer_printf
+
+    ! Helper subroutine to generate printf for variables
+    subroutine generate_variable_printf(backend, arena, var_node, mlir, indent_str)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(identifier_node), intent(in) :: var_node
+        character(len=:), allocatable, intent(inout) :: mlir
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: format_ptr, var_ssa, str_global
+
+        ! Create global string constant for format "%d\n"
+        backend%ssa_counter = backend%ssa_counter + 1
+        str_global = "@str_"//int_to_str(backend%ssa_counter)
+
+        if (.not. allocated(backend%global_declarations)) then
+            backend%global_declarations = ""
+        end if
+
+        ! Add global declaration for format string
+        backend%global_declarations = backend%global_declarations// &
+                                  "  llvm.mlir.global private constant "//str_global// &
+         "(dense<[37, 100, 10, 0]> : tensor<4xi8>) : !llvm.array<4 x i8>"//new_line('a')
+
+        ! Generate addressof for format string
+        format_ptr = backend%next_ssa_value()
+        mlir = mlir//indent_str//format_ptr//" = llvm.mlir.addressof "//str_global//": !llvm.ptr"//new_line('a')
+
+        ! Load the variable value - this needs to be improved to track variable SSA values properly
+        ! For now, generate a memref.load with proper SSA values
+        var_ssa = backend%next_ssa_value()
+
+        ! Generate index constant for memref access
+        backend%ssa_counter = backend%ssa_counter + 1
+        mlir = mlir//indent_str//"%"//int_to_str(backend%ssa_counter)// &
+               " = arith.constant 0 : index"//new_line('a')
+
+        ! Find the memref for this variable using the symbol table
+        mlir = mlir//indent_str//var_ssa//" = memref.load "//backend%get_symbol_memref(trim(var_node%name))// &
+               "[%"//int_to_str(backend%ssa_counter)//"] : memref<1xi32>"//new_line('a')
+
+        ! Call printf with format and value
+        backend%ssa_counter = backend%ssa_counter + 1
+        mlir = mlir//indent_str//"%"//int_to_str(backend%ssa_counter)// &
+               " = llvm.call @printf("//format_ptr//", "//var_ssa//") "// &
+     "vararg(!llvm.func<i32 (!llvm.ptr, ...)>) : (!llvm.ptr, i32) -> i32"//new_line('a')
+    end subroutine generate_variable_printf
+
+    ! Helper subroutine to generate printf for expressions
+    subroutine generate_expression_printf(backend, arena, expr_node, mlir, indent_str)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(binary_op_node), intent(in) :: expr_node
+        character(len=:), allocatable, intent(inout) :: mlir
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: format_ptr, expr_result, str_global
+
+        ! Create global string constant for format "%d\n"
+        backend%ssa_counter = backend%ssa_counter + 1
+        str_global = "@str_"//int_to_str(backend%ssa_counter)
+
+        if (.not. allocated(backend%global_declarations)) then
+            backend%global_declarations = ""
+        end if
+
+        ! Add global declaration for format string
+        backend%global_declarations = backend%global_declarations// &
+                                  "  llvm.mlir.global private constant "//str_global// &
+         "(dense<[37, 100, 10, 0]> : tensor<4xi8>) : !llvm.array<4 x i8>"//new_line('a')
+
+        ! Generate addressof for format string
+        format_ptr = backend%next_ssa_value()
+        mlir = mlir//indent_str//format_ptr//" = llvm.mlir.addressof "//str_global//": !llvm.ptr"//new_line('a')
+
+        ! Generate the expression - this is complex, so for now just evaluate it inline
+        ! For simplicity, handle basic arithmetic
+        mlir = mlir//generate_mlir_binary_op(backend, arena, expr_node, indent_str)
+        expr_result = backend%last_ssa_value
+
+        ! Call printf with format and expression result
+        backend%ssa_counter = backend%ssa_counter + 1
+        mlir = mlir//indent_str//"%"//int_to_str(backend%ssa_counter)// &
+               " = llvm.call @printf("//format_ptr//", "//expr_result//") "// &
+     "vararg(!llvm.func<i32 (!llvm.ptr, ...)>) : (!llvm.ptr, i32) -> i32"//new_line('a')
+    end subroutine generate_expression_printf
 
     ! Convert format string to LLVM array representation
     function format_string_to_array(str) result(array_str)
