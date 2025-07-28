@@ -2351,6 +2351,12 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
             return
         end if
 
+        ! Check if this is a pointer intrinsic function
+        if (is_pointer_intrinsic_function(trim(node%name))) then
+            mlir = generate_mlir_pointer_intrinsic(backend, arena, node, indent_str)
+            return
+        end if
+
         ! Check if this is a type constructor (ends with _t typically)
  if (index(node%name, "_t") > 0 .or. is_type_name(backend, arena, trim(node%name))) then
             mlir = generate_mlir_type_constructor(backend, arena, node, indent_str)
@@ -3732,6 +3738,128 @@ mlir = mlir//indent_str//result_ssa//" = func.call @complex_conjg("//arg_ssa//")
         end if
     end function generate_mlir_complex_intrinsic
 
+    ! Check if function name is a pointer intrinsic
+    function is_pointer_intrinsic_function(func_name) result(is_intrinsic)
+        character(len=*), intent(in) :: func_name
+        logical :: is_intrinsic
+
+        select case (trim(func_name))
+        case ("associated", "null")
+            is_intrinsic = .true.
+        case default
+            is_intrinsic = .false.
+        end select
+    end function is_pointer_intrinsic_function
+
+    ! Generate MLIR for pointer intrinsic functions
+ function generate_mlir_pointer_intrinsic(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(call_or_subscript_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: arg_mlir, arg_ssa, result_ssa
+        character(len=:), allocatable :: target_mlir, target_ssa
+        character(len=:), allocatable :: ptr_memref, ptr_load_ssa
+
+        mlir = ""
+
+        select case (trim(node%name))
+        case ("associated")
+            if (allocated(node%arg_indices) .and. size(node%arg_indices) > 0) then
+                ! Generate first argument (pointer)
+    arg_mlir = generate_mlir_expression(backend, arena, node%arg_indices(1), indent_str)
+                mlir = mlir//arg_mlir
+                arg_ssa = backend%last_ssa_value
+
+                ! Get pointer memref
+                if (allocated(arena%entries(node%arg_indices(1))%node)) then
+                    select type (ptr_node => arena%entries(node%arg_indices(1))%node)
+                    type is (identifier_node)
+                        ptr_memref = backend%get_symbol_memref(trim(ptr_node%name))
+                    end select
+                end if
+
+                result_ssa = backend%next_ssa_value()
+
+                if (size(node%arg_indices) == 1) then
+                    ! associated(ptr) - check if pointer is not null
+                    if (len_trim(ptr_memref) > 0) then
+                        ! Load pointer value
+                        ptr_load_ssa = backend%next_ssa_value()
+                        mlir = mlir//indent_str//ptr_load_ssa//" = memref.load "//ptr_memref//"[%c0] : memref<1x!llvm.ptr<i32>>"//new_line('a')
+
+                        ! Create null pointer for comparison
+                        result_ssa = backend%next_ssa_value()
+mlir = mlir//indent_str//result_ssa//" = llvm.mlir.null : !llvm.ptr<i32>"//new_line('a')
+
+                        ! Compare with null
+                        backend%last_ssa_value = backend%next_ssa_value()
+                        mlir = mlir//indent_str//backend%last_ssa_value//" = llvm.icmp ""ne"" "//ptr_load_ssa//", "//result_ssa//" : !llvm.ptr<i32>"//new_line('a')
+                    else
+                        ! Fallback: assume not null
+            mlir = mlir//indent_str//result_ssa//" = arith.constant true"//new_line('a')
+                        backend%last_ssa_value = result_ssa
+                    end if
+                else
+                    ! associated(ptr, target) - check if pointer points to target
+ target_mlir = generate_mlir_expression(backend, arena, node%arg_indices(2), indent_str)
+                    mlir = mlir//target_mlir
+                    target_ssa = backend%last_ssa_value
+
+                    if (len_trim(ptr_memref) > 0) then
+                        ! Load pointer value
+                        ptr_load_ssa = backend%next_ssa_value()
+                        mlir = mlir//indent_str//ptr_load_ssa//" = memref.load "//ptr_memref//"[%c0] : memref<1x!llvm.ptr<i32>>"//new_line('a')
+
+                        ! Extract target address
+                        result_ssa = backend%next_ssa_value()
+                        if (allocated(arena%entries(node%arg_indices(2))%node)) then
+                    select type (target_node => arena%entries(node%arg_indices(2))%node)
+                            type is (identifier_node)
+                                ! Get target memref and extract its address
+                                block
+                                    character(len=:), allocatable :: target_memref
+                       target_memref = backend%get_symbol_memref(trim(target_node%name))
+                                    if (len_trim(target_memref) > 0) then
+                                        mlir = mlir//indent_str//result_ssa//" = memref.extract_aligned_pointer_as_index "//target_memref//" : memref<1xi32> -> index"//new_line('a')
+                                    else
+mlir = mlir//indent_str//result_ssa//" = llvm.mlir.null : !llvm.ptr<i32>"//new_line('a')
+                                    end if
+                                end block
+                            end select
+                        end if
+
+                        ! Compare pointer with target address
+                        backend%last_ssa_value = backend%next_ssa_value()
+                        mlir = mlir//indent_str//backend%last_ssa_value//" = llvm.icmp ""eq"" "//ptr_load_ssa//", "//result_ssa//" : !llvm.ptr<i32>"//new_line('a')
+                    else
+                        ! Fallback: assume false
+           mlir = mlir//indent_str//result_ssa//" = arith.constant false"//new_line('a')
+                        backend%last_ssa_value = result_ssa
+                    end if
+                end if
+            else
+                ! No arguments - generate false
+                result_ssa = backend%next_ssa_value()
+                mlir = indent_str//result_ssa//" = arith.constant false"//new_line('a')
+                backend%last_ssa_value = result_ssa
+            end if
+
+        case ("null")
+            ! Generate null pointer constant
+            result_ssa = backend%next_ssa_value()
+      mlir = indent_str//result_ssa//" = llvm.mlir.null : !llvm.ptr<i32>"//new_line('a')
+            backend%last_ssa_value = result_ssa
+
+        case default
+            ! Unknown pointer intrinsic
+            result_ssa = backend%next_ssa_value()
+            mlir = indent_str//result_ssa//" = arith.constant false"//new_line('a')
+            backend%last_ssa_value = result_ssa
+        end select
+    end function generate_mlir_pointer_intrinsic
+
     ! Generate I/O runtime library declarations
     function generate_io_runtime_decls(indent_str) result(mlir)
         character(len=*), intent(in) :: indent_str
@@ -3822,6 +3950,9 @@ call generate_real_runtime_output(backend, arg_node%value, cookie_var, mlir, ind
                     type is (binary_op_node)
                         ! Expression - evaluate and output result
                         call generate_expression_runtime_output(backend, arena, arg_node, cookie_var, mlir, indent_str)
+                    type is (call_or_subscript_node)
+                        ! Function call - evaluate and output result
+                        call generate_call_runtime_output(backend, arena, arg_node, cookie_var, mlir, indent_str)
                     class default
                         ! Unsupported node type
                         call backend%add_error("Unsupported node type in I/O runtime")
@@ -4211,5 +4342,42 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
     mlir = mlir//indent_str//result_var//" = func.call @_FortranAioOutputInteger32("// &
                cookie_var//", "//expr_var//") : (!llvm.ptr, i32) -> i1"//new_line('a')
     end subroutine generate_expression_runtime_output
+
+    ! Generate runtime output for function calls
+    subroutine generate_call_runtime_output(backend, arena, node, cookie_var, mlir, indent_str)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(call_or_subscript_node), intent(in) :: node
+        character(len=*), intent(in) :: cookie_var, indent_str
+        character(len=:), allocatable, intent(inout) :: mlir
+        character(len=:), allocatable :: call_mlir, result_var
+
+        ! Generate the function call first
+        call_mlir = generate_mlir_call_or_subscript(backend, arena, node, indent_str)
+        mlir = mlir//call_mlir
+
+        ! Get the SSA value returned by the call
+        result_var = backend%last_ssa_value
+
+        ! Output based on the function type
+        select case (trim(node%name))
+        case ("associated")
+            ! Associated returns a logical value - output the computed result directly
+            block
+                character(len=:), allocatable :: output_result
+                output_result = backend%next_ssa_value()
+   mlir = mlir//indent_str//output_result//" = func.call @_FortranAioOutputLogical("// &
+                cookie_var//", "//result_var//") : (!llvm.ptr, i1) -> i1"//new_line('a')
+            end block
+        case default
+            ! Default to integer output for unknown functions
+            block
+                character(len=:), allocatable :: output_result
+                output_result = backend%next_ssa_value()
+ mlir = mlir//indent_str//output_result//" = func.call @_FortranAioOutputInteger32("// &
+               cookie_var//", "//result_var//") : (!llvm.ptr, i32) -> i1"//new_line('a')
+            end block
+        end select
+    end subroutine generate_call_runtime_output
 
 end module mlir_backend

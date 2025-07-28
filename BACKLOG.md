@@ -235,7 +235,13 @@ Instead, we'll use standard MLIR dialects and progressive lowering.
   - Null pointer assignment uses llvm.mlir.null
   - Pointer-to-pointer assignment uses load/store operations
   - All tests passing (3/3)
-- [ ] Associated intrinsic
+- [x] Associated intrinsic - COMPLETE: Full support implemented
+  - Added is_pointer_intrinsic_function to detect associated and null intrinsics
+  - Implemented generate_mlir_pointer_intrinsic for LLVM icmp operations
+  - Added call_or_subscript_node support in I/O runtime for print statements
+  - Three test cases: associated(ptr), associated(ptr, target), and null pointer handling
+  - Generates proper MLIR with memref.load, llvm.mlir.null, and llvm.icmp operations
+  - All tests passing (3/3)
 - [ ] Interfaces and Overloading
   - interface_block_node
   - Generic procedures
