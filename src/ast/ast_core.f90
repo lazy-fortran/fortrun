@@ -1011,7 +1011,8 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
         if (present(column)) node%column = column
     end function create_array_literal
 
-    function create_declaration(type_name, var_name, kind_value, initializer, dimensions, is_allocatable, is_pointer, line, column) result(node)
+    function create_declaration(type_name, var_name, kind_value, initializer, dimensions, &
+                               is_allocatable, is_pointer, line, column) result(node)
         character(len=*), intent(in) :: type_name
         character(len=*), intent(in) :: var_name
         integer, intent(in), optional :: kind_value
