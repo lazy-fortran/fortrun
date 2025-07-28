@@ -69,7 +69,7 @@ program test_assignment_overload_red
         print *, "PASS: Assignment operator overload works (unexpected in RED phase)"
         passed = .true.
     else
-        print *, "FAIL: Assignment operator overload not implemented (expected in RED phase)"
+   print *, "FAIL: Assignment operator overload not implemented (expected in RED phase)"
         print *, "  Expected: call @vector_assign for = operator"
         print *, "  Got empty or wrong MLIR output"
         passed = .false.
