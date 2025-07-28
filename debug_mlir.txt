@@ -1,21 +1,33 @@
 module {
+  func.func private @_FortranAioBeginExternalListOutput(i32, !llvm.ptr, i32) -> !llvm.ptr
+  func.func private @_FortranAioBeginExternalListInput(i32, !llvm.ptr, i32) -> !llvm.ptr
+  func.func private @_FortranAioBeginExternalFormattedOutput(!llvm.ptr, i64, i32, !llvm.ptr, i32) -> !llvm.ptr
+  func.func private @_FortranAioOutputAscii(!llvm.ptr, !llvm.ptr, i64) -> i1
+  func.func private @_FortranAioOutputInteger32(!llvm.ptr, i32) -> i1
+  func.func private @_FortranAioOutputReal32(!llvm.ptr, f32) -> i1
+  func.func private @_FortranAioOutputLogical(!llvm.ptr, i1) -> i1
+  func.func private @_FortranAioInputInteger(!llvm.ptr, !llvm.ptr, i32) -> i1
+  func.func private @_FortranAioEndIoStatement(!llvm.ptr) -> i32
+
   llvm.func @printf(!llvm.ptr, ...) -> i32
 
 
-// Standard module iso_fortran_env symbols
-  func.func private @output_unit() -> i32
-  llvm.mlir.global private constant @str_6(dense<[37, 100, 10, 0]> : tensor<4xi8>) : !llvm.array<4 x i8>
+  llvm.mlir.global private constant @str_6(dense<[72, 101, 108, 108, 111, 32, 102, 114, 111, 109, 32, 114, 117, 110, 116, 105, 109, 101, 33, 0]> : tensor<20xi8>) : !llvm.array<20 x i8>
+    llvm.func @test_runtime() {
+      %1 = arith.constant 6 : i32
+      %2 = llvm.mlir.constant(0 : i64) : i64
+      %3 = llvm.inttoptr %2 : i64 to !llvm.ptr
+      %4 = arith.constant 0 : i32
+      %5 = func.call @_FortranAioBeginExternalListOutput(%1, %3, %4) : (i32, !llvm.ptr, i32) -> !llvm.ptr
+      %7 = llvm.mlir.addressof @str_6 : !llvm.ptr
+      %8 = arith.constant 19 : i64
+      %9 = func.call @_FortranAioOutputAscii(%5, %7, %8) : (!llvm.ptr, !llvm.ptr, i64) -> i1
+      %10 = func.call @_FortranAioEndIoStatement(%5) : (!llvm.ptr) -> i32
+      llvm.return
+    }
+
     llvm.func @main() -> i32 {
-      // Import from module: iso_fortran_env
-      // External symbols from iso_fortran_env declared at module level
-      %1 = memref.alloca() : memref<1xi32>
-      %2 = arith.constant 123 : i32
-      %5 = arith.constant 0 : index
-      memref.store %2, %1[%5] : memref<1xi32>
-      %7 = llvm.mlir.addressof @str_6: !llvm.ptr
-      %9 = arith.constant 0 : index
-      %8 = memref.load %1[%9] : memref<1xi32>
-      %10 = llvm.call @printf(%7, %8) vararg(!llvm.func<i32 (!llvm.ptr, ...)>) : (!llvm.ptr, i32) -> i32
+      llvm.call @test_runtime() : () -> ()
       %exit_code = llvm.mlir.constant(0 : i32) : i32
       llvm.return %exit_code : i32
     }
