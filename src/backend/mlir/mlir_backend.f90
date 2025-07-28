@@ -999,9 +999,11 @@ contains
                    if (node%target_index > 0 .and. node%target_index <= arena%size) then
                       select type (target_node => arena%entries(node%target_index)%node)
                         type is (identifier_node)
-                            ! Use memref.copy for full array assignment
-                            mlir = mlir//indent_str//"memref.copy "//value_ssa//", %"
-                            mlir = mlir//trim(target_node%name)//"_ptr : memref<"
+                            ! HLFIR: Use hlfir.assign for full array assignment
+                            mlir = mlir//indent_str//"hlfir.assign "//value_ssa//" to %"//trim(target_node%name)// &
+                                   "_ptr : !hlfir.expr<!fir.array<?xi32>>, !fir.ref<!fir.array<?xi32>>"//new_line('a')
+                            ! Note: Type should be inferred from context
+                            mlir = mlir//indent_str//"! Array size: "
 
                             ! Get array size from literal
                             if (allocated(value_node%element_indices)) then
@@ -2007,9 +2009,9 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
                                 ! Array allocation with runtime dimensions
                                 call generate_array_size_calculation(backend, arena, node, indent_str, mlir, alloc_size_var)
                             else
-                                ! Scalar allocation (fallback to original behavior)
-                                alloc_size_var = backend%next_ssa_value()
-                                mlir = mlir//indent_str//alloc_size_var//" = arith.constant 8 : i64"//new_line('a')
+                                ! Scalar allocation - use HLFIR constant
+                                mlir = mlir//generate_hlfir_constant(backend, "8", "i64", indent_str)
+                                alloc_size_var = backend%last_ssa_value
                             end if
 
                             ! Call malloc to allocate memory
@@ -2025,9 +2027,9 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
                      mlir = mlir//indent_str//"// Set stat variable to 0"//new_line('a')
                             end if
                         else
-                            ! Non-compile mode: use memref.alloc
+                            ! HLFIR: Use hlfir.allocate for dynamic allocation
                             alloc_ptr_var = backend%next_ssa_value()
-                            mlir = mlir//indent_str//alloc_ptr_var//" = memref.alloc() : memref<1xi32>"//new_line('a')
+                            mlir = mlir//indent_str//alloc_ptr_var//":2 = hlfir.allocate !fir.int<4> : !fir.ref<!fir.int<4>>, !fir.ref<!fir.int<4>>"//new_line('a')
            mlir = mlir//indent_str//"// Allocate for variable "//var_name//new_line('a')
                         end if
                     class default
@@ -2055,9 +2057,9 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
         character(len=:), allocatable :: load_ssa, i64_ssa, new_total_ssa
         integer :: j
 
-        ! Start with element size (assume 4 bytes for integer)
-        total_size_ssa = backend%next_ssa_value()
-        mlir = mlir//indent_str//total_size_ssa//" = arith.constant 4 : i64"//new_line('a')
+        ! Start with element size (assume 4 bytes for integer) - use HLFIR constant
+        mlir = mlir//generate_hlfir_constant(backend, "4", "i64", indent_str)
+        total_size_ssa = backend%last_ssa_value
 
         ! Multiply by each dimension
         do j = 1, size(node%shape_indices)
@@ -2127,11 +2129,11 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
                      mlir = mlir//indent_str//"// Set stat variable to 0"//new_line('a')
                             end if
                         else
-                            ! Non-compile mode: use memref.dealloc
+                            ! HLFIR: Use hlfir.deallocate for deallocation
                             ! Get SSA value from symbol table
                             ptr_var = backend%get_symbol_memref(var_name)
                             if (len_trim(ptr_var) > 0) then
-  mlir = mlir//indent_str//"memref.dealloc "//ptr_var//" : memref<1xi32>"//new_line('a')
+                                mlir = mlir//indent_str//"hlfir.deallocate "//ptr_var//" : !fir.ref<!fir.int<4>>"//new_line('a')
                             else
                                 mlir = mlir//indent_str//"// Cannot find variable "//var_name//" to deallocate"//new_line('a')
                             end if
