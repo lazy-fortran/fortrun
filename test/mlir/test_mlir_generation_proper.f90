@@ -127,4 +127,4 @@ contains
         call sys_remove_file(test_file)
     end function test_array_operations
 
-end program test_hlfir_generation_proper
+end program test_mlir_generation_proper
