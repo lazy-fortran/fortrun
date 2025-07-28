@@ -820,6 +820,12 @@ contains
 
         mlir = ""
 
+        ! Check for assignment operator overloading first
+        if (is_operator_overloaded(backend, arena, "assignment(=)")) then
+         mlir = generate_mlir_assignment_overload_call(backend, arena, node, indent_str)
+            return
+        end if
+
         ! Generate value expression first
       value_ref = generate_mlir_expression(backend, arena, node%value_index, indent_str)
         mlir = mlir//value_ref
@@ -1042,6 +1048,12 @@ function generate_mlir_pointer_assignment(backend, arena, node, indent_str) resu
         character(len=:), allocatable :: left_ssa, right_ssa
 
         mlir = ""
+
+        ! Check for operator overloading first
+        if (is_operator_overloaded(backend, arena, trim(node%operator))) then
+           mlir = generate_mlir_operator_overload_call(backend, arena, node, indent_str)
+            return
+        end if
 
         ! Generate left operand
         left_ref = generate_mlir_expression(backend, arena, node%left_index, indent_str)
@@ -4622,5 +4634,160 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
             end if
         end if
     end function get_procedure_name
+
+    ! Check if an operator is overloaded
+    function is_operator_overloaded(backend, arena, operator_name) result(is_overloaded)
+        class(mlir_backend_t), intent(in) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        character(len=*), intent(in) :: operator_name
+        logical :: is_overloaded
+        integer :: i
+        character(len=:), allocatable :: full_operator_name
+
+        is_overloaded = .false.
+
+        ! Construct the full operator interface name
+        if (trim(operator_name) == "assignment(=)") then
+            full_operator_name = "assignment(=)"
+        else
+            full_operator_name = "operator("//trim(operator_name)//")"
+        end if
+
+        ! Search through the arena for interface blocks with operator names
+        do i = 1, arena%size
+            if (allocated(arena%entries(i)%node)) then
+                select type (node => arena%entries(i)%node)
+                type is (interface_block_node)
+        if (allocated(node%name) .and. trim(node%name) == trim(full_operator_name)) then
+                        is_overloaded = .true.
+                        return
+                    end if
+                end select
+            end if
+        end do
+    end function is_operator_overloaded
+
+    ! Generate MLIR for operator overload call (binary operations)
+    function generate_mlir_operator_overload_call(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(binary_op_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: full_operator_name, resolved_name, result_ssa
+        integer :: interface_idx, resolved_proc_idx
+
+        mlir = ""
+
+        ! Construct the full operator interface name
+        full_operator_name = "operator("//trim(node%operator)//")"
+
+        ! Find the interface block for this operator
+        interface_idx = find_interface_block(arena, trim(full_operator_name))
+        if (interface_idx == 0) then
+            mlir = indent_str//"// Error: Operator interface '"//trim(full_operator_name)//"' not found"//new_line('a')
+            return
+        end if
+
+        ! Resolve to the specific procedure (simplified - take first one)
+     resolved_proc_idx = resolve_operator_procedure(backend, arena, interface_idx, node)
+        if (resolved_proc_idx == 0) then
+         mlir = indent_str//"// Error: Cannot resolve operator procedure"//new_line('a')
+            return
+        end if
+
+        ! Get the resolved procedure name
+        resolved_name = get_procedure_name(arena, resolved_proc_idx)
+
+        ! Generate the operator arguments and function call
+      mlir = mlir//generate_mlir_expression(backend, arena, node%left_index, indent_str)
+     mlir = mlir//generate_mlir_expression(backend, arena, node%right_index, indent_str)
+
+        ! Generate function call to the overloaded operator
+        backend%ssa_counter = backend%ssa_counter + 1
+        result_ssa = "%"//int_to_str(backend%ssa_counter)
+        backend%last_ssa_value = result_ssa
+
+        ! For now, generate simple function call (TODO: handle argument passing)
+        mlir = mlir//indent_str//result_ssa//" = call @"//trim(resolved_name)//"() : () -> i32"//new_line('a')
+    end function generate_mlir_operator_overload_call
+
+    ! Generate MLIR for assignment overload call
+    function generate_mlir_assignment_overload_call(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(assignment_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: resolved_name
+        integer :: interface_idx, resolved_proc_idx
+
+        mlir = ""
+
+        ! Find the assignment interface block
+        interface_idx = find_interface_block(arena, "assignment(=)")
+        if (interface_idx == 0) then
+            mlir = indent_str//"// Error: Assignment interface not found"//new_line('a')
+            return
+        end if
+
+        ! Resolve to the specific procedure (simplified - take first one)
+   resolved_proc_idx = resolve_assignment_procedure(backend, arena, interface_idx, node)
+        if (resolved_proc_idx == 0) then
+       mlir = indent_str//"// Error: Cannot resolve assignment procedure"//new_line('a')
+            return
+        end if
+
+        ! Get the resolved procedure name
+        resolved_name = get_procedure_name(arena, resolved_proc_idx)
+
+        ! Generate the assignment arguments
+    mlir = mlir//generate_mlir_expression(backend, arena, node%target_index, indent_str)
+     mlir = mlir//generate_mlir_expression(backend, arena, node%value_index, indent_str)
+
+        ! Generate subroutine call to the overloaded assignment
+  mlir = mlir//indent_str//"call @"//trim(resolved_name)//"() : () -> ()"//new_line('a')
+    end function generate_mlir_assignment_overload_call
+
+    ! Resolve operator procedure (simplified version)
+    function resolve_operator_procedure(backend, arena, interface_idx, op_node) result(resolved_idx)
+        class(mlir_backend_t), intent(in) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        integer, intent(in) :: interface_idx
+        type(binary_op_node), intent(in) :: op_node
+        integer :: resolved_idx
+
+        ! For now, simple resolution - use the generic procedure resolver
+        ! TODO: Implement operator-specific resolution based on operand types
+        resolved_idx = 0
+
+        select type (iface_node => arena%entries(interface_idx)%node)
+        type is (interface_block_node)
+            if (allocated(iface_node%procedure_indices) .and. &
+                size(iface_node%procedure_indices) > 0) then
+                resolved_idx = iface_node%procedure_indices(1)
+            end if
+        end select
+    end function resolve_operator_procedure
+
+    ! Resolve assignment procedure (simplified version)
+    function resolve_assignment_procedure(backend, arena, interface_idx, assign_node) result(resolved_idx)
+        class(mlir_backend_t), intent(in) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        integer, intent(in) :: interface_idx
+        type(assignment_node), intent(in) :: assign_node
+        integer :: resolved_idx
+
+        ! For now, simple resolution - use the first procedure in interface
+        resolved_idx = 0
+
+        select type (iface_node => arena%entries(interface_idx)%node)
+        type is (interface_block_node)
+            if (allocated(iface_node%procedure_indices) .and. &
+                size(iface_node%procedure_indices) > 0) then
+                resolved_idx = iface_node%procedure_indices(1)
+            end if
+        end select
+    end function resolve_assignment_procedure
 
 end module mlir_backend
