@@ -384,8 +384,8 @@ contains
             mlir = mlir//indent_str//"  %exit_assoc = hlfir.associate %exit_code : "// &
                    "(!hlfir.expr<!fir.int<4>>) -> (!fir.ref<!fir.int<4>>, !fir.ref<!fir.int<4>>)"//new_line('a')
             mlir = mlir//indent_str//"  %exit_val = fir.load %exit_assoc#0 : !fir.ref<!fir.int<4>>"//new_line('a')
-            mlir = mlir//indent_str//"  fir.return %exit_val : !fir.int<4>"//new_line('a')
             mlir = mlir//indent_str//"  hlfir.end_associate %exit_assoc#1 : !fir.ref<!fir.int<4>>"//new_line('a')
+            mlir = mlir//indent_str//"  fir.return %exit_val : !fir.int<4>"//new_line('a')
             mlir = mlir//indent_str//"}"//new_line('a')
         else
             ! HLFIR: Program is already named main
@@ -412,8 +412,8 @@ contains
             mlir = mlir//indent_str//"  %exit_assoc = hlfir.associate %exit_code : "// &
                    "(!hlfir.expr<!fir.int<4>>) -> (!fir.ref<!fir.int<4>>, !fir.ref<!fir.int<4>>)"//new_line('a')
             mlir = mlir//indent_str//"  %exit_val = fir.load %exit_assoc#0 : !fir.ref<!fir.int<4>>"//new_line('a')
-            mlir = mlir//indent_str//"  fir.return %exit_val : !fir.int<4>"//new_line('a')
             mlir = mlir//indent_str//"  hlfir.end_associate %exit_assoc#1 : !fir.ref<!fir.int<4>>"//new_line('a')
+            mlir = mlir//indent_str//"  fir.return %exit_val : !fir.int<4>"//new_line('a')
             mlir = mlir//indent_str//"}"//new_line('a')
         end if
     end function generate_mlir_program
@@ -463,8 +463,8 @@ contains
             mlir = mlir//indent_str//"  %exit_assoc = hlfir.associate %exit_code : "// &
                    "(!hlfir.expr<!fir.int<4>>) -> (!fir.ref<!fir.int<4>>, !fir.ref<!fir.int<4>>)"//new_line('a')
             mlir = mlir//indent_str//"  %exit_val = fir.load %exit_assoc#0 : !fir.ref<!fir.int<4>>"//new_line('a')
-            mlir = mlir//indent_str//"  fir.return %exit_val : !fir.int<4>"//new_line('a')
             mlir = mlir//indent_str//"  hlfir.end_associate %exit_assoc#1 : !fir.ref<!fir.int<4>>"//new_line('a')
+            mlir = mlir//indent_str//"  fir.return %exit_val : !fir.int<4>"//new_line('a')
             mlir = mlir//indent_str//"}"//new_line('a')
         else
             ! Program is already named main - use pure HLFIR
@@ -488,8 +488,8 @@ contains
             mlir = mlir//indent_str//"  %exit_assoc = hlfir.associate %exit_code : "// &
                    "(!hlfir.expr<!fir.int<4>>) -> (!fir.ref<!fir.int<4>>, !fir.ref<!fir.int<4>>)"//new_line('a')
             mlir = mlir//indent_str//"  %exit_val = fir.load %exit_assoc#0 : !fir.ref<!fir.int<4>>"//new_line('a')
-            mlir = mlir//indent_str//"  fir.return %exit_val : !fir.int<4>"//new_line('a')
             mlir = mlir//indent_str//"  hlfir.end_associate %exit_assoc#1 : !fir.ref<!fir.int<4>>"//new_line('a')
+            mlir = mlir//indent_str//"  fir.return %exit_val : !fir.int<4>"//new_line('a')
             mlir = mlir//indent_str//"}"//new_line('a')
         end if
 
@@ -566,8 +566,8 @@ contains
             mlir = mlir//indent_str//"  %0 = hlfir.expr { %c = fir.constant 0 : "//return_type//"; fir.result %c : "//return_type//" } : !hlfir.expr<"//return_type//">"//new_line('a')
             mlir = mlir//indent_str//"  %1 = hlfir.associate %0 : (!hlfir.expr<"//return_type//">) -> (!fir.ref<"//return_type//">, !fir.ref<"//return_type//">)"//new_line('a')
             mlir = mlir//indent_str//"  %2 = fir.load %1#0 : !fir.ref<"//return_type//">"//new_line('a')
-            mlir = mlir//indent_str//"  fir.return %2 : "//return_type//new_line('a')
             mlir = mlir//indent_str//"  hlfir.end_associate %1#1 : !fir.ref<"//return_type//">"//new_line('a')
+            mlir = mlir//indent_str//"  fir.return %2 : "//return_type//new_line('a')
         end if
         mlir = mlir//indent_str//"}"//new_line('a')
     end function generate_mlir_function
@@ -857,9 +857,10 @@ contains
                      if (allocated(arena%entries(target_node%arg_indices(i))%node)) then
                 select type (idx_node => arena%entries(target_node%arg_indices(i))%node)
                                     type is (literal_node)
-                                        backend%ssa_counter = backend%ssa_counter + 1                                            mlir = mlir//indent_str//"%"//int_to_str(backend%ssa_counter)//" = fir.constant "// &
-                                                    int_to_str(string_to_int(trim(idx_node%value)) - 1)// &
-                                                    " : !fir.int<4>"//new_line('a')
+                                        backend%ssa_counter = backend%ssa_counter + 1
+                                        mlir = mlir//indent_str//"%"//int_to_str(backend%ssa_counter)//" = hlfir.expr { %c = fir.constant "// &
+                                               int_to_str(string_to_int(trim(idx_node%value)) - 1)// &
+                                               " : !fir.int<4>; fir.result %c : !fir.int<4> } : !hlfir.expr<!fir.int<4>>"//new_line('a')
                      index_list = trim(index_list)//"%"//int_to_str(backend%ssa_counter)
                                     class default
                                    index_list = trim(index_list)//backend%last_ssa_value
@@ -1762,8 +1763,8 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
         ! Generate string pointer and length
         mlir = mlir//indent_str//str_ptr//" = fir.address_of "//str_global// &
                " : !fir.ref<!fir.array<? x i8>>"//new_line('a')
-        mlir = mlir//indent_str//str_len//" = fir.constant "// &
-               int_to_str(len(clean_value))//" : i64"//new_line('a')
+        mlir = mlir//indent_str//str_len//" = hlfir.expr { %c = fir.constant "// &
+               int_to_str(len(clean_value))//" : i64; fir.result %c : i64 } : !hlfir.expr<i64>"//new_line('a')
 
         ! Output string using HLFIR
         mlir = mlir//indent_str//result_var//" = hlfir.print "//str_ptr// &
@@ -1842,8 +1843,9 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
 
         ! Create index and load variable
         mlir = mlir//indent_str//zero_var//" = hlfir.expr { %c = fir.constant 0 : index; fir.result %c : index } : !hlfir.expr<index>"//new_line('a')
-        mlir = mlir//indent_str//load_var//" = fir.load %"//trim(node%name)// &
-               " : !fir.ref<i32>"//new_line('a')
+        ! Create HLFIR expression for loaded value
+        mlir = mlir//indent_str//load_var//" = hlfir.expr { %val = fir.load %"//trim(node%name)// &
+               " : !fir.ref<i32>; fir.result %val : i32 } : !hlfir.expr<i32>"//new_line('a')
 
         ! Output using HLFIR
         mlir = mlir//indent_str//result_var//" = hlfir.print "//load_var// &
