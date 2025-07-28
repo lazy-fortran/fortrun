@@ -562,8 +562,12 @@ contains
         ! Return the last computed value or default
         if (allocated(backend%last_ssa_value)) then                mlir = mlir//indent_str//"  fir.return "//backend%last_ssa_value//" : "//return_type//new_line('a')
         else
-            ! Default return if no value was computed                mlir = mlir//indent_str//"  %0 = fir.constant 0 : "//return_type//new_line('a')
-                mlir = mlir//indent_str//"  fir.return %0 : "//return_type//new_line('a')
+            ! Default return if no value was computed
+            mlir = mlir//indent_str//"  %0 = hlfir.expr { %c = fir.constant 0 : "//return_type//"; fir.result %c : "//return_type//" } : !hlfir.expr<"//return_type//">"//new_line('a')
+            mlir = mlir//indent_str//"  %1 = hlfir.associate %0 : (!hlfir.expr<"//return_type//">) -> (!fir.ref<"//return_type//">, !fir.ref<"//return_type//">)"//new_line('a')
+            mlir = mlir//indent_str//"  %2 = fir.load %1#0 : !fir.ref<"//return_type//">"//new_line('a')
+            mlir = mlir//indent_str//"  fir.return %2 : "//return_type//new_line('a')
+            mlir = mlir//indent_str//"  hlfir.end_associate %1#1 : !fir.ref<"//return_type//">"//new_line('a')
         end if
         mlir = mlir//indent_str//"}"//new_line('a')
     end function generate_mlir_function
@@ -696,9 +700,9 @@ contains
             end if
         end do
 
-        ! Generate the function call
-        mlir = mlir//indent_str//result_ssa//" = call @"//trim(node%name)//"("// &
-               trim(arg_list)//") : ("//trim(arg_types)//") -> i32"//new_line('a')
+        ! Generate the function call using HLFIR
+        mlir = mlir//indent_str//result_ssa//" = hlfir.call @"//trim(node%name)//"("// &
+               trim(arg_list)//") : ("//trim(arg_types)//") -> !hlfir.expr<i32>"//new_line('a')
     end function generate_function_call_with_args
 
     ! Check if a name corresponds to a function definition in the current scope
@@ -779,10 +783,15 @@ contains
                        '{var_name="'//trim(node%var_name)//'"} : ('//mlir_type//") -> ("// &
                        mlir_type//", "//mlir_type//")"//new_line('a')
             else
-                mlir = indent_str//ssa_val//":2 = hlfir.declare "// &
-                       "(fir.alloca "//mlir_type//") "// &
-                       '{var_name="'//trim(node%var_name)//'"} : (!fir.ref<'//mlir_type//">) -> ("// &
-                       "!fir.ref<"//mlir_type//">, "//mlir_type//")"//new_line('a')
+                ! HLFIR: Create storage using fir.alloca and declare with hlfir.declare
+                block
+                    character(len=:), allocatable :: alloca_ssa
+                    alloca_ssa = backend%next_ssa_value()
+                    mlir = mlir//indent_str//alloca_ssa//" = fir.alloca "//mlir_type//" {bindc_name = \""//trim(node%var_name)//"\"}"//new_line('a')
+                    mlir = mlir//indent_str//ssa_val//":2 = hlfir.declare "//alloca_ssa// &
+                           " {var_name=\""//trim(node%var_name)//"\"} : (!fir.ref<"//mlir_type//">) -> ("// &
+                           "!fir.ref<"//mlir_type//">, !fir.ref<"//mlir_type//">)"//new_line('a')
+                end block
             end if
         end if
 
@@ -1756,10 +1765,9 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
         mlir = mlir//indent_str//str_len//" = fir.constant "// &
                int_to_str(len(clean_value))//" : i64"//new_line('a')
 
-        ! Output string using runtime
-        mlir = mlir//indent_str//result_var//" = fir.call @_FortranAioOutputAscii("// &
-               cookie_var//", "//str_ptr//", "//str_len// &
-               ") : (!fir.ref<none>, !fir.ref<!fir.array<? x i8>>, i64) -> i1"//new_line('a')
+        ! Output string using HLFIR
+        mlir = mlir//indent_str//result_var//" = hlfir.print "//str_ptr// &
+               " : (!fir.ref<!fir.array<? x i8>>) -> ()"//new_line('a')
     end subroutine generate_string_runtime_output
 
 subroutine generate_integer_runtime_output(backend, value, cookie_var, mlir, indent_str)
@@ -1772,11 +1780,11 @@ subroutine generate_integer_runtime_output(backend, value, cookie_var, mlir, ind
         result_var = backend%next_ssa_value()
 
         ! Generate integer constant
-        mlir = mlir//indent_str//const_var//" = fir.constant "//trim(value)//" : i32"//new_line('a')
+        mlir = mlir//indent_str//const_var//" = hlfir.expr { %c = fir.constant "//trim(value)//" : i32; fir.result %c : i32 } : !hlfir.expr<i32>"//new_line('a')
 
-        ! Output integer using runtime
-    mlir = mlir//indent_str//result_var//" = fir.call @_FortranAioOutputInteger32("// &
-               cookie_var//", "//const_var//") : (!fir.ref<none>, i32) -> i1"//new_line('a')
+        ! Output integer using HLFIR
+        mlir = mlir//indent_str//result_var//" = hlfir.print "//const_var// &
+               " : (i32) -> ()"//new_line('a')
     end subroutine generate_integer_runtime_output
 
    subroutine generate_real_runtime_output(backend, value, cookie_var, mlir, indent_str)
@@ -1789,11 +1797,11 @@ subroutine generate_integer_runtime_output(backend, value, cookie_var, mlir, ind
         result_var = backend%next_ssa_value()
 
         ! Generate real constant
-        mlir = mlir//indent_str//const_var//" = fir.constant "//trim(value)//" : f32"//new_line('a')
+        mlir = mlir//indent_str//const_var//" = hlfir.expr { %c = fir.constant "//trim(value)//" : f32; fir.result %c : f32 } : !hlfir.expr<f32>"//new_line('a')
 
-        ! Output real using runtime
-       mlir = mlir//indent_str//result_var//" = fir.call @_FortranAioOutputReal32("// &
-               cookie_var//", "//const_var//") : (!fir.ref<none>, f32) -> i1"//new_line('a')
+        ! Output real using HLFIR
+        mlir = mlir//indent_str//result_var//" = hlfir.print "//const_var// &
+               " : (f32) -> ()"//new_line('a')
     end subroutine generate_real_runtime_output
 
 subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, indent_str)
@@ -1807,14 +1815,14 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
 
         ! Generate logical constant (convert to i1)
         if (trim(value) == ".true." .or. trim(value) == "T") then
-        mlir = mlir//indent_str//const_var//" = fir.constant true : i1"//new_line('a')
+            mlir = mlir//indent_str//const_var//" = hlfir.expr { %c = fir.constant true : i1; fir.result %c : i1 } : !hlfir.expr<i1>"//new_line('a')
         else
-       mlir = mlir//indent_str//const_var//" = fir.constant false : i1"//new_line('a')
+            mlir = mlir//indent_str//const_var//" = hlfir.expr { %c = fir.constant false : i1; fir.result %c : i1 } : !hlfir.expr<i1>"//new_line('a')
         end if
 
-        ! Output logical using runtime
-      mlir = mlir//indent_str//result_var//" = fir.call @_FortranAioOutputLogical("// &
-               cookie_var//", "//const_var//") : (!fir.ref<none>, i1) -> i1"//new_line('a')
+        ! Output logical using HLFIR
+        mlir = mlir//indent_str//result_var//" = hlfir.print "//const_var// &
+               " : (i1) -> ()"//new_line('a')
     end subroutine generate_logical_runtime_output
 
     subroutine generate_variable_runtime_output(backend, arena, node, cookie_var, mlir, indent_str)
@@ -1833,13 +1841,13 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
         result_var = backend%next_ssa_value()
 
         ! Create index and load variable
-        mlir = mlir//indent_str//zero_var//" = fir.constant 0 : index"//new_line('a')
+        mlir = mlir//indent_str//zero_var//" = hlfir.expr { %c = fir.constant 0 : index; fir.result %c : index } : !hlfir.expr<index>"//new_line('a')
         mlir = mlir//indent_str//load_var//" = fir.load %"//trim(node%name)// &
                " : !fir.ref<i32>"//new_line('a')
 
-        ! Output using runtime
-    mlir = mlir//indent_str//result_var//" = fir.call @_FortranAioOutputInteger32("// &
-               cookie_var//", "//load_var//") : (!fir.ref<none>, i32) -> i1"//new_line('a')
+        ! Output using HLFIR
+        mlir = mlir//indent_str//result_var//" = hlfir.print "//load_var// &
+               " : (i32) -> ()"//new_line('a')
     end subroutine generate_variable_runtime_output
 
     subroutine generate_expression_runtime_output(backend, arena, node, cookie_var, mlir, indent_str)
@@ -1855,11 +1863,11 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
         result_var = backend%next_ssa_value()
 
         ! Generate a simple constant for expressions (temporary implementation)
-        mlir = mlir//indent_str//expr_var//" = fir.constant 42 : i32"//new_line('a')
+        mlir = mlir//indent_str//expr_var//" = hlfir.expr { %c = fir.constant 42 : i32; fir.result %c : i32 } : !hlfir.expr<i32>"//new_line('a')
 
-        ! Output using runtime
-    mlir = mlir//indent_str//result_var//" = fir.call @_FortranAioOutputInteger32("// &
-               cookie_var//", "//expr_var//") : (!fir.ref<none>, i32) -> i1"//new_line('a')
+        ! Output using HLFIR
+        mlir = mlir//indent_str//result_var//" = hlfir.print "//expr_var// &
+               " : (i32) -> ()"//new_line('a')
     end subroutine generate_expression_runtime_output
 
     ! Generate runtime output for function calls
@@ -1885,16 +1893,16 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
             block
                 character(len=:), allocatable :: output_result
                 output_result = backend%next_ssa_value()
-   mlir = mlir//indent_str//output_result//" = fir.call @_FortranAioOutputLogical("// &
-                cookie_var//", "//result_var//") : (!fir.ref<none>, i1) -> i1"//new_line('a')
+                mlir = mlir//indent_str//output_result//" = hlfir.print "//result_var// &
+                       " : (i1) -> ()"//new_line('a')
             end block
         case default
             ! Default to integer output for unknown functions
             block
                 character(len=:), allocatable :: output_result
                 output_result = backend%next_ssa_value()
- mlir = mlir//indent_str//output_result//" = fir.call @_FortranAioOutputInteger32("// &
-               cookie_var//", "//result_var//") : (!fir.ref<none>, i32) -> i1"//new_line('a')
+                mlir = mlir//indent_str//output_result//" = hlfir.print "//result_var// &
+                       " : (i32) -> ()"//new_line('a')
             end block
         end select
     end subroutine generate_call_runtime_output
@@ -1964,10 +1972,10 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
 
         if (allocated(node%arg_indices) .and. size(node%arg_indices) > 0) then
             ! Function call with arguments - delegate to existing function call generation
-            mlir = indent_str//result_ssa//" = call @"//trim(resolved_name)//"() : () -> i32"//new_line('a')
+            mlir = indent_str//result_ssa//" = hlfir.call @"//trim(resolved_name)//"() : () -> !hlfir.expr<i32>"//new_line('a')
         else
             ! Function call without arguments
-            mlir = indent_str//result_ssa//" = call @"//trim(resolved_name)//"() : () -> i32"//new_line('a')
+            mlir = indent_str//result_ssa//" = hlfir.call @"//trim(resolved_name)//"() : () -> !hlfir.expr<i32>"//new_line('a')
         end if
     end function generate_mlir_generic_procedure_call
 
@@ -2121,7 +2129,7 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
         backend%last_ssa_value = result_ssa
 
         ! For now, generate simple function call (TODO: handle argument passing)
-        mlir = mlir//indent_str//result_ssa//" = call @"//trim(resolved_name)//"() : () -> i32"//new_line('a')
+        mlir = mlir//indent_str//result_ssa//" = hlfir.call @"//trim(resolved_name)//"() : () -> !hlfir.expr<i32>"//new_line('a')
     end function generate_mlir_operator_overload_call
 
     ! Generate MLIR for assignment overload call
