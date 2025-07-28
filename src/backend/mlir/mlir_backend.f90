@@ -328,6 +328,8 @@ contains
             mlir = generate_mlir_allocate_statement(backend, arena, node, indent_str)
         type is (deallocate_statement_node)
             mlir = generate_mlir_deallocate_statement(backend, arena, node, indent_str)
+        type is (interface_block_node)
+            mlir = generate_mlir_interface_block(backend, arena, node, indent_str)
         class default
             mlir = indent_str//"// Unsupported node type"//new_line('a')
         end select
@@ -2160,6 +2162,93 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
             mlir = indent_str//"// Empty deallocate statement"//new_line('a')
         end if
     end function generate_mlir_deallocate_statement
+
+    ! Generate MLIR for interface block node
+   function generate_mlir_interface_block(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(interface_block_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: proc_mlir
+        integer :: i
+
+        mlir = ""
+
+        ! Interface blocks in MLIR are represented as function declarations
+        ! (forward declarations without bodies)
+        if (allocated(node%procedure_indices)) then
+            do i = 1, size(node%procedure_indices)
+                if (node%procedure_indices(i) > 0 .and. &
+                    node%procedure_indices(i) <= arena%size) then
+
+                select type (proc_node => arena%entries(node%procedure_indices(i))%node)
+                    type is (function_def_node)
+                        ! Generate function declaration without body
+   proc_mlir = generate_mlir_function_declaration(backend, arena, proc_node, indent_str)
+                        mlir = mlir//proc_mlir
+                    type is (subroutine_def_node)
+                        ! Generate subroutine declaration without body
+ proc_mlir = generate_mlir_subroutine_declaration(backend, arena, proc_node, indent_str)
+                        mlir = mlir//proc_mlir
+                    class default
+                        ! Skip unsupported procedure types
+    mlir = mlir//indent_str//"// Unsupported procedure type in interface"//new_line('a')
+                    end select
+                end if
+            end do
+        end if
+    end function generate_mlir_interface_block
+
+    ! Generate MLIR function declaration (without body) for interface blocks
+    function generate_mlir_function_declaration(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(function_def_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: return_type, param_list, func_name
+
+        ! Determine return type
+        if (allocated(node%return_type)) then
+            if (backend%use_standard_dialects) then
+                return_type = fortran_to_llvm_type(node%return_type, 4)
+            else
+           return_type = fortran_to_mlir_type(node%return_type, 4, backend%compile_mode)
+            end if
+        else
+            return_type = "i32"  ! Default
+        end if
+
+        ! Generate parameter list
+       param_list = generate_function_parameter_list(backend, arena, node%param_indices)
+
+        ! Add module namespace if we're inside a module
+        if (allocated(backend%current_module_name)) then
+            func_name = trim(backend%current_module_name)//"."//trim(node%name)
+        else
+            func_name = trim(node%name)
+        end if
+
+        ! Generate function declaration (private means it's just a declaration)
+        mlir = indent_str//"func.func private @"//trim(func_name)//"("//trim(param_list)//") -> "//return_type//new_line('a')
+    end function generate_mlir_function_declaration
+
+    ! Generate MLIR subroutine declaration (without body) for interface blocks
+    function generate_mlir_subroutine_declaration(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(subroutine_def_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: param_list
+
+        ! Generate parameter list
+       param_list = generate_function_parameter_list(backend, arena, node%param_indices)
+
+        ! Generate subroutine declaration (private means it's just a declaration)
+        mlir = indent_str//"func.func private @"//trim(node%name)//"("//trim(param_list)//")"//new_line('a')
+    end function generate_mlir_subroutine_declaration
 
     ! Generate MLIR for module node
     function generate_mlir_module_node(backend, arena, node, indent_str) result(mlir)
