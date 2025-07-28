@@ -160,11 +160,10 @@ contains
         character(len=:), allocatable :: body_content
 
         ! Store options in backend for use by generation functions
-        ! Use standard dialects for all emission modes (we don't have true HLFIR)
-        backend%use_standard_dialects = .true.
+        ! Pure HLFIR mode - no standard dialects
         backend%enable_ad = options%enable_ad
         backend%compile_mode = options%compile_mode
-        backend%emit_hlfir = options%emit_hlfir
+        backend%emit_hlfir = .true.  ! Always emit HLFIR
 
         ! Initialize global declarations, error messages, and symbol table
         backend%global_declarations = ""
@@ -177,18 +176,14 @@ contains
         ! Debug output
         if (options%debug_info) then
             print *, "Backend compile_mode:", backend%compile_mode
-            print *, "Backend use_standard_dialects:", backend%use_standard_dialects
+            print *, "Backend emit_hlfir: true (pure HLFIR mode)"
         end if
 
         ! Start MLIR module
         mlir = "module {"//new_line('a')
 
-        ! HLFIR: Always add I/O runtime declarations
-        ! HLFIR: Use HLFIR I/O declarations 
+        ! HLFIR: Use built-in HLFIR I/O operations (no external declarations needed)
         mlir = mlir//generate_hlfir_io_runtime_decls("  ")
-        mlir = mlir//new_line('a')
-        ! Also add printf for compatibility
-        mlir = mlir//"  llvm.func @printf(!llvm.ptr, ...) -> i32"//new_line('a')
         mlir = mlir//new_line('a')
 
         ! Add optimization attributes if enabled (only when not compiling)
@@ -439,12 +434,8 @@ contains
 
         ! For programs not named "main", generate both the program function and main wrapper
         if (trim(node%name) /= "main") then
-            ! First generate the program function
-            if (backend%compile_mode) then
-          mlir = mlir//indent_str//"llvm.func @"//trim(node%name)//"() {"//new_line('a')
-            else
+            ! Generate FIR function for program
           mlir = mlir//indent_str//"func.func @"//trim(node%name)//"() {"//new_line('a')
-            end if
 
             ! Generate body for the program function
             if (allocated(node%body_indices)) then
@@ -460,11 +451,7 @@ contains
                 end do
             end if
 
-            if (backend%compile_mode) then
-                mlir = mlir//indent_str//"  llvm.return"//new_line('a')
-            else
-                mlir = mlir//indent_str//"  return"//new_line('a')
-            end if
+            mlir = mlir//indent_str//"  return"//new_line('a')
             mlir = mlir//indent_str//"}"//new_line('a')//new_line('a')
 
             ! Now generate the main entry point
@@ -550,13 +537,9 @@ contains
        character(len=:), allocatable :: return_type, body_content, param_list, func_name
         integer :: i
 
-        ! Determine return type
+        ! Determine return type using FIR types
         if (allocated(node%return_type)) then
-            if (backend%use_standard_dialects) then
-                return_type = fortran_to_llvm_type(node%return_type, 4)
-            else
            return_type = fortran_to_mlir_type(node%return_type, 4, backend%compile_mode)
-            end if
         else
             return_type = "i32"  ! Default
         end if
@@ -1415,13 +1398,9 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
         character(len=:), allocatable :: mlir
         character(len=:), allocatable :: return_type, param_list, func_name
 
-        ! Determine return type
+        ! Determine return type using FIR types
         if (allocated(node%return_type)) then
-            if (backend%use_standard_dialects) then
-                return_type = fortran_to_llvm_type(node%return_type, 4)
-            else
            return_type = fortran_to_mlir_type(node%return_type, 4, backend%compile_mode)
-            end if
         else
             return_type = "i32"  ! Default
         end if
