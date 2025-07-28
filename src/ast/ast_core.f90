@@ -105,6 +105,15 @@ module ast_core
         procedure :: to_json => assignment_to_json
     end type assignment_node
 
+    ! Pointer assignment node (ptr => target)
+    type, extends(ast_node), public :: pointer_assignment_node
+        integer :: pointer_index     ! Index to pointer node in stack
+        integer :: target_index      ! Index to target node in stack
+    contains
+        procedure :: accept => pointer_assignment_accept
+        procedure :: to_json => pointer_assignment_to_json
+    end type pointer_assignment_node
+
     ! Binary operation node
     type, extends(ast_node), public :: binary_op_node
         integer :: left_index        ! Index to left operand in stack
@@ -511,7 +520,7 @@ module ast_core
 
     ! Public interface for creating nodes and stack
     public :: create_ast_stack
-    public :: create_program, create_assignment, create_binary_op
+    public :: create_program, create_assignment, create_pointer_assignment, create_binary_op
     public :: create_function_def, create_subroutine_def, create_call_or_subscript, create_subroutine_call
     public :: create_identifier, create_literal, create_array_literal
     public :: create_use_statement, create_include_statement, create_print_statement, &
@@ -866,6 +875,18 @@ contains
         if (present(inferred_type)) node%type_was_inferred = inferred_type
         if (present(inferred_type_name)) node%inferred_type_name = inferred_type_name
     end function create_assignment
+
+    function create_pointer_assignment(pointer_index, target_index, line, column) result(node)
+        integer, intent(in) :: pointer_index
+        integer, intent(in) :: target_index
+        integer, intent(in), optional :: line, column
+        type(pointer_assignment_node) :: node
+
+        node%pointer_index = pointer_index
+        node%target_index = target_index
+        if (present(line)) node%line = line
+        if (present(column)) node%column = column
+    end function create_pointer_assignment
 
  function create_binary_op(left_index, right_index, operator, line, column) result(node)
         integer, intent(in) :: left_index
@@ -1466,6 +1487,24 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
 
         call json%add(parent, obj)
     end subroutine assignment_to_json
+
+    subroutine pointer_assignment_to_json(this, json, parent)
+        class(pointer_assignment_node), intent(in) :: this
+        type(json_core), intent(inout) :: json
+        type(json_value), pointer, intent(in) :: parent
+        type(json_value), pointer :: obj
+
+        call json%create_object(obj, '')
+        call json%add(obj, 'type', 'pointer_assignment')
+        call json%add(obj, 'line', this%line)
+        call json%add(obj, 'column', this%column)
+
+        ! Add pointer and target as stack indices
+        call json%add(obj, 'pointer_index', this%pointer_index)
+        call json%add(obj, 'target_index', this%target_index)
+
+        call json%add(parent, obj)
+    end subroutine pointer_assignment_to_json
 
     subroutine binary_op_to_json(this, json, parent)
         class(binary_op_node), intent(in) :: this
@@ -2440,6 +2479,12 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
         class(*), intent(inout) :: visitor
         ! Basic accept implementation - can be overridden
     end subroutine assignment_accept
+
+    subroutine pointer_assignment_accept(this, visitor)
+        class(pointer_assignment_node), intent(in) :: this
+        class(*), intent(inout) :: visitor
+        ! Basic accept implementation - can be overridden
+    end subroutine pointer_assignment_accept
 
     subroutine binary_op_accept(this, visitor)
         class(binary_op_node), intent(in) :: this

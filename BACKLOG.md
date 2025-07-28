@@ -227,7 +227,14 @@ Instead, we'll use standard MLIR dialects and progressive lowering.
   - Simple allocate/deallocate working (2/4 tests passing)
   - TODO: Array dimensions in allocate statements
   - TODO: stat parameter support
-- [ ] Pointer assignment
+- [x] Pointer assignment - COMPLETE: Full support implemented
+  - Added pointer_assignment_node to AST with proper visitor pattern
+  - Factory function push_pointer_assignment implemented  
+  - MLIR generation for all three cases: ptr => var, ptr => null(), ptr1 => ptr2
+  - Generates proper LLVM store operations with address extraction
+  - Null pointer assignment uses llvm.mlir.null
+  - Pointer-to-pointer assignment uses load/store operations
+  - All tests passing (3/3)
 - [ ] Associated intrinsic
 - [ ] Interfaces and Overloading
   - interface_block_node
