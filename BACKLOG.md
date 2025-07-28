@@ -210,16 +210,25 @@ Instead, we'll use standard MLIR dialects and progressive lowering.
 - [x] Complex intrinsics (real, aimag) generate proper extractvalue operations
 - [x] All complex number tests now passing
 
-#### Story 4.4: Advanced Features Not Yet Implemented
+#### Story 4.4: Advanced Features - Pointers and Allocatables
 **Priority**: Medium
-**Status**: NOT STARTED
+**Status**: IN PROGRESS
 
 **Features to Implement**:
-- [ ] Pointers and Allocatables
-  - Pointer declarations
-  - Allocate/deallocate statements
-  - Pointer assignment
-  - Associated intrinsic
+- [x] Pointer declarations - COMPLETE: Added is_pointer field to AST, MLIR generation with !llvm.ptr
+  - Basic pointer declarations working (integer, real pointers)
+  - Array pointer declarations working
+  - Derived type pointer members working
+  - Generates proper MLIR with memref<1x!llvm.ptr<T>> for pointers
+- [x] Allocate/deallocate statements - PARTIAL: Basic support implemented
+  - Added allocate_statement_node and deallocate_statement_node to AST
+  - Factory functions push_allocate and push_deallocate implemented
+  - MLIR generation uses malloc/free for dynamic allocation in compile mode
+  - Simple allocate/deallocate working (2/4 tests passing)
+  - TODO: Array dimensions in allocate statements
+  - TODO: stat parameter support
+- [ ] Pointer assignment
+- [ ] Associated intrinsic
 - [ ] Interfaces and Overloading
   - interface_block_node
   - Generic procedures

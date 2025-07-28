@@ -242,6 +242,29 @@ module ast_core
         procedure :: to_json => read_statement_to_json
     end type read_statement_node
 
+    ! Allocate statement node
+    type, extends(ast_node), public :: allocate_statement_node
+        integer, allocatable :: var_indices(:)         ! Variables to allocate
+        integer, allocatable :: shape_indices(:)       ! Shape expressions for each variable
+        integer :: stat_var_index = 0                  ! Optional stat variable index
+        integer :: errmsg_var_index = 0                ! Optional errmsg variable index
+        integer :: source_expr_index = 0               ! Optional source expression index
+        integer :: mold_expr_index = 0                 ! Optional mold expression index
+    contains
+        procedure :: accept => allocate_statement_accept
+        procedure :: to_json => allocate_statement_to_json
+    end type allocate_statement_node
+
+    ! Deallocate statement node
+    type, extends(ast_node), public :: deallocate_statement_node
+        integer, allocatable :: var_indices(:)         ! Variables to deallocate
+        integer :: stat_var_index = 0                  ! Optional stat variable index
+        integer :: errmsg_var_index = 0                ! Optional errmsg variable index
+    contains
+        procedure :: accept => deallocate_statement_accept
+        procedure :: to_json => deallocate_statement_to_json
+    end type deallocate_statement_node
+
     ! Declaration node
     type, extends(ast_node), public :: declaration_node
         character(len=:), allocatable :: type_name     ! real, integer, etc.
@@ -1840,6 +1863,84 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
         call json%add(parent, obj)
     end subroutine read_statement_to_json
 
+    subroutine allocate_statement_to_json(this, json, parent)
+        class(allocate_statement_node), intent(in) :: this
+        type(json_core), intent(inout) :: json
+        type(json_value), pointer, intent(in) :: parent
+        type(json_value), pointer :: obj, vars_array, shapes_array
+        integer :: i
+
+        call json%create_object(obj, '')
+        call json%add(obj, 'type', 'allocate_statement')
+        call json%add(obj, 'line', this%line)
+        call json%add(obj, 'column', this%column)
+
+        if (allocated(this%var_indices)) then
+            call json%create_array(vars_array, 'var_indices')
+            do i = 1, size(this%var_indices)
+                call json%add(vars_array, '', this%var_indices(i))
+            end do
+            call json%add(obj, vars_array)
+        end if
+
+        if (allocated(this%shape_indices)) then
+            call json%create_array(shapes_array, 'shape_indices')
+            do i = 1, size(this%shape_indices)
+                call json%add(shapes_array, '', this%shape_indices(i))
+            end do
+            call json%add(obj, shapes_array)
+        end if
+
+        if (this%stat_var_index > 0) then
+            call json%add(obj, 'stat_var_index', this%stat_var_index)
+        end if
+
+        if (this%errmsg_var_index > 0) then
+            call json%add(obj, 'errmsg_var_index', this%errmsg_var_index)
+        end if
+
+        if (this%source_expr_index > 0) then
+            call json%add(obj, 'source_expr_index', this%source_expr_index)
+        end if
+
+        if (this%mold_expr_index > 0) then
+            call json%add(obj, 'mold_expr_index', this%mold_expr_index)
+        end if
+
+        call json%add(parent, obj)
+    end subroutine allocate_statement_to_json
+
+    subroutine deallocate_statement_to_json(this, json, parent)
+        class(deallocate_statement_node), intent(in) :: this
+        type(json_core), intent(inout) :: json
+        type(json_value), pointer, intent(in) :: parent
+        type(json_value), pointer :: obj, vars_array
+        integer :: i
+
+        call json%create_object(obj, '')
+        call json%add(obj, 'type', 'deallocate_statement')
+        call json%add(obj, 'line', this%line)
+        call json%add(obj, 'column', this%column)
+
+        if (allocated(this%var_indices)) then
+            call json%create_array(vars_array, 'var_indices')
+            do i = 1, size(this%var_indices)
+                call json%add(vars_array, '', this%var_indices(i))
+            end do
+            call json%add(obj, vars_array)
+        end if
+
+        if (this%stat_var_index > 0) then
+            call json%add(obj, 'stat_var_index', this%stat_var_index)
+        end if
+
+        if (this%errmsg_var_index > 0) then
+            call json%add(obj, 'errmsg_var_index', this%errmsg_var_index)
+        end if
+
+        call json%add(parent, obj)
+    end subroutine deallocate_statement_to_json
+
     subroutine declaration_to_json(this, json, parent)
         class(declaration_node), intent(in) :: this
         type(json_core), intent(inout) :: json
@@ -2411,6 +2512,18 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
         class(*), intent(inout) :: visitor
         ! Basic accept implementation - can be overridden
     end subroutine read_statement_accept
+
+    subroutine allocate_statement_accept(this, visitor)
+        class(allocate_statement_node), intent(in) :: this
+        class(*), intent(inout) :: visitor
+        ! Basic accept implementation - can be overridden
+    end subroutine allocate_statement_accept
+
+    subroutine deallocate_statement_accept(this, visitor)
+        class(deallocate_statement_node), intent(in) :: this
+        class(*), intent(inout) :: visitor
+        ! Basic accept implementation - can be overridden
+    end subroutine deallocate_statement_accept
 
     subroutine declaration_accept(this, visitor)
         class(declaration_node), intent(in) :: this

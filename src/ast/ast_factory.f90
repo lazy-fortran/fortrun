@@ -17,6 +17,7 @@ module ast_factory
     public :: push_where, push_where_construct, push_where_construct_with_elsewhere
     public :: push_type_constructor, push_component_access
     public :: push_complex_literal
+    public :: push_allocate, push_deallocate
     public :: build_ast_from_nodes
 
 contains
@@ -725,6 +726,66 @@ contains
         call arena%push(read_stmt, "read_statement", parent_index)
         read_index = arena%size
     end function push_read_statement
+
+    ! Create allocate statement node and add to stack
+    function push_allocate(arena, var_indices, shape_indices, stat_var_index, &
+                           errmsg_var_index, source_expr_index, mold_expr_index, &
+                           line, column, parent_index) result(alloc_index)
+        type(ast_arena_t), intent(inout) :: arena
+        integer, intent(in) :: var_indices(:)
+        integer, intent(in), optional :: shape_indices(:)
+        integer, intent(in), optional :: stat_var_index
+        integer, intent(in), optional :: errmsg_var_index
+        integer, intent(in), optional :: source_expr_index
+        integer, intent(in), optional :: mold_expr_index
+        integer, intent(in), optional :: line, column, parent_index
+        integer :: alloc_index
+        type(allocate_statement_node) :: alloc_stmt
+
+        if (size(var_indices) > 0) then
+            alloc_stmt%var_indices = var_indices
+        end if
+
+        if (present(shape_indices)) then
+            if (size(shape_indices) > 0) then
+                alloc_stmt%shape_indices = shape_indices
+            end if
+        end if
+
+        if (present(stat_var_index)) alloc_stmt%stat_var_index = stat_var_index
+        if (present(errmsg_var_index)) alloc_stmt%errmsg_var_index = errmsg_var_index
+        if (present(source_expr_index)) alloc_stmt%source_expr_index = source_expr_index
+        if (present(mold_expr_index)) alloc_stmt%mold_expr_index = mold_expr_index
+        if (present(line)) alloc_stmt%line = line
+        if (present(column)) alloc_stmt%column = column
+
+        call arena%push(alloc_stmt, "allocate_statement", parent_index)
+        alloc_index = arena%size
+    end function push_allocate
+
+    ! Create deallocate statement node and add to stack
+    function push_deallocate(arena, var_indices, stat_var_index, errmsg_var_index, &
+                             line, column, parent_index) result(dealloc_index)
+        type(ast_arena_t), intent(inout) :: arena
+        integer, intent(in) :: var_indices(:)
+        integer, intent(in), optional :: stat_var_index
+        integer, intent(in), optional :: errmsg_var_index
+        integer, intent(in), optional :: line, column, parent_index
+        integer :: dealloc_index
+        type(deallocate_statement_node) :: dealloc_stmt
+
+        if (size(var_indices) > 0) then
+            dealloc_stmt%var_indices = var_indices
+        end if
+
+        if (present(stat_var_index)) dealloc_stmt%stat_var_index = stat_var_index
+        if (present(errmsg_var_index)) dealloc_stmt%errmsg_var_index = errmsg_var_index
+        if (present(line)) dealloc_stmt%line = line
+        if (present(column)) dealloc_stmt%column = column
+
+        call arena%push(dealloc_stmt, "deallocate_statement", parent_index)
+        dealloc_index = arena%size
+    end function push_deallocate
 
     ! Create function definition node and add to stack
     function push_function_def(arena, name, param_indices, return_type, body_indices, &
