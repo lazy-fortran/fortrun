@@ -2872,42 +2872,43 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
 
         ! Handle all types of print arguments
         if (allocated(node%arg_indices) .and. size(node%arg_indices) > 0) then
-            ! For simplicity, handle single arguments first
-            if (node%arg_indices(1) > 0 .and. node%arg_indices(1) <= arena%size) then
-                select type (arg_node => arena%entries(node%arg_indices(1))%node)
-                type is (literal_node)
-                    if (arg_node%literal_kind == LITERAL_STRING) then
-                        ! Generate global string constant
-                        format_str = trim(arg_node%value)
-                        ! Remove quotes if present
-                        if (len(format_str) >= 2) then
+            ! Loop through all arguments
+            do i = 1, size(node%arg_indices)
+               if (node%arg_indices(i) > 0 .and. node%arg_indices(i) <= arena%size) then
+                    select type (arg_node => arena%entries(node%arg_indices(i))%node)
+                    type is (literal_node)
+                        if (arg_node%literal_kind == LITERAL_STRING) then
+                            ! Generate global string constant
+                            format_str = trim(arg_node%value)
+                            ! Remove quotes if present
+                            if (len(format_str) >= 2) then
                             if (format_str(1:1) == '"' .and. format_str(len(format_str):len(format_str)) == '"') then
                                 format_str = format_str(2:len(format_str) - 1)
                             end if
-                        end if
+                            end if
 
-                        ! Add newline for print *
-                        format_str = format_str//"\n"
+                            ! Add newline for print *
+                            format_str = format_str//"\n"
 
-                        ! Create global string constant
-                        backend%ssa_counter = backend%ssa_counter + 1
-                        str_global = "@str_"//int_to_str(backend%ssa_counter)
+                            ! Create global string constant
+                            backend%ssa_counter = backend%ssa_counter + 1
+                            str_global = "@str_"//int_to_str(backend%ssa_counter)
 
-                        ! Add global declaration
-                        if (.not. allocated(backend%global_declarations)) then
-                            backend%global_declarations = ""
-                        end if
+                            ! Add global declaration
+                            if (.not. allocated(backend%global_declarations)) then
+                                backend%global_declarations = ""
+                            end if
 
-                        ! Create null-terminated string global
-                        block
-                            character(len=:), allocatable :: global_decl
-                            character(len=:), allocatable :: array_repr
-                            integer :: str_len, i
+                            ! Create null-terminated string global
+                            block
+                                character(len=:), allocatable :: global_decl
+                                character(len=:), allocatable :: array_repr
+                                integer :: str_len, i
 
-                            ! Calculate actual string length accounting for escape sequences
-                            str_len = 0
-                            i = 1
-                            do while (i <= len(format_str))
+                                ! Calculate actual string length accounting for escape sequences
+                                str_len = 0
+                                i = 1
+                                do while (i <= len(format_str))
                                 if (i < len(format_str) .and. format_str(i:i) == '\' .and. format_str(i+1:i+1) == 'n') then
                                     str_len = str_len + 1  ! \n counts as 1 character
                                     i = i + 2
@@ -2915,44 +2916,45 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
                                     str_len = str_len + 1
                                     i = i + 1
                                 end if
-                            end do
-                            str_len = str_len + 1  ! +1 for null terminator
+                                end do
+                                str_len = str_len + 1  ! +1 for null terminator
 
                     global_decl = "  llvm.mlir.global private constant "//str_global// &
                           "(dense<["//format_string_to_array(format_str)//", 0]> : "// &
                                           "tensor<"//int_to_str(str_len)//"xi8>) : "// &
-                                          "!llvm.array<"//int_to_str(str_len)//" x i8>"
+                                           "!llvm.array<"//int_to_str(str_len)//" x i8>"
 
    backend%global_declarations = backend%global_declarations//global_decl//new_line('a')
-                        end block
+                            end block
 
-                        ! Generate printf call
-                        format_ptr = backend%next_ssa_value()
+                            ! Generate printf call
+                            format_ptr = backend%next_ssa_value()
           mlir = mlir//indent_str//format_ptr//" = llvm.mlir.addressof "//str_global// &
-                               " : !llvm.ptr"//new_line('a')
+                                   " : !llvm.ptr"//new_line('a')
 
-                        ! Call printf directly with the pointer
-                        backend%ssa_counter = backend%ssa_counter + 1
+                            ! Call printf directly with the pointer
+                            backend%ssa_counter = backend%ssa_counter + 1
                        mlir = mlir//indent_str//"%"//int_to_str(backend%ssa_counter)// &
                                " = llvm.call @printf(" // format_ptr // ") vararg(!llvm.func<i32 (!llvm.ptr, ...)>) : (!llvm.ptr) -> i32" // new_line('a')
-                    else if (arg_node%literal_kind == LITERAL_INTEGER) then
-                        ! Integer literal - generate format string "%d\n" and pass the integer
+                        else if (arg_node%literal_kind == LITERAL_INTEGER) then
+                            ! Integer literal - generate format string "%d\n" and pass the integer
                  call generate_integer_printf(backend, arg_node%value, mlir, indent_str)
-                    else
-                        ! Other literal types - generate placeholder
-                  mlir = indent_str//"// TODO: Print other literal types"//new_line('a')
-                    end if
-                type is (identifier_node)
-                    ! Variable reference - load and print as integer
+                        else
+                            ! Other literal types - generate placeholder
+            mlir = mlir//indent_str//"// TODO: Print other literal types"//new_line('a')
+                        end if
+                    type is (identifier_node)
+                        ! Variable reference - load and print as integer
                call generate_variable_printf(backend, arena, arg_node, mlir, indent_str)
-                type is (binary_op_node)
-                    ! Expression - evaluate and print result
+                    type is (binary_op_node)
+                        ! Expression - evaluate and print result
              call generate_expression_printf(backend, arena, arg_node, mlir, indent_str)
-                class default
-                    ! Other node types - generate placeholder
-                    mlir = indent_str//"// TODO: Print other node types"//new_line('a')
-                end select
-            end if
+                    class default
+                        ! Other node types - generate placeholder
+               mlir = mlir//indent_str//"// TODO: Print other node types"//new_line('a')
+                    end select
+                end if
+            end do
         else
             ! No arguments - just print newline
             mlir = indent_str//"// TODO: Print newline only"//new_line('a')
