@@ -120,15 +120,15 @@ contains
 
         ! Generate do-while loop using control flow dialect
         ! Structure:
-        !   cf.br ^loop_start
+        !   fir.br ^loop_start
         ! ^loop_start:
         !   [body statements]
         !   [condition evaluation]
-        !   cf.cond_br %condition, ^loop_start, ^loop_end
+        !   fir.cond_br %condition, ^loop_start, ^loop_end
         ! ^loop_end:
 
         ! Branch to loop start
-        mlir = mlir//indent_str//"cf.br ^loop_start"//new_line('a')
+        mlir = mlir//indent_str//"fir.br ^loop_start"//new_line('a')
 
         ! Loop start block
         mlir = mlir//indent_str//"^loop_start:"//new_line('a')
@@ -146,7 +146,7 @@ contains
         mlir = mlir//cond_mlir
 
         ! Conditional branch: continue if condition true, exit if false
-        mlir = mlir//indent_str//"  cf.cond_br "//trim(backend%last_ssa_value)//", ^loop_start, ^loop_end"//new_line('a')
+        mlir = mlir//indent_str//"  fir.cond_br "//trim(backend%last_ssa_value)//", ^loop_start, ^loop_end"//new_line('a')
 
         ! Loop end block
         mlir = mlir//indent_str//"^loop_end:"//new_line('a')
@@ -222,9 +222,9 @@ contains
         mlir = mlir//expr_mlir
         expr_ssa = backend%last_ssa_value
 
-        ! HLFIR: Use scf.index_switch for select case
+        ! HLFIR: Use fir.select for select case
         result_ssa = backend%next_ssa_value()
-        mlir = mlir//indent_str//result_ssa//" = scf.index_switch "//expr_ssa//" {"//new_line('a')
+        mlir = mlir//indent_str//result_ssa//" = fir.select "//expr_ssa//" {"//new_line('a')
 
         ! Generate case blocks
         if (allocated(node%case_indices)) then
@@ -279,7 +279,7 @@ contains
                 end do
             end if
 
-            mlir = mlir//indent_str//"  scf.yield"//new_line('a')
+            mlir = mlir//indent_str//"  fir.result"//new_line('a')
             mlir = mlir//indent_str//"}"//new_line('a')
 
         type is (case_default_node)
@@ -293,7 +293,7 @@ contains
                 end do
             end if
 
-            mlir = mlir//indent_str//"  scf.yield"//new_line('a')
+            mlir = mlir//indent_str//"  fir.result"//new_line('a')
             mlir = mlir//indent_str//"}"//new_line('a')
         end select
     end function generate_mlir_case_block
@@ -347,7 +347,7 @@ contains
             end do
         end if
 
-        mlir = mlir//indent_str//"  scf.yield"//new_line('a')
+        mlir = mlir//indent_str//"  fir.result"//new_line('a')
         mlir = mlir//indent_str//"}"//new_line('a')
     end function generate_mlir_case_default
 
@@ -369,9 +369,9 @@ contains
         mlir = mlir//condition_mlir
         condition_ssa = backend%last_ssa_value
 
-        ! HLFIR: Generate scf.if
+        ! HLFIR: Generate fir.if
         result_ssa = backend%next_ssa_value()
-        mlir = mlir//indent_str//result_ssa//" = scf.if "//condition_ssa//" {"//new_line('a')
+        mlir = mlir//indent_str//result_ssa//" = fir.if "//condition_ssa//" {"//new_line('a')
 
         ! Generate then block
         if (allocated(node%then_indices)) then
@@ -381,7 +381,7 @@ contains
             end do
         end if
 
-        mlir = mlir//indent_str//"  scf.yield"//new_line('a')
+        mlir = mlir//indent_str//"  fir.result"//new_line('a')
 
         ! Generate else block if present
         if (allocated(node%else_indices)) then
@@ -392,7 +392,7 @@ contains
                 mlir = mlir//else_mlir
             end do
             
-            mlir = mlir//indent_str//"  scf.yield"//new_line('a')
+            mlir = mlir//indent_str//"  fir.result"//new_line('a')
         end if
 
         mlir = mlir//indent_str//"}"//new_line('a')

@@ -1111,10 +1111,10 @@ function generate_mlir_pointer_assignment(backend, arena, node, indent_str) resu
 
         if (allocated(node%loop_label)) then
   mlir = indent_str//"// Exit from labeled loop: "//trim(node%loop_label)//new_line('a')
-        mlir = mlir//indent_str//"cf.br ^"//trim(node%loop_label)//"_end"//new_line('a')
+        mlir = mlir//indent_str//"fir.br ^"//trim(node%loop_label)//"_end"//new_line('a')
         else
             mlir = indent_str//"// Exit statement"//new_line('a')
-            mlir = mlir//indent_str//"cf.br ^loop_end"//new_line('a')
+            mlir = mlir//indent_str//"fir.br ^loop_end"//new_line('a')
         end if
     end function generate_mlir_exit
 
@@ -1135,10 +1135,10 @@ function generate_mlir_pointer_assignment(backend, arena, node, indent_str) resu
 
         if (allocated(node%loop_label)) then
    mlir = indent_str//"// Cycle to labeled loop: "//trim(node%loop_label)//new_line('a')
-      mlir = mlir//indent_str//"cf.br ^"//trim(node%loop_label)//"_start"//new_line('a')
+      mlir = mlir//indent_str//"fir.br ^"//trim(node%loop_label)//"_start"//new_line('a')
         else
             mlir = indent_str//"// Cycle statement"//new_line('a')
-            mlir = mlir//indent_str//"cf.br ^loop_start"//new_line('a')
+            mlir = mlir//indent_str//"fir.br ^loop_start"//new_line('a')
         end if
     end function generate_mlir_cycle
 
@@ -1396,7 +1396,7 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
        param_list = generate_function_parameter_list(backend, arena, node%param_indices)
 
         ! Generate subroutine declaration (private means it's just a declaration)
-        mlir = indent_str//"func.func private @"//trim(node%name)//"("//trim(param_list)//")"//new_line('a')
+        mlir = indent_str//"fir.func private @"//trim(node%name)//"("//trim(param_list)//")"//new_line('a')
     end function generate_mlir_subroutine_declaration
 
     ! Generate MLIR for module node
@@ -1415,7 +1415,7 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
         ! Generate module scope with proper symbol namespacing
         ! In compile mode, generate actual MLIR symbol table
         if (backend%compile_mode) then
-            ! Use func.func with visibility attributes for module representation
+            ! Use fir.func with visibility attributes for module representation
             mlir = indent_str//"// ======== Fortran Module: "//trim(node%name)//" ========="//new_line('a')
 
             ! Mark the beginning of module scope for symbol table
@@ -1432,7 +1432,7 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
               select type (decl_node => arena%entries(node%declaration_indices(i))%node)
                     type is (declaration_node)
                         ! Generate global variable with module prefix for proper namespacing
-                        mlir = mlir//indent_str//"memref.global @"//trim(node%name)//"_"//trim(decl_node%var_name)//" : "
+                        mlir = mlir//indent_str//"fir.global @"//trim(node%name)//"_"//trim(decl_node%var_name)//" : "
                if (decl_node%is_array .and. allocated(decl_node%dimension_indices)) then
                             mlir = mlir//fortran_array_to_mlir_type(backend%compile_mode, arena, decl_node, indent_str)
                         else
@@ -1511,8 +1511,8 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
                     resolved_symbols = backend%resolve_module_symbols(node%module_name, .true., only_strings)
 
                     ! Add declarations to global declarations instead of inline for proper MLIR structure
-                    if (index(resolved_symbols, "func.func private") > 0 .or. &
-                        index(resolved_symbols, "llvm.mlir.global external") > 0) then
+                    if (index(resolved_symbols, "fir.func private") > 0 .or. &
+                        index(resolved_symbols, "fir.global external") > 0) then
              backend%global_declarations = backend%global_declarations//resolved_symbols
         mlir = mlir//indent_str//"// External symbols from "//trim(node%module_name)// &
                                " declared at module level"//new_line('a')
@@ -1538,7 +1538,7 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
                 ! Generate explicit symbol imports for "only" clause
                 do i = 1, size(node%only_list)
                     ! Generate external function/variable declarations
-                    mlir = mlir//indent_str//"func.func private @"//trim(node%module_name)//"_"//trim(node%only_list(i)%s)
+                    mlir = mlir//indent_str//"fir.func private @"//trim(node%module_name)//"_"//trim(node%only_list(i)%s)
                     mlir = mlir//"() -> i32"//new_line('a')
                 end do
             else
@@ -1651,16 +1651,16 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
                     ! Generate specific symbol imports for only clause (module level)
                     ! Use function declarations for external symbols
                     symbol_declarations = symbol_declarations// &
-                                         "  func.func private @"//trim(only_list(i))// &
+                                         "  fir.func private @"//trim(only_list(i))// &
                                           "() -> i32"//new_line('a')
                 end do
             else
                 ! Import common iso_fortran_env symbols (module level)
                 ! Use function declarations for external symbols
                 symbol_declarations = symbol_declarations// &
-                          "  func.func private @output_unit() -> i32"//new_line('a')// &
-                           "  func.func private @error_unit() -> i32"//new_line('a')// &
-                               "  func.func private @input_unit() -> i32"//new_line('a')
+                          "  fir.func private @output_unit() -> i32"//new_line('a')// &
+                           "  fir.func private @error_unit() -> i32"//new_line('a')// &
+                               "  fir.func private @input_unit() -> i32"//new_line('a')
             end if
 
         case ("iso_c_binding")
@@ -1670,16 +1670,16 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
             if (has_only .and. present(only_list)) then
                 do i = 1, size(only_list)
                     symbol_declarations = symbol_declarations// &
-                                         "  func.func private @"//trim(only_list(i))// &
+                                         "  fir.func private @"//trim(only_list(i))// &
                                           "() -> i32"//new_line('a')
                 end do
             else
                 ! Import common C binding types and constants (module level)
                 ! Use function declarations for external symbols
                 symbol_declarations = symbol_declarations// &
-                                "  func.func private @c_int() -> i32"//new_line('a')// &
-                                "  func.func private @c_char() -> i8"//new_line('a')// &
-                               "  func.func private @c_null_char() -> i8"//new_line('a')
+                                "  fir.func private @c_int() -> i32"//new_line('a')// &
+                                "  fir.func private @c_char() -> i8"//new_line('a')// &
+                               "  fir.func private @c_null_char() -> i8"//new_line('a')
             end if
 
         case default
@@ -1693,7 +1693,7 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
                     ! Generate module-level function declarations
                     ! These should be placed at module level, not inside functions
                     symbol_declarations = symbol_declarations// &
-                 "  func.func private @"//trim(module_name)//"."//trim(only_list(i))// &
+                 "  fir.func private @"//trim(module_name)//"."//trim(only_list(i))// &
                                           "() -> i32"//new_line('a')
                 end do
             else
@@ -1743,23 +1743,23 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
             character(len=:), allocatable :: global_decl
             integer :: str_len_val
             str_len_val = len(clean_value) + 1  ! +1 for null terminator
-            global_decl = "  llvm.mlir.global private constant "//str_global// &
+            global_decl = "  fir.global private constant "//str_global// &
                          "(dense<["//format_string_to_array(clean_value)//", 0]> : "// &
                           "tensor<"//int_to_str(str_len_val)//"xi8>) : "// &
-                          "!llvm.array<"//int_to_str(str_len_val)//" x i8>"
+                          "!fir.array<"//int_to_str(str_len_val)//" x i8>"
    backend%global_declarations = backend%global_declarations//global_decl//new_line('a')
         end block
 
         ! Generate string pointer and length
-        mlir = mlir//indent_str//str_ptr//" = llvm.mlir.addressof "//str_global// &
-               " : !llvm.ptr"//new_line('a')
-        mlir = mlir//indent_str//str_len//" = arith.constant "// &
+        mlir = mlir//indent_str//str_ptr//" = fir.address_of "//str_global// &
+               " : !fir.ref<!fir.array<? x i8>>"//new_line('a')
+        mlir = mlir//indent_str//str_len//" = fir.constant "// &
                int_to_str(len(clean_value))//" : i64"//new_line('a')
 
         ! Output string using runtime
-        mlir = mlir//indent_str//result_var//" = func.call @_FortranAioOutputAscii("// &
+        mlir = mlir//indent_str//result_var//" = fir.call @_FortranAioOutputAscii("// &
                cookie_var//", "//str_ptr//", "//str_len// &
-               ") : (!llvm.ptr, !llvm.ptr, i64) -> i1"//new_line('a')
+               ") : (!fir.ref<none>, !fir.ref<!fir.array<? x i8>>, i64) -> i1"//new_line('a')
     end subroutine generate_string_runtime_output
 
 subroutine generate_integer_runtime_output(backend, value, cookie_var, mlir, indent_str)
@@ -1772,11 +1772,11 @@ subroutine generate_integer_runtime_output(backend, value, cookie_var, mlir, ind
         result_var = backend%next_ssa_value()
 
         ! Generate integer constant
-        mlir = mlir//indent_str//const_var//" = arith.constant "//trim(value)//" : i32"//new_line('a')
+        mlir = mlir//indent_str//const_var//" = fir.constant "//trim(value)//" : i32"//new_line('a')
 
         ! Output integer using runtime
-    mlir = mlir//indent_str//result_var//" = func.call @_FortranAioOutputInteger32("// &
-               cookie_var//", "//const_var//") : (!llvm.ptr, i32) -> i1"//new_line('a')
+    mlir = mlir//indent_str//result_var//" = fir.call @_FortranAioOutputInteger32("// &
+               cookie_var//", "//const_var//") : (!fir.ref<none>, i32) -> i1"//new_line('a')
     end subroutine generate_integer_runtime_output
 
    subroutine generate_real_runtime_output(backend, value, cookie_var, mlir, indent_str)
@@ -1789,11 +1789,11 @@ subroutine generate_integer_runtime_output(backend, value, cookie_var, mlir, ind
         result_var = backend%next_ssa_value()
 
         ! Generate real constant
-        mlir = mlir//indent_str//const_var//" = arith.constant "//trim(value)//" : f32"//new_line('a')
+        mlir = mlir//indent_str//const_var//" = fir.constant "//trim(value)//" : f32"//new_line('a')
 
         ! Output real using runtime
-       mlir = mlir//indent_str//result_var//" = func.call @_FortranAioOutputReal32("// &
-               cookie_var//", "//const_var//") : (!llvm.ptr, f32) -> i1"//new_line('a')
+       mlir = mlir//indent_str//result_var//" = fir.call @_FortranAioOutputReal32("// &
+               cookie_var//", "//const_var//") : (!fir.ref<none>, f32) -> i1"//new_line('a')
     end subroutine generate_real_runtime_output
 
 subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, indent_str)
@@ -1807,14 +1807,14 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
 
         ! Generate logical constant (convert to i1)
         if (trim(value) == ".true." .or. trim(value) == "T") then
-        mlir = mlir//indent_str//const_var//" = arith.constant true : i1"//new_line('a')
+        mlir = mlir//indent_str//const_var//" = fir.constant true : i1"//new_line('a')
         else
-       mlir = mlir//indent_str//const_var//" = arith.constant false : i1"//new_line('a')
+       mlir = mlir//indent_str//const_var//" = fir.constant false : i1"//new_line('a')
         end if
 
         ! Output logical using runtime
-      mlir = mlir//indent_str//result_var//" = func.call @_FortranAioOutputLogical("// &
-               cookie_var//", "//const_var//") : (!llvm.ptr, i1) -> i1"//new_line('a')
+      mlir = mlir//indent_str//result_var//" = fir.call @_FortranAioOutputLogical("// &
+               cookie_var//", "//const_var//") : (!fir.ref<none>, i1) -> i1"//new_line('a')
     end subroutine generate_logical_runtime_output
 
     subroutine generate_variable_runtime_output(backend, arena, node, cookie_var, mlir, indent_str)
@@ -1833,13 +1833,13 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
         result_var = backend%next_ssa_value()
 
         ! Create index and load variable
-        mlir = mlir//indent_str//zero_var//" = arith.constant 0 : index"//new_line('a')
-        mlir = mlir//indent_str//load_var//" = memref.load %"//trim(node%name)// &
-               "["//zero_var//"] : memref<1xi32>"//new_line('a')
+        mlir = mlir//indent_str//zero_var//" = fir.constant 0 : index"//new_line('a')
+        mlir = mlir//indent_str//load_var//" = fir.load %"//trim(node%name)// &
+               " : !fir.ref<i32>"//new_line('a')
 
         ! Output using runtime
-    mlir = mlir//indent_str//result_var//" = func.call @_FortranAioOutputInteger32("// &
-               cookie_var//", "//load_var//") : (!llvm.ptr, i32) -> i1"//new_line('a')
+    mlir = mlir//indent_str//result_var//" = fir.call @_FortranAioOutputInteger32("// &
+               cookie_var//", "//load_var//") : (!fir.ref<none>, i32) -> i1"//new_line('a')
     end subroutine generate_variable_runtime_output
 
     subroutine generate_expression_runtime_output(backend, arena, node, cookie_var, mlir, indent_str)
@@ -1855,11 +1855,11 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
         result_var = backend%next_ssa_value()
 
         ! Generate a simple constant for expressions (temporary implementation)
-        mlir = mlir//indent_str//expr_var//" = arith.constant 42 : i32"//new_line('a')
+        mlir = mlir//indent_str//expr_var//" = fir.constant 42 : i32"//new_line('a')
 
         ! Output using runtime
-    mlir = mlir//indent_str//result_var//" = func.call @_FortranAioOutputInteger32("// &
-               cookie_var//", "//expr_var//") : (!llvm.ptr, i32) -> i1"//new_line('a')
+    mlir = mlir//indent_str//result_var//" = fir.call @_FortranAioOutputInteger32("// &
+               cookie_var//", "//expr_var//") : (!fir.ref<none>, i32) -> i1"//new_line('a')
     end subroutine generate_expression_runtime_output
 
     ! Generate runtime output for function calls
@@ -1885,16 +1885,16 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
             block
                 character(len=:), allocatable :: output_result
                 output_result = backend%next_ssa_value()
-   mlir = mlir//indent_str//output_result//" = func.call @_FortranAioOutputLogical("// &
-                cookie_var//", "//result_var//") : (!llvm.ptr, i1) -> i1"//new_line('a')
+   mlir = mlir//indent_str//output_result//" = fir.call @_FortranAioOutputLogical("// &
+                cookie_var//", "//result_var//") : (!fir.ref<none>, i1) -> i1"//new_line('a')
             end block
         case default
             ! Default to integer output for unknown functions
             block
                 character(len=:), allocatable :: output_result
                 output_result = backend%next_ssa_value()
- mlir = mlir//indent_str//output_result//" = func.call @_FortranAioOutputInteger32("// &
-               cookie_var//", "//result_var//") : (!llvm.ptr, i32) -> i1"//new_line('a')
+ mlir = mlir//indent_str//output_result//" = fir.call @_FortranAioOutputInteger32("// &
+               cookie_var//", "//result_var//") : (!fir.ref<none>, i32) -> i1"//new_line('a')
             end block
         end select
     end subroutine generate_call_runtime_output
@@ -2165,8 +2165,8 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
         value_ssa = backend%last_ssa_value
 
         ! Generate subroutine call to the overloaded assignment with proper arguments
-        mlir = mlir//indent_str//"call @"//trim(resolved_name)//"("//trim(target_ssa)//", "//trim(value_ssa)// &
-               ") : (!llvm.ptr, !llvm.ptr) -> ()"//new_line('a')
+        mlir = mlir//indent_str//"fir.call @"//trim(resolved_name)//"("//trim(target_ssa)//", "//trim(value_ssa)// &
+               ") : (!fir.ref<none>, !fir.ref<none>) -> ()"//new_line('a')
     end function generate_mlir_assignment_overload_call
 
     ! Resolve operator procedure (simplified version)
