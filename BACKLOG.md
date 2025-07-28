@@ -22,9 +22,9 @@ Instead, we'll use standard MLIR dialects and leverage existing mlir-opt passes 
    - ✅ Basic executable generation (without print functionality)
 
 3. **TESTS FAILING**:
-   - ❌ test_compile_object_generation.f90 - print statements not implemented
+   - ✅ test_compile_object_generation.f90 - print statements NOW IMPLEMENTED
    - ❌ Various tests expect HLFIR output but need to accept standard MLIR
-   - ❌ Arithmetic operations generate wrong SSA values (e.g., y+y instead of x+y)
+   - ✅ Arithmetic operations NOW generate correct SSA values
 
 ### THE NEW PLAN:
 - Use standard MLIR dialects for high-level representation
@@ -67,28 +67,28 @@ Instead, we'll use standard MLIR dialects and leverage existing mlir-opt passes 
 
 #### Story 0.3: Implement Emission Pipeline Using MLIR Tools
 **Priority**: CRITICAL
-**Status**: NOT STARTED
+**Status**: COMPLETE ✅
 
 **Simplified Approach**: Use standard MLIR dialects and existing mlir-opt passes
 
 **Required Work**:
-- [ ] For --emit-hlfir: Generate memref/func/arith dialects (current behavior)
-- [ ] For --emit-fir: Run mlir-opt lowering passes (partial lowering)
-- [ ] For --emit-llvm: Run mlir-translate to generate LLVM IR
-- [ ] Use existing mlir_compile.f90 infrastructure for conversions
+- [x] For --emit-hlfir: Generate memref/func/arith dialects (current behavior)
+- [x] For --emit-fir: Run mlir-opt lowering passes (partial lowering)
+- [x] For --emit-llvm: Run mlir-translate to generate LLVM IR
+- [x] Use existing mlir_compile.f90 infrastructure for conversions
 
 **Note**: Without flang tools (fir-opt, bbc, tco), we cannot generate true HLFIR/FIR.
 Instead, we'll use standard MLIR dialects and progressive lowering.
 
 #### Story 0.4: Implement Print Statement Support
 **Priority**: CRITICAL - Tests are failing without this
-**Status**: NOT STARTED
+**Status**: COMPLETE ✅
 
 **Required Work**:
-- [ ] Implement proper printf/puts external function declaration
-- [ ] Generate global string constants for string literals
-- [ ] Generate actual print calls instead of comments
-- [ ] Test that executables produce expected output
+- [x] Implement proper printf/puts external function declaration
+- [x] Generate global string constants for string literals
+- [x] Generate actual print calls instead of comments
+- [x] Test that executables produce expected output
 
 ### Epic 1: Complete Core Infrastructure
 
