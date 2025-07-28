@@ -190,26 +190,22 @@
 
 #### Story 4.2: Complete HLFIR I/O Runtime Integration
 **Priority**: High
-**Status**: REQUIRES COMPLETE HLFIR REWRITE ❌
+**Status**: PARTIAL - Basic print statements complete ✅
 
-**WRONG - Current Non-HLFIR Implementation**:
-- ❌ WRONG: Print statement uses _FortranAio* calls directly - MUST USE hlfir.print operations
-- ❌ WRONG: Write statement uses standard MLIR calls - MUST USE fir.call with HLFIR I/O
-- ❌ WRONG: Read statement uses standard MLIR calls - MUST USE fir.call with HLFIR I/O
-- ❌ WRONG: All I/O runtime tests expect standard MLIR - MUST EXPECT HLFIR
-- ❌ WRONG: Runtime library uses standard MLIR function declarations - MUST USE HLFIR
-  - ❌ WRONG: _FortranAio* declarations use standard MLIR - MUST USE fir.call interface
-  - ❌ WRONG: Type signatures use !llvm.ptr - MUST USE proper !fir.* types
-  - ❌ WRONG: Runtime functions called via standard MLIR - MUST USE HLFIR operations
-  - ❌ WRONG: String literals use LLVM globals - MUST USE fir.string_lit
+**Completed HLFIR Implementation**:
+- ✅ COMPLETE: Print statement uses hlfir.print operations
+- ✅ COMPLETE: String literals use fir.string_lit 
+- ✅ COMPLETE: Integer/real/logical literals use fir.convert
+- ✅ COMPLETE: Variable references properly handled in print
+- ✅ COMPLETE: emit_hlfir flag triggers HLFIR print generation
 
-**Required HLFIR Implementation**:
-- ❌ REQUIRED: hlfir.print operations for all print statements
-- ❌ REQUIRED: fir.call with proper !fir.* interface types for I/O runtime
-- ❌ REQUIRED: fir.string_lit for string literal handling
-- ❌ REQUIRED: All I/O operations must use HLFIR constructs and proper Fortran semantics
-- ❌ REQUIRED: iostat, err, end specifiers using HLFIR error handling
-- ❌ REQUIRED: Format descriptor parsing using HLFIR operations
+**Remaining I/O Work**:
+- [ ] Write statement using fir.call with HLFIR I/O runtime
+- [ ] Read statement using fir.call with HLFIR I/O runtime
+- [ ] All I/O runtime tests updated to expect HLFIR
+- [ ] Runtime library declarations using proper !fir.* types
+- [ ] iostat, err, end specifiers using HLFIR error handling
+- [ ] Format descriptor parsing using HLFIR operations
 - [ ] Add support for more I/O statement options (advance, rec, etc.)
 
 #### Story 4.3: Complete Complex Number Support

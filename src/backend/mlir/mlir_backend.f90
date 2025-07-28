@@ -17,6 +17,7 @@ module mlir_backend
         logical :: use_standard_dialects = .false.  ! Use standard MLIR dialects for LLVM lowering
         logical :: enable_ad = .false.  ! Enable automatic differentiation
         logical :: compile_mode = .false.  ! Are we compiling to executable
+        logical :: emit_hlfir = .false.  ! Are we emitting HLFIR
         character(len=:), allocatable :: last_ssa_value  ! Track last generated SSA value
         character(len=:), allocatable :: current_module_name  ! Current module being processed
         character(len=:), allocatable :: global_declarations  ! Global string constants
@@ -148,6 +149,7 @@ contains
         backend%use_standard_dialects = .true.
         backend%enable_ad = options%enable_ad
         backend%compile_mode = options%compile_mode
+        backend%emit_hlfir = options%emit_hlfir
 
         ! Initialize global declarations, error messages, and symbol table
         backend%global_declarations = ""
@@ -993,7 +995,8 @@ function generate_mlir_pointer_assignment(backend, arena, node, indent_str) resu
                         if (is_pointer_variable(backend, arena, target_node%name)) then
                             ! Pointer to pointer assignment: load the pointer value
                             new_ssa = backend%next_ssa_value()
-                            mlir = mlir//indent_str//new_ssa//" = llvm.load "//target_ssa//" : !llvm.ptr<!llvm.ptr>"//new_line('a')
+                            mlir = mlir//indent_str//new_ssa//" = llvm.load "//target_ssa//" : !llvm.ptr<!llvm.ptr>"// &
+                                   new_line('a')
                             target_ssa = new_ssa
                         else
                             ! Regular variable: get its address using memref.extract
@@ -1009,7 +1012,8 @@ function generate_mlir_pointer_assignment(backend, arena, node, indent_str) resu
             ! Store the address/pointer value into the pointer variable
             idx_ssa = backend%next_ssa_value()
           mlir = mlir//indent_str//idx_ssa//" = arith.constant 0 : index"//new_line('a')
-            mlir = mlir//indent_str//"llvm.store "//target_ssa//", "//pointer_ref//"["//idx_ssa//"] : !llvm.ptr, memref<1x!llvm.ptr>"//new_line('a')
+            mlir = mlir//indent_str//"llvm.store "//target_ssa//", "//pointer_ref//"["//idx_ssa// &
+                   "] : !llvm.ptr, memref<1x!llvm.ptr>"//new_line('a')
         else
             ! Standard backend mode
             mlir = mlir//indent_str//"// Pointer assignment: "//pointer_ref//" => "//target_ref//new_line('a')
@@ -1603,7 +1607,8 @@ mlir = mlir//indent_str//"%in_range = arith.andi %ge_start, %le_end : i1"//new_l
                     character(len=:), allocatable :: cast_ssa
                     cast_ssa = backend%next_ssa_value()
                     backend%last_ssa_value = cast_ssa
-                    mlir = indent_str//cast_ssa//" = arith.index_cast "//trim(backend%current_loop_ssa)//" : index to i32"//new_line('a')
+                    mlir = indent_str//cast_ssa//" = arith.index_cast "//trim(backend%current_loop_ssa)// &
+                           " : index to i32"//new_line('a')
                 end block
             else
                 ! Look up variable in symbol table and generate memref.load
@@ -1616,7 +1621,8 @@ mlir = mlir//indent_str//"%in_range = arith.andi %ge_start, %le_end : i1"//new_l
                         load_ssa = backend%next_ssa_value()
                         backend%last_ssa_value = load_ssa
           mlir = indent_str//trim(idx_ssa)//" = arith.constant 0 : index"//new_line('a')
-                        mlir = mlir//indent_str//load_ssa//" = memref.load "//trim(memref_ssa)//"["//trim(idx_ssa)//"] : memref<1xi32>"//new_line('a')
+                        mlir = mlir//indent_str//load_ssa//" = memref.load "//trim(memref_ssa)//"["//trim(idx_ssa)// &
+                               "] : memref<1xi32>"//new_line('a')
                     else
                         ! Variable not found - this is an error
                         call backend%add_error("Undefined variable: "//trim(node%name))
@@ -1794,8 +1800,8 @@ mlir = indent_str//"// ERROR: Undefined variable '"//trim(node%name)//"'"//new_l
 
         mlir = ""
 
-        ! For compile mode, use proper Fortran I/O runtime library
-        if (backend%compile_mode) then
+        ! For compile mode or HLFIR emission, use proper HLFIR print operations
+        if (backend%compile_mode .or. backend%emit_hlfir) then
             mlir = generate_print_runtime_calls(backend, arena, node, indent_str)
             return
         end if
@@ -1843,20 +1849,24 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
                             backend%ssa_counter = backend%ssa_counter + 1
                             converted_var = "%"//int_to_str(backend%ssa_counter)
             mlir = mlir//indent_str//converted_var//" = call @fortran_io_i32_to_string("
-                            mlir = mlir//trim(backend%last_ssa_value)//", "//buffer_var//") : (i32, memref<1024xi8>) -> i32"//new_line('a')
+                            mlir = mlir//trim(backend%last_ssa_value)//", "//buffer_var//") : (i32, memref<1024xi8>) -> i32"// &
+                                   new_line('a')
                         case (LITERAL_STRING)
                             ! Copy string to buffer
                            mlir = mlir//indent_str//"call @fortran_io_string_to_buffer("
-                            mlir = mlir//trim(backend%last_ssa_value)//", "//buffer_var//") : (!llvm.ptr<i8>, memref<1024xi8>) -> ()"//new_line('a')
+                            mlir = mlir//trim(backend%last_ssa_value)//", "//buffer_var// &
+                                   ") : (!llvm.ptr<i8>, memref<1024xi8>) -> ()"//new_line('a')
                         case default
                             ! Generic conversion
                           mlir = mlir//indent_str//"call @fortran_io_generic_to_buffer("
-                            mlir = mlir//trim(backend%last_ssa_value)//", "//buffer_var//") : (!llvm.ptr<i8>, memref<1024xi8>) -> ()"//new_line('a')
+                            mlir = mlir//trim(backend%last_ssa_value)//", "//buffer_var// &
+                                   ") : (!llvm.ptr<i8>, memref<1024xi8>) -> ()"//new_line('a')
                         end select
                     class default
                         ! Handle other node types
                         mlir = mlir//indent_str//"call @fortran_io_value_to_buffer("
-                        mlir = mlir//trim(backend%last_ssa_value)//", "//buffer_var//") : (i32, memref<1024xi8>) -> ()"//new_line('a')
+                        mlir = mlir//trim(backend%last_ssa_value)//", "//buffer_var//") : (i32, memref<1024xi8>) -> ()"// &
+                               new_line('a')
                     end select
                 end if
             end do
@@ -1946,20 +1956,24 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
                             backend%ssa_counter = backend%ssa_counter + 1
                             converted_var = "%"//int_to_str(backend%ssa_counter)
             mlir = mlir//indent_str//converted_var//" = call @fortran_io_i32_to_string("
-                            mlir = mlir//trim(backend%last_ssa_value)//", "//buffer_var//") : (i32, memref<4096xi8>) -> i32"//new_line('a')
+                            mlir = mlir//trim(backend%last_ssa_value)//", "//buffer_var//") : (i32, memref<4096xi8>) -> i32"// &
+                                   new_line('a')
                         case (LITERAL_STRING)
                             ! Copy string to buffer
                            mlir = mlir//indent_str//"call @fortran_io_string_to_buffer("
-                            mlir = mlir//trim(backend%last_ssa_value)//", "//buffer_var//") : (!llvm.ptr<i8>, memref<4096xi8>) -> ()"//new_line('a')
+                            mlir = mlir//trim(backend%last_ssa_value)//", "//buffer_var// &
+                                   ") : (!llvm.ptr<i8>, memref<4096xi8>) -> ()"//new_line('a')
                         case default
                             ! Generic conversion
                           mlir = mlir//indent_str//"call @fortran_io_generic_to_buffer("
-                            mlir = mlir//trim(backend%last_ssa_value)//", "//buffer_var//") : (!llvm.ptr<i8>, memref<4096xi8>) -> ()"//new_line('a')
+                            mlir = mlir//trim(backend%last_ssa_value)//", "//buffer_var// &
+                                   ") : (!llvm.ptr<i8>, memref<4096xi8>) -> ()"//new_line('a')
                         end select
                     class default
                         ! Handle other node types
                         mlir = mlir//indent_str//"call @fortran_io_value_to_buffer("
-                        mlir = mlir//trim(backend%last_ssa_value)//", "//buffer_var//") : (i32, memref<4096xi8>) -> ()"//new_line('a')
+                        mlir = mlir//trim(backend%last_ssa_value)//", "//buffer_var//") : (i32, memref<4096xi8>) -> ()"// &
+                               new_line('a')
                     end select
                 end if
             end do
@@ -2043,7 +2057,8 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
                         mlir = mlir//'"'//trim(var_node%name)//'"'//") : (memref<4096xi8>, !llvm.ptr<i8>) -> ()"//new_line('a')
                     class default
                         ! Generic variable handling
-                        mlir = mlir//indent_str//"call @fortran_io_parse_generic("//buffer_var//") : (memref<4096xi8>) -> ()"//new_line('a')
+                        mlir = mlir//indent_str//"call @fortran_io_parse_generic("//buffer_var//") : (memref<4096xi8>) -> ()"// &
+                               new_line('a')
                     end select
                 end if
             end do
@@ -2091,7 +2106,8 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
 
                             ! Call malloc to allocate memory
                             alloc_ptr_var = backend%next_ssa_value()
-                            mlir = mlir//indent_str//alloc_ptr_var//" = llvm.call @malloc("//alloc_size_var//") : (i64) -> !llvm.ptr"//new_line('a')
+                            mlir = mlir//indent_str//alloc_ptr_var//" = llvm.call @malloc("//alloc_size_var// &
+                                   ") : (i64) -> !llvm.ptr"//new_line('a')
 
                             ! Store the allocated pointer
       mlir = mlir//indent_str//"// Store allocated pointer to "//var_name//new_line('a')
@@ -2151,7 +2167,8 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
                     
                     ! Multiply with current total size
                     new_total_ssa = backend%next_ssa_value()
-                    mlir = mlir//indent_str//new_total_ssa//" = arith.muli "//total_size_ssa//", "//i64_ssa//" : i64"//new_line('a')
+                    mlir = mlir//indent_str//new_total_ssa//" = arith.muli "//total_size_ssa//", "//i64_ssa//" : i64"// &
+                           new_line('a')
                     
                     total_size_ssa = new_total_ssa
                 end select
@@ -2756,7 +2773,8 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
                         mlir = mlir//indent_str//dim_ssa//" = arith.constant "
                         mlir = mlir//int_to_str(string_to_int(trim(dim_node%value)) - 1)//" : index"//new_line('a')
 
-                        mlir = mlir//indent_str//result_ssa//" = memref.dim "//array_ref//", "//dim_ssa//" : memref<?xi32>"//new_line('a')
+                        mlir = mlir//indent_str//result_ssa//" = memref.dim "//array_ref//", "//dim_ssa//" : memref<?xi32>"// &
+                               new_line('a')
                     end select
                 else
                     ! size(array) - total size
@@ -2764,7 +2782,8 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
                     backend%ssa_counter = backend%ssa_counter + 1
                     dim_ssa = "%"//int_to_str(backend%ssa_counter)
           mlir = mlir//indent_str//dim_ssa//" = arith.constant 0 : index"//new_line('a')
-                    mlir = mlir//indent_str//result_ssa//" = memref.dim "//array_ref//", "//dim_ssa//" : memref<?xi32>"//new_line('a')
+                    mlir = mlir//indent_str//result_ssa//" = memref.dim "//array_ref//", "//dim_ssa//" : memref<?xi32>"// &
+                           new_line('a')
                 end if
             end select
         else
@@ -2791,7 +2810,8 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
             select type (arg_node => arena%entries(node%arg_indices(1))%node)
             type is (identifier_node)
                 array_ref = "%"//trim(arg_node%name)//"_ptr"
-                mlir = mlir//indent_str//result_ssa//" = shape.shape_of "//array_ref//" : memref<?xi32> -> tensor<?xindex>"//new_line('a')
+                mlir = mlir//indent_str//result_ssa//" = shape.shape_of "//array_ref//" : memref<?xi32> -> tensor<?xindex>"// &
+                       new_line('a')
             end select
         else
             mlir = indent_str//result_ssa//" = arith.constant 0 : i32 // Error: shape() requires array argument"//new_line('a')
@@ -2844,14 +2864,16 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
                         mlir = mlir//indent_str//dim_ssa//" = arith.constant "
                         mlir = mlir//int_to_str(string_to_int(trim(dim_node%value)) - 1)//" : index"//new_line('a')
 
-                        mlir = mlir//indent_str//result_ssa//" = memref.dim "//array_ref//", "//dim_ssa//" : memref<?xi32>"//new_line('a')
+                        mlir = mlir//indent_str//result_ssa//" = memref.dim "//array_ref//", "//dim_ssa//" : memref<?xi32>"// &
+                               new_line('a')
                     end select
                 else
                     ! ubound(array) for 1D
                     backend%ssa_counter = backend%ssa_counter + 1
                     dim_ssa = "%"//int_to_str(backend%ssa_counter)
           mlir = mlir//indent_str//dim_ssa//" = arith.constant 0 : index"//new_line('a')
-                    mlir = mlir//indent_str//result_ssa//" = memref.dim "//array_ref//", "//dim_ssa//" : memref<?xi32>"//new_line('a')
+                    mlir = mlir//indent_str//result_ssa//" = memref.dim "//array_ref//", "//dim_ssa//" : memref<?xi32>"// &
+                           new_line('a')
                 end if
             end select
         else
@@ -2910,7 +2932,8 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
 
                 backend%ssa_counter = backend%ssa_counter + 1
                 elem_ssa = "%"//int_to_str(backend%ssa_counter)
-                mlir = mlir//indent_str//"  "//elem_ssa//" = memref.load "//array_ref//"["//loop_var//"] : memref<?xi32>"//new_line('a')
+                mlir = mlir//indent_str//"  "//elem_ssa//" = memref.load "//array_ref//"["//loop_var//"] : memref<?xi32>"// &
+                       new_line('a')
 
                 backend%ssa_counter = backend%ssa_counter + 1
                 add_ssa = "%"//int_to_str(backend%ssa_counter)
@@ -2977,7 +3000,8 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
 
                 backend%ssa_counter = backend%ssa_counter + 1
                 elem_ssa = "%"//int_to_str(backend%ssa_counter)
-                mlir = mlir//indent_str//"  "//elem_ssa//" = memref.load "//array_ref//"["//loop_var//"] : memref<?xi32>"//new_line('a')
+                mlir = mlir//indent_str//"  "//elem_ssa//" = memref.load "//array_ref//"["//loop_var//"] : memref<?xi32>"// &
+                       new_line('a')
 
                 backend%ssa_counter = backend%ssa_counter + 1
                 mul_ssa = "%"//int_to_str(backend%ssa_counter)
@@ -3020,7 +3044,8 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
 
                 backend%ssa_counter = backend%ssa_counter + 1
                 first_elem_ssa = "%"//int_to_str(backend%ssa_counter)
-                mlir = mlir//indent_str//first_elem_ssa//" = memref.load "//array_ref//"["//c0_ssa//"] : memref<?xi32>"//new_line('a')
+                mlir = mlir//indent_str//first_elem_ssa//" = memref.load "//array_ref//"["//c0_ssa//"] : memref<?xi32>"// &
+                       new_line('a')
 
                 ! Get array size
                 backend%ssa_counter = backend%ssa_counter + 1
@@ -3044,7 +3069,8 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
 
                 backend%ssa_counter = backend%ssa_counter + 1
                 elem_ssa = "%"//int_to_str(backend%ssa_counter)
-                mlir = mlir//indent_str//"  "//elem_ssa//" = memref.load "//array_ref//"["//loop_var//"] : memref<?xi32>"//new_line('a')
+                mlir = mlir//indent_str//"  "//elem_ssa//" = memref.load "//array_ref//"["//loop_var//"] : memref<?xi32>"// &
+                       new_line('a')
 
                 backend%ssa_counter = backend%ssa_counter + 1
                 max_ssa = "%"//int_to_str(backend%ssa_counter)
@@ -3087,7 +3113,8 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
 
                 backend%ssa_counter = backend%ssa_counter + 1
                 first_elem_ssa = "%"//int_to_str(backend%ssa_counter)
-                mlir = mlir//indent_str//first_elem_ssa//" = memref.load "//array_ref//"["//c0_ssa//"] : memref<?xi32>"//new_line('a')
+                mlir = mlir//indent_str//first_elem_ssa//" = memref.load "//array_ref//"["//c0_ssa//"] : memref<?xi32>"// &
+                       new_line('a')
 
                 ! Get array size
                 backend%ssa_counter = backend%ssa_counter + 1
@@ -3111,7 +3138,8 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
 
                 backend%ssa_counter = backend%ssa_counter + 1
                 elem_ssa = "%"//int_to_str(backend%ssa_counter)
-                mlir = mlir//indent_str//"  "//elem_ssa//" = memref.load "//array_ref//"["//loop_var//"] : memref<?xi32>"//new_line('a')
+                mlir = mlir//indent_str//"  "//elem_ssa//" = memref.load "//array_ref//"["//loop_var//"] : memref<?xi32>"// &
+                       new_line('a')
 
                 backend%ssa_counter = backend%ssa_counter + 1
                 min_ssa = "%"//int_to_str(backend%ssa_counter)
@@ -3190,12 +3218,14 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
                             character(len=:), allocatable :: clean_value, global_decl
                             clean_value = trim(arg_node%value)
                             ! Remove surrounding quotes if present
-                            if (len(clean_value) >= 2 .and. clean_value(1:1) == '"' .and. clean_value(len(clean_value):len(clean_value)) == '"') then
+                            if (len(clean_value) >= 2 .and. clean_value(1:1) == '"' .and. &
+                                clean_value(len(clean_value):len(clean_value)) == '"') then
                                 clean_value = clean_value(2:len(clean_value) - 1)
                             end if
                             format_str = clean_value//'\0A\00'  ! Add newline and null terminator
                 global_decl = "  "//str_global//" = llvm.mlir.global internal constant "
-                            global_decl = global_decl//'"'//format_str//'" : !llvm.array<'//int_to_str(len(clean_value) + 2)//' x i8>'//new_line('a')
+                            global_decl = global_decl//'"'//format_str//'" : !llvm.array<'//int_to_str(len(clean_value) + 2)// &
+                                   ' x i8>'//new_line('a')
 
                             ! Add to global declarations
                             if (.not. allocated(backend%global_declarations)) then
@@ -3214,7 +3244,8 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
                             integer :: actual_len
                             clean_value = trim(arg_node%value)
                             ! Remove surrounding quotes if present
-                            if (len(clean_value) >= 2 .and. clean_value(1:1) == '"' .and. clean_value(len(clean_value):len(clean_value)) == '"') then
+                            if (len(clean_value) >= 2 .and. clean_value(1:1) == '"' .and. &
+                                clean_value(len(clean_value):len(clean_value)) == '"') then
                                 clean_value = clean_value(2:len(clean_value) - 1)
                             end if
                             actual_len = len(clean_value) + 2  ! +2 for \0A\00
@@ -3230,7 +3261,8 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
                             ! Call printf using llvm.call with proper return type
                             backend%ssa_counter = backend%ssa_counter + 1
                            mlir = mlir//indent_str//"%"//int_to_str(backend%ssa_counter)
-                            mlir = mlir//" = llvm.call @printf(%"//int_to_str(backend%ssa_counter-1)//") : (!llvm.ptr) -> i32"//new_line('a')
+                            mlir = mlir//" = llvm.call @printf(%"//int_to_str(backend%ssa_counter-1)// &
+                                   ") : (!llvm.ptr) -> i32"//new_line('a')
                         end block
                     end if
                 end select
@@ -3340,13 +3372,15 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
                             ! Call printf directly with the pointer
                             backend%ssa_counter = backend%ssa_counter + 1
                        mlir = mlir//indent_str//"%"//int_to_str(backend%ssa_counter)// &
-                               " = llvm.call @printf(" // format_ptr // ") vararg(!llvm.func<i32 (!llvm.ptr, ...)>) : (!llvm.ptr) -> i32" // new_line('a')
+                               " = llvm.call @printf(" // format_ptr // &
+                                       ") vararg(!llvm.func<i32 (!llvm.ptr, ...)>) : (!llvm.ptr) -> i32" // new_line('a')
                         else if (arg_node%literal_kind == LITERAL_INTEGER) then
                             ! Integer literal - generate format string "%d\n" and pass the integer
                  call generate_integer_printf(backend, arg_node%value, mlir, indent_str)
                         else
                             ! Other literal types - implement proper handling
-                            call backend%add_error("Unsupported literal type in print statement: "//int_to_str(arg_node%literal_kind))
+                            call backend%add_error("Unsupported literal type in print statement: "// &
+                                   int_to_str(arg_node%literal_kind))
    mlir = mlir//indent_str//"// ERROR: Unsupported literal type in print"//new_line('a')
                         end if
                     type is (identifier_node)
@@ -3762,11 +3796,13 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
 
         ! Insert real part
         temp_ssa = backend%next_ssa_value()
-        mlir = mlir//indent_str//temp_ssa//" = llvm.insertvalue "//real_ssa//", "//struct_ssa//"[0] : !llvm.struct<(f32, f32)>"//new_line('a')
+        mlir = mlir//indent_str//temp_ssa//" = llvm.insertvalue "//real_ssa//", "//struct_ssa// &
+               "[0] : !llvm.struct<(f32, f32)>"//new_line('a')
 
         ! Insert imaginary part
         backend%last_ssa_value = backend%next_ssa_value()
-        mlir = mlir//indent_str//backend%last_ssa_value//" = llvm.insertvalue "//imag_ssa//", "//temp_ssa//"[1] : !llvm.struct<(f32, f32)>"//new_line('a')
+        mlir = mlir//indent_str//backend%last_ssa_value//" = llvm.insertvalue "//imag_ssa//", "//temp_ssa// &
+               "[1] : !llvm.struct<(f32, f32)>"//new_line('a')
     end function generate_mlir_complex_literal
 
     ! Check if this is a complex arithmetic operation
@@ -3875,10 +3911,12 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
             select case (trim(node%name))
             case ("real")
                 ! Extract real part using extractvalue
-                mlir = mlir//indent_str//result_ssa//" = llvm.extractvalue "//arg_ssa//"[0] : !llvm.struct<(f32, f32)>  // real("//arg_ssa//")"//new_line('a')
+                mlir = mlir//indent_str//result_ssa//" = llvm.extractvalue "//arg_ssa//"[0] : !llvm.struct<(f32, f32)>"// &
+                        "  ! real("//arg_ssa//")"//new_line('a')
             case ("aimag")
                 ! Extract imaginary part using extractvalue
-                mlir = mlir//indent_str//result_ssa//" = llvm.extractvalue "//arg_ssa//"[1] : !llvm.struct<(f32, f32)>  // aimag("//arg_ssa//")"//new_line('a')
+                mlir = mlir//indent_str//result_ssa//" = llvm.extractvalue "//arg_ssa//"[1] : !llvm.struct<(f32, f32)>"// &
+                        "  ! aimag("//arg_ssa//")"//new_line('a')
             case ("abs")
                 ! Complex absolute value: sqrt(real^2 + imag^2)
   mlir = mlir//indent_str//result_ssa//" = func.call @complex_abs("//arg_ssa//") : "// &
@@ -3942,7 +3980,8 @@ mlir = mlir//indent_str//result_ssa//" = func.call @complex_conjg("//arg_ssa//")
                     if (len_trim(ptr_memref) > 0) then
                         ! Load pointer value
                         ptr_load_ssa = backend%next_ssa_value()
-                        mlir = mlir//indent_str//ptr_load_ssa//" = memref.load "//ptr_memref//"[%c0] : memref<1x!llvm.ptr<i32>>"//new_line('a')
+                        mlir = mlir//indent_str//ptr_load_ssa//" = memref.load "//ptr_memref// &
+                               "[%c0] : memref<1x!llvm.ptr<i32>>"//new_line('a')
 
                         ! Create null pointer for comparison
                         result_ssa = backend%next_ssa_value()
@@ -3950,7 +3989,8 @@ mlir = mlir//indent_str//result_ssa//" = llvm.mlir.null : !llvm.ptr<i32>"//new_l
 
                         ! Compare with null
                         backend%last_ssa_value = backend%next_ssa_value()
-                        mlir = mlir//indent_str//backend%last_ssa_value//" = llvm.icmp ""ne"" "//ptr_load_ssa//", "//result_ssa//" : !llvm.ptr<i32>"//new_line('a')
+                        mlir = mlir//indent_str//backend%last_ssa_value//" = llvm.icmp ""ne"" "//ptr_load_ssa//", "// &
+                               result_ssa//" : !llvm.ptr<i32>"//new_line('a')
                     else
                         ! Fallback: assume not null
             mlir = mlir//indent_str//result_ssa//" = arith.constant true"//new_line('a')
@@ -3965,7 +4005,8 @@ mlir = mlir//indent_str//result_ssa//" = llvm.mlir.null : !llvm.ptr<i32>"//new_l
                     if (len_trim(ptr_memref) > 0) then
                         ! Load pointer value
                         ptr_load_ssa = backend%next_ssa_value()
-                        mlir = mlir//indent_str//ptr_load_ssa//" = memref.load "//ptr_memref//"[%c0] : memref<1x!llvm.ptr<i32>>"//new_line('a')
+                        mlir = mlir//indent_str//ptr_load_ssa//" = memref.load "//ptr_memref// &
+                               "[%c0] : memref<1x!llvm.ptr<i32>>"//new_line('a')
 
                         ! Extract target address
                         result_ssa = backend%next_ssa_value()
@@ -3977,7 +4018,8 @@ mlir = mlir//indent_str//result_ssa//" = llvm.mlir.null : !llvm.ptr<i32>"//new_l
                                     character(len=:), allocatable :: target_memref
                        target_memref = backend%get_symbol_memref(trim(target_node%name))
                                     if (len_trim(target_memref) > 0) then
-                                        mlir = mlir//indent_str//result_ssa//" = memref.extract_aligned_pointer_as_index "//target_memref//" : memref<1xi32> -> index"//new_line('a')
+                                        mlir = mlir//indent_str//result_ssa//" = memref.extract_aligned_pointer_as_index "// &
+                                               target_memref//" : memref<1xi32> -> index"//new_line('a')
                                     else
 mlir = mlir//indent_str//result_ssa//" = llvm.mlir.null : !llvm.ptr<i32>"//new_line('a')
                                     end if
@@ -3987,7 +4029,8 @@ mlir = mlir//indent_str//result_ssa//" = llvm.mlir.null : !llvm.ptr<i32>"//new_l
 
                         ! Compare pointer with target address
                         backend%last_ssa_value = backend%next_ssa_value()
-                        mlir = mlir//indent_str//backend%last_ssa_value//" = llvm.icmp ""eq"" "//ptr_load_ssa//", "//result_ssa//" : !llvm.ptr<i32>"//new_line('a')
+                        mlir = mlir//indent_str//backend%last_ssa_value//" = llvm.icmp ""eq"" "//ptr_load_ssa//", "// &
+                               result_ssa//" : !llvm.ptr<i32>"//new_line('a')
                     else
                         ! Fallback: assume false
            mlir = mlir//indent_str//result_ssa//" = arith.constant false"//new_line('a')
@@ -4024,9 +4067,13 @@ mlir = mlir//indent_str//result_ssa//" = llvm.mlir.null : !llvm.ptr<i32>"//new_l
 
         ! Fortran I/O runtime library functions (based on Flang runtime)
         ! Begin I/O statement functions
-        mlir = mlir//indent_str//"func.func private @_FortranAioBeginExternalListOutput(i32, !llvm.ptr, i32) -> !llvm.ptr"//new_line('a')
-        mlir = mlir//indent_str//"func.func private @_FortranAioBeginExternalListInput(i32, !llvm.ptr, i32) -> !llvm.ptr"//new_line('a')
-        mlir = mlir//indent_str//"func.func private @_FortranAioBeginExternalFormattedOutput(!llvm.ptr, i64, i32, !llvm.ptr, i32) -> !llvm.ptr"//new_line('a')
+        mlir = mlir//indent_str//"func.func private @_FortranAioBeginExternalListOutput(i32, !llvm.ptr, i32) -> !llvm.ptr"// &
+               new_line('a')
+        mlir = mlir//indent_str//"func.func private @_FortranAioBeginExternalListInput(i32, !llvm.ptr, i32) -> !llvm.ptr"// &
+               new_line('a')
+        mlir = mlir//indent_str// &
+               "func.func private @_FortranAioBeginExternalFormattedOutput(!llvm.ptr, i64, i32, !llvm.ptr, i32) -> !llvm.ptr"// &
+               new_line('a')
 
         ! Output functions
         mlir = mlir//indent_str//"func.func private @_FortranAioOutputAscii(!llvm.ptr, !llvm.ptr, i64) -> i1"//new_line('a')
@@ -4177,7 +4224,8 @@ mlir = mlir//indent_str//unit_var//" = arith.constant 5 : i32"//new_line('a')  !
         ! Begin external list input
         cookie_var = backend%next_ssa_value()
  mlir = mlir//indent_str//cookie_var//" = func.call @_FortranAioBeginExternalListInput("
-        mlir = mlir//unit_var//", "//source_file//", "//source_line//") : (i32, !llvm.ptr<i8>, i32) -> !llvm.ptr<i8>"//new_line('a')
+        mlir = mlir//unit_var//", "//source_file//", "//source_line//") : (i32, !llvm.ptr<i8>, i32) -> !llvm.ptr<i8>"// &
+               new_line('a')
 
         ! Process each variable to read
         if (allocated(node%var_indices)) then
@@ -4187,7 +4235,8 @@ mlir = mlir//indent_str//unit_var//" = arith.constant 5 : i32"//new_line('a')  !
                     type is (identifier_node)
                         ! Get pointer to variable
                         var_ptr = backend%next_ssa_value()
-                        mlir = mlir//indent_str//var_ptr//" = llvm.mlir.addressof @"//trim(var_node%name)//" : !llvm.ptr<i32>"//new_line('a')
+                        mlir = mlir//indent_str//var_ptr//" = llvm.mlir.addressof @"//trim(var_node%name)// &
+                               " : !llvm.ptr<i32>"//new_line('a')
 
                         ! For now, assume integer input (should check actual type)
                         result_var = backend%next_ssa_value()
@@ -4805,7 +4854,8 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
         value_ssa = backend%last_ssa_value
 
         ! Generate subroutine call to the overloaded assignment with proper arguments
-        mlir = mlir//indent_str//"call @"//trim(resolved_name)//"("//trim(target_ssa)//", "//trim(value_ssa)//") : (!llvm.ptr, !llvm.ptr) -> ()"//new_line('a')
+        mlir = mlir//indent_str//"call @"//trim(resolved_name)//"("//trim(target_ssa)//", "//trim(value_ssa)// &
+               ") : (!llvm.ptr, !llvm.ptr) -> ()"//new_line('a')
     end function generate_mlir_assignment_overload_call
 
     ! Resolve operator procedure (simplified version)
