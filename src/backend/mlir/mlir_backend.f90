@@ -272,6 +272,8 @@ contains
             mlir = generate_mlir_declaration(backend, arena, node, indent_str)
         type is (assignment_node)
             mlir = generate_mlir_assignment(backend, arena, node, indent_str)
+        type is (pointer_assignment_node)
+            mlir = generate_mlir_pointer_assignment(backend, arena, node, indent_str)
         type is (binary_op_node)
             mlir = generate_mlir_binary_op(backend, arena, node, indent_str)
         type is (do_loop_node)
@@ -944,6 +946,88 @@ contains
             end if
         end if
     end function generate_mlir_assignment
+
+    ! Generate MLIR for pointer assignment (ptr => target)
+function generate_mlir_pointer_assignment(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(pointer_assignment_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: pointer_ref, target_ref, target_ssa
+        character(len=:), allocatable :: idx_ssa, new_ssa
+
+        mlir = ""
+
+        ! Generate target expression first
+    target_ref = generate_mlir_expression(backend, arena, node%target_index, indent_str)
+        target_ssa = backend%last_ssa_value
+
+        ! Get pointer memref
+  pointer_ref = generate_mlir_expression(backend, arena, node%pointer_index, indent_str)
+
+        if (backend%compile_mode) then
+            ! Handle special cases for pointer assignment
+            if (node%target_index > 0 .and. node%target_index <= arena%size) then
+                if (allocated(arena%entries(node%target_index)%node)) then
+                    select type (target_node => arena%entries(node%target_index)%node)
+                    type is (call_or_subscript_node)
+                        ! Check if this is a null() intrinsic call
+                        if (target_node%name == "null") then
+                            ! Generate null pointer assignment
+                            target_ssa = backend%next_ssa_value()
+     mlir = mlir//indent_str//target_ssa//" = llvm.mlir.null : !llvm.ptr"//new_line('a')
+                        end if
+                    type is (identifier_node)
+                        ! For identifier targets, we need to get the address
+                        if (is_pointer_variable(backend, arena, target_node%name)) then
+                            ! Pointer to pointer assignment: load the pointer value
+                            new_ssa = backend%next_ssa_value()
+                            mlir = mlir//indent_str//new_ssa//" = llvm.load "//target_ssa//" : !llvm.ptr<!llvm.ptr>"//new_line('a')
+                            target_ssa = new_ssa
+                        else
+                            ! Regular variable: get its address using memref.extract
+                            new_ssa = backend%next_ssa_value()
+                            mlir = mlir//indent_str//new_ssa//" = memref.extract_aligned_pointer_as_index "//target_ssa//" : memref<1xi32> -> index"//new_line('a')
+                            target_ssa = new_ssa
+                        end if
+                    end select
+                end if
+            end if
+
+            ! Store the address/pointer value into the pointer variable
+            idx_ssa = backend%next_ssa_value()
+          mlir = mlir//indent_str//idx_ssa//" = arith.constant 0 : index"//new_line('a')
+            mlir = mlir//indent_str//"llvm.store "//target_ssa//", "//pointer_ref//"["//idx_ssa//"] : !llvm.ptr, memref<1x!llvm.ptr>"//new_line('a')
+        else
+            ! Standard backend mode
+            mlir = mlir//indent_str//"// Pointer assignment: "//pointer_ref//" => "//target_ref//new_line('a')
+        end if
+    end function generate_mlir_pointer_assignment
+
+    ! Check if a variable is declared as a pointer
+    function is_pointer_variable(backend, arena, var_name) result(is_ptr)
+        class(mlir_backend_t), intent(in) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        character(len=*), intent(in) :: var_name
+        logical :: is_ptr
+        integer :: i
+
+        is_ptr = .false.
+
+        ! Search through arena for declaration of this variable
+        do i = 1, arena%size
+            if (allocated(arena%entries(i)%node)) then
+                select type (node => arena%entries(i)%node)
+                type is (declaration_node)
+                    if (node%var_name == var_name .and. node%is_pointer) then
+                        is_ptr = .true.
+                        return
+                    end if
+                end select
+            end if
+        end do
+    end function is_pointer_variable
 
     ! Generate MLIR for binary operation
     function generate_mlir_binary_op(backend, arena, node, indent_str) result(mlir)

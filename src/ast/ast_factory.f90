@@ -4,7 +4,7 @@ module ast_factory
     private
 
     ! Public interface for creating AST nodes in stack-based system
-    public :: push_program, push_assignment, push_binary_op
+    public :: push_program, push_assignment, push_pointer_assignment, push_binary_op
    public :: push_call_or_subscript, push_subroutine_call, push_identifier, push_literal, push_array_literal
     public :: push_derived_type, push_declaration, push_parameter_declaration
     public :: push_if, push_do_loop, push_do_while, push_forall, push_select_case
@@ -48,6 +48,20 @@ contains
         call arena%push(assign, "assignment", parent_index)
         assign_index = arena%size
     end function push_assignment
+
+    ! Create pointer assignment node and add to stack
+    function push_pointer_assignment(arena, pointer_index, target_index, line, column, parent_index) result(assign_index)
+        type(ast_arena_t), intent(inout) :: arena
+        integer, intent(in) :: pointer_index
+        integer, intent(in) :: target_index
+        integer, intent(in), optional :: line, column, parent_index
+        integer :: assign_index
+        type(pointer_assignment_node) :: ptr_assign
+
+       ptr_assign = create_pointer_assignment(pointer_index, target_index, line, column)
+        call arena%push(ptr_assign, "pointer_assignment", parent_index)
+        assign_index = arena%size
+    end function push_pointer_assignment
 
     ! Create binary operation node and add to stack
     function push_binary_op(arena, left_index, right_index, operator, line, column, parent_index) result(binop_index)
