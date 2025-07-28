@@ -6,7 +6,8 @@ module parser_dispatcher_module
     use parser_expressions_module
     use parser_declarations_module, only: parse_declaration, parse_derived_type
     use parser_statements_module, only: parse_use_statement, parse_include_statement, &
-                                     parse_print_statement, parse_function_definition, &
+                                     parse_print_statement, parse_write_statement, &
+                                     parse_read_statement, parse_function_definition, &
                                    parse_subroutine_definition, parse_interface_block, &
                                         parse_module, parse_program_statement, &
                                         parse_stop_statement, parse_return_statement, &
@@ -44,6 +45,10 @@ contains
                 stmt_index = parse_include_statement(parser, arena)
             case ("print")
                 stmt_index = parse_print_statement(parser, arena)
+            case ("write")
+                stmt_index = parse_write_statement(parser, arena)
+            case ("read")
+                stmt_index = parse_read_statement(parser, arena)
             case ("if")
                 stmt_index = parse_if(parser, arena)
             case ("do")

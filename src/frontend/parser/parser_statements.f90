@@ -1,5 +1,6 @@
 module parser_statements_module
     ! Parser module for various statement types (use, include, print, etc.)
+    use iso_fortran_env, only: error_unit
     use lexer_core
     use parser_state_module
     use parser_expressions_module, only: parse_comparison, parse_expression
@@ -10,6 +11,7 @@ module parser_statements_module
     private
 
     public :: parse_use_statement, parse_include_statement, parse_print_statement
+    public :: parse_write_statement, parse_read_statement
     public :: parse_function_definition, parse_subroutine_definition
     public :: parse_interface_block, parse_module, parse_program_statement
     public :: parse_typed_parameters
@@ -183,6 +185,216 @@ contains
        print_index = push_print_statement(arena, format_spec, arg_indices, line, column)
 
     end function parse_print_statement
+    
+    ! Parse write statement: write(unit, format) arg1, arg2, ...
+    function parse_write_statement(parser, arena) result(write_index)
+        type(parser_state_t), intent(inout) :: parser
+        type(ast_arena_t), intent(inout) :: arena
+        integer :: write_index
+
+        type(token_t) :: token
+        integer, allocatable :: arg_indices(:)
+        integer :: line, column, arg_count
+        character(len=:), allocatable :: unit_spec, format_spec
+
+        ! Consume 'write' keyword
+        token = parser%consume()
+        line = token%line
+        column = token%column
+
+        ! Expect opening parenthesis
+        token = parser%consume()
+        if (token%kind /= TK_OPERATOR .or. token%text /= "(") then
+            write(error_unit, *) "Error: Expected '(' after 'write' at line ", token%line
+            write_index = 0
+            return
+        end if
+
+        ! Parse unit specifier
+        token = parser%peek()
+        if (token%kind == TK_OPERATOR .and. token%text == "*") then
+            unit_spec = "*"
+            token = parser%consume()
+        else if (token%kind == TK_NUMBER) then
+            unit_spec = token%text
+            token = parser%consume()
+        else if (token%kind == TK_IDENTIFIER) then
+            unit_spec = token%text
+            token = parser%consume()
+        else
+            write(error_unit, *) "Error: Expected unit specifier in write statement at line ", token%line
+            write_index = 0
+            return
+        end if
+
+        ! Check for format specifier (optional)
+        format_spec = ""
+        token = parser%peek()
+        if (token%kind == TK_OPERATOR .and. token%text == ",") then
+            token = parser%consume() ! consume comma
+            token = parser%peek()
+            if (token%kind == TK_OPERATOR .and. token%text == "*") then
+                format_spec = "*"
+                token = parser%consume()
+            else if (token%kind == TK_STRING) then
+                format_spec = token%text
+                token = parser%consume()
+            else if (token%kind == TK_IDENTIFIER) then
+                format_spec = token%text
+                token = parser%consume()
+            end if
+        end if
+
+        ! Expect closing parenthesis
+        token = parser%consume()
+        if (token%kind /= TK_OPERATOR .or. token%text /= ")") then
+            write(error_unit, *) "Error: Expected ')' after write unit and format at line ", token%line
+            write_index = 0
+            return
+        end if
+
+        ! Parse all write arguments
+        arg_count = 0
+        allocate (arg_indices(0))
+
+        if (.not. parser%is_at_end()) then
+            block
+                integer :: current_arg_index
+
+                ! Parse first argument
+                current_arg_index = parse_comparison(parser, arena)
+                if (current_arg_index > 0) then
+                    arg_count = arg_count + 1
+                    arg_indices = [arg_indices, current_arg_index]
+                end if
+
+                ! Parse remaining arguments
+                do
+                    if (parser%is_at_end()) exit
+                    token = parser%peek()
+                    if (token%kind /= TK_OPERATOR .or. token%text /= ",") exit
+                    
+                    token = parser%consume() ! consume comma
+                    current_arg_index = parse_comparison(parser, arena)
+                    if (current_arg_index > 0) then
+                        arg_count = arg_count + 1
+                        arg_indices = [arg_indices, current_arg_index]
+                    else
+                        exit
+                    end if
+                end do
+            end block
+        end if
+
+        ! Create write statement node with parsed arguments
+        write_index = push_write_statement(arena, unit_spec, arg_indices, format_spec, line, column)
+
+    end function parse_write_statement
+    
+    ! Parse read statement: read(unit, format) var1, var2, ...
+    function parse_read_statement(parser, arena) result(read_index)
+        type(parser_state_t), intent(inout) :: parser
+        type(ast_arena_t), intent(inout) :: arena
+        integer :: read_index
+
+        type(token_t) :: token
+        integer, allocatable :: var_indices(:)
+        integer :: line, column, var_count
+        character(len=:), allocatable :: unit_spec, format_spec
+
+        ! Consume 'read' keyword
+        token = parser%consume()
+        line = token%line
+        column = token%column
+
+        ! Expect opening parenthesis
+        token = parser%consume()
+        if (token%kind /= TK_OPERATOR .or. token%text /= "(") then
+            write(error_unit, *) "Error: Expected '(' after 'read' at line ", token%line
+            read_index = 0
+            return
+        end if
+
+        ! Parse unit specifier
+        token = parser%peek()
+        if (token%kind == TK_OPERATOR .and. token%text == "*") then
+            unit_spec = "*"
+            token = parser%consume()
+        else if (token%kind == TK_NUMBER) then
+            unit_spec = token%text
+            token = parser%consume()
+        else if (token%kind == TK_IDENTIFIER) then
+            unit_spec = token%text
+            token = parser%consume()
+        else
+            write(error_unit, *) "Error: Expected unit specifier in read statement at line ", token%line
+            read_index = 0
+            return
+        end if
+
+        ! Check for format specifier (optional)
+        format_spec = ""
+        token = parser%peek()
+        if (token%kind == TK_OPERATOR .and. token%text == ",") then
+            token = parser%consume() ! consume comma
+            token = parser%peek()
+            if (token%kind == TK_OPERATOR .and. token%text == "*") then
+                format_spec = "*"
+                token = parser%consume()
+            else if (token%kind == TK_STRING) then
+                format_spec = token%text
+                token = parser%consume()
+            else if (token%kind == TK_IDENTIFIER) then
+                format_spec = token%text
+                token = parser%consume()
+            end if
+        end if
+
+        ! Expect closing parenthesis
+        token = parser%consume()
+        if (token%kind /= TK_OPERATOR .or. token%text /= ")") then
+            write(error_unit, *) "Error: Expected ')' after read unit and format at line ", token%line
+            read_index = 0
+            return
+        end if
+
+        ! Parse all read variables
+        var_count = 0
+        allocate (var_indices(0))
+
+        if (.not. parser%is_at_end()) then
+            block
+                integer :: current_var_index
+
+                ! Parse first variable
+                current_var_index = parse_comparison(parser, arena)
+                if (current_var_index > 0) then
+                    var_count = var_count + 1
+                    var_indices = [var_indices, current_var_index]
+                end if
+
+                ! Parse remaining variables
+                do
+                    if (parser%is_at_end()) exit
+                    token = parser%peek()
+                    if (token%kind /= TK_OPERATOR .or. token%text /= ",") exit
+                    
+                    token = parser%consume() ! consume comma
+                    current_var_index = parse_comparison(parser, arena)
+                    if (current_var_index > 0) then
+                        var_count = var_count + 1
+                        var_indices = [var_indices, current_var_index]
+                    else
+                        exit
+                    end if
+                end do
+            end block
+        end if
+
+        ! Create read statement node with parsed variables
+        read_index = push_read_statement(arena, unit_spec, var_indices, format_spec, line, column)
+
+    end function parse_read_statement
     
     ! Parse STOP statement: stop [stop-code]
     ! stop-code can be an integer expression or string literal
