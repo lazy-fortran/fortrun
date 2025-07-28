@@ -56,6 +56,7 @@ contains
 
         ! Set backend options from pipeline options
         backend_options%compile_mode = options%compile_mode
+        backend_options%link_runtime = options%compile_mode
 
         ! Select backend type
         backend_type = select_backend_type(backend_options)
@@ -84,6 +85,7 @@ contains
 
         ! Set backend options
         backend_options%compile_mode = options%compile_mode
+        backend_options%link_runtime = options%compile_mode
 
         ! Generate code
        call backend%generate_code(arena, prog_index, backend_options, output, error_msg)
