@@ -137,11 +137,14 @@
 
 #### Story 4.3: Complete Complex Number Support
 **Priority**: Medium
-**Status**: MOSTLY COMPLETE (3/5 tests passing)
+**Status**: COMPLETE (5/5 tests passing)
 
-**Remaining Work**:
-- [ ] Fix complex variable SSA value generation
-- [ ] Improve complex arithmetic detection
+**Completed**:
+- [x] Fix complex variable SSA value generation
+- [x] Improve complex arithmetic detection
+- [x] Complex arithmetic operations generate proper function calls
+- [x] Complex intrinsics (real, aimag) generate proper extractvalue operations
+- [x] All complex number tests now passing
 
 #### Story 4.4: Advanced Features Not Yet Implemented
 **Priority**: Medium
