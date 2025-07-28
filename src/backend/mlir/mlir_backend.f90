@@ -118,8 +118,8 @@ contains
         ! Start MLIR module
         mlir = "module {"//new_line('a')
 
-        ! Add optimization attributes if enabled
-        if (options%optimize) then
+        ! Add optimization attributes if enabled (only when not compiling)
+        if (options%optimize .and. .not. backend%compile_mode) then
             mlir = mlir//"  // Optimization enabled"//new_line('a')
         end if
 
@@ -135,8 +135,8 @@ contains
             mlir = mlir//body_content
         end select
 
-        ! Add optimization passes as comments for now
-        if (options%optimize) then
+        ! Add optimization passes as comments (only when not compiling)
+        if (options%optimize .and. .not. backend%compile_mode) then
             mlir = mlir//"  // Apply optimization passes:"//new_line('a')
             mlir = mlir//"  // - Constant folding"//new_line('a')
             mlir = mlir//"  // - Dead code elimination"//new_line('a')
@@ -1373,9 +1373,14 @@ mlir = mlir//indent_str//"%in_range = arith.andi %ge_start, %le_end : i1"//new_l
 
         ssa_val = backend%next_ssa_value()
         backend%last_ssa_value = ssa_val  ! Track this SSA value
-        if (backend%use_standard_dialects) then
-            mlir = indent_str // ssa_val // " = llvm.mlir.constant(" // trim(node%value) // " : " // mlir_type // ") : " // mlir_type // new_line('a')
+
+        ! Generate constant based on type
+        if (node%literal_kind == LITERAL_STRING .and. backend%compile_mode) then
+            ! For strings in compile mode, skip for now
+            mlir = indent_str//"// String literal: "//trim(node%value)//new_line('a')
+            backend%last_ssa_value = "%string_placeholder"
         else
+            ! Use arith.constant for numeric types
             mlir = indent_str // ssa_val // " = arith.constant " // trim(node%value) // " : " // mlir_type // new_line('a')
         end if
     end function generate_mlir_literal
@@ -1471,6 +1476,12 @@ mlir = mlir//indent_str//"%in_range = arith.andi %ge_start, %le_end : i1"//new_l
 
         mlir = ""
 
+        ! For compile mode, generate simpler code
+        if (backend%compile_mode) then
+            mlir = generate_simple_print_for_compile(backend, arena, node, indent_str)
+            return
+        end if
+
         ! 1. Allocate I/O buffer
         backend%ssa_counter = backend%ssa_counter + 1
         buffer_var = "%"//int_to_str(backend%ssa_counter)
@@ -1540,9 +1551,11 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
         ! 7. Check status and handle errors
  mlir = mlir//generate_io_error_check(backend, status_var, zero_var, c0_var, indent_str)
 
-        ! 8. Deallocate buffer and status
-        mlir = mlir//indent_str//"memref.dealloca "//buffer_var//" : memref<1024xi8>"//new_line('a')
-        mlir = mlir//indent_str//"memref.dealloca "//status_var//" : memref<1xi32>"//new_line('a')
+        ! 8. Deallocate buffer and status (not needed in compile mode - auto cleanup)
+        if (.not. backend%compile_mode) then
+            mlir = mlir//indent_str//"memref.dealloca "//buffer_var//" : memref<1024xi8>"//new_line('a')
+            mlir = mlir//indent_str//"memref.dealloca "//status_var//" : memref<1xi32>"//new_line('a')
+        end if
     end function generate_mlir_print_statement
 
     ! Generate MLIR for write statement
@@ -1635,9 +1648,11 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
         ! 8. Check status and handle errors
  mlir = mlir//generate_io_error_check(backend, status_var, zero_var, c0_var, indent_str)
 
-        ! 9. Cleanup
-        mlir = mlir//indent_str//"memref.dealloca "//buffer_var//" : memref<4096xi8>"//new_line('a')
-        mlir = mlir//indent_str//"memref.dealloca "//status_var//" : memref<1xi32>"//new_line('a')
+        ! 9. Cleanup (not needed in compile mode - auto cleanup)
+        if (.not. backend%compile_mode) then
+            mlir = mlir//indent_str//"memref.dealloca "//buffer_var//" : memref<4096xi8>"//new_line('a')
+            mlir = mlir//indent_str//"memref.dealloca "//status_var//" : memref<1xi32>"//new_line('a')
+        end if
     end function generate_mlir_write_statement
 
     ! Generate MLIR for read statement
@@ -1704,9 +1719,11 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
             end do
         end if
 
-        ! 8. Cleanup
-        mlir = mlir//indent_str//"memref.dealloca "//buffer_var//" : memref<4096xi8>"//new_line('a')
-        mlir = mlir//indent_str//"memref.dealloca "//status_var//" : memref<1xi32>"//new_line('a')
+        ! 8. Cleanup (not needed in compile mode - auto cleanup)
+        if (.not. backend%compile_mode) then
+            mlir = mlir//indent_str//"memref.dealloca "//buffer_var//" : memref<4096xi8>"//new_line('a')
+            mlir = mlir//indent_str//"memref.dealloca "//status_var//" : memref<1xi32>"//new_line('a')
+        end if
     end function generate_mlir_read_statement
 
     ! Generate MLIR for module node
@@ -2495,6 +2512,36 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
         ! End block
         mlir = mlir//indent_str//"^io_end:"//new_line('a')
     end function generate_io_error_check
+
+    ! Generate simple print for compile mode (uses printf)
+    function generate_simple_print_for_compile(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(print_statement_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        integer :: i
+
+        mlir = ""
+
+        ! For now, just generate a comment
+    mlir = indent_str//"// Print statement (simplified for compile mode)"//new_line('a')
+
+        ! Process arguments
+        if (allocated(node%arg_indices)) then
+            do i = 1, size(node%arg_indices)
+                if (node%arg_indices(i) > 0) then
+                    ! Generate expression with proper indentation
+                    mlir = mlir//generate_mlir_node(backend, arena, node%arg_indices(i), indent_level=len(indent_str)/2)
+                end if
+            end do
+        end if
+
+        ! Call printf or puts based on argument type
+        ! TODO: Implement proper printf call generation
+        mlir = mlir//indent_str//"// TODO: Generate printf call"//new_line('a')
+
+    end function generate_simple_print_for_compile
 
     ! Generate MLIR for type constructor
   function generate_mlir_type_constructor(backend, arena, node, indent_str) result(mlir)
