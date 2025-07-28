@@ -4719,7 +4719,8 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
         type(assignment_node), intent(in) :: node
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
-        character(len=:), allocatable :: resolved_name
+        character(len=:), allocatable :: resolved_name, target_ref, value_ref
+        character(len=:), allocatable :: target_ssa, value_ssa
         integer :: interface_idx, resolved_proc_idx
 
         mlir = ""
@@ -4732,21 +4733,27 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
         end if
 
         ! Resolve to the specific procedure (simplified - take first one)
-   resolved_proc_idx = resolve_assignment_procedure(backend, arena, interface_idx, node)
+        resolved_proc_idx = resolve_assignment_procedure(backend, arena, interface_idx, node)
         if (resolved_proc_idx == 0) then
-       mlir = indent_str//"// Error: Cannot resolve assignment procedure"//new_line('a')
+            mlir = indent_str//"// Error: Cannot resolve assignment procedure"//new_line('a')
             return
         end if
 
         ! Get the resolved procedure name
         resolved_name = get_procedure_name(arena, resolved_proc_idx)
 
-        ! Generate the assignment arguments
-    mlir = mlir//generate_mlir_expression(backend, arena, node%target_index, indent_str)
-     mlir = mlir//generate_mlir_expression(backend, arena, node%value_index, indent_str)
+        ! Generate target expression (lhs) and capture SSA value
+        target_ref = generate_mlir_expression(backend, arena, node%target_index, indent_str)
+        mlir = mlir//target_ref
+        target_ssa = backend%last_ssa_value
 
-        ! Generate subroutine call to the overloaded assignment
-  mlir = mlir//indent_str//"call @"//trim(resolved_name)//"() : () -> ()"//new_line('a')
+        ! Generate value expression (rhs) and capture SSA value
+        value_ref = generate_mlir_expression(backend, arena, node%value_index, indent_str)
+        mlir = mlir//value_ref
+        value_ssa = backend%last_ssa_value
+
+        ! Generate subroutine call to the overloaded assignment with proper arguments
+        mlir = mlir//indent_str//"call @"//trim(resolved_name)//"("//trim(target_ssa)//", "//trim(value_ssa)//") : (!llvm.ptr, !llvm.ptr) -> ()"//new_line('a')
     end function generate_mlir_assignment_overload_call
 
     ! Resolve operator procedure (simplified version)

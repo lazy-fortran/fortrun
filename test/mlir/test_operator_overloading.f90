@@ -191,7 +191,7 @@ contains
         character(len=:), allocatable :: mlir_code
         character(len=256) :: error_msg
         integer :: prog_idx, interface_idx, func_idx, assign_idx
-        integer :: var1_idx, var2_idx
+        integer :: var1_idx, var2_idx, decl1_idx, decl2_idx
 
         print *, "Testing assignment operator overloading (=)..."
 
@@ -221,6 +221,10 @@ contains
         ! Create assignment interface
         interface_idx = push_interface_block(arena, "assignment(=)", [func_idx])
 
+        ! Create variable declarations first
+        decl1_idx = push_declaration(arena, "vector", "v1")
+        decl2_idx = push_declaration(arena, "vector", "v2")
+
         ! Create variable identifiers
         var1_idx = push_identifier(arena, "v1")
         var2_idx = push_identifier(arena, "v2")
@@ -228,7 +232,7 @@ contains
         ! Create assignment: v1 = v2
         assign_idx = push_assignment(arena, var1_idx, var2_idx)
 
-        prog_idx = push_program(arena, "test_assignment", [interface_idx, assign_idx])
+        prog_idx = push_program(arena, "test_assignment", [interface_idx, decl1_idx, decl2_idx, assign_idx])
 
         ! Configure backend for compile mode
         backend_opts%compile_mode = .true.

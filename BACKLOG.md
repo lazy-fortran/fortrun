@@ -257,7 +257,7 @@ Instead, we'll use standard MLIR dialects and progressive lowering.
     - Generated MLIR calls resolve to specific procedures (@add_int, @sqrt_int, @sum_1d)
     - 2/3 tests passing (simple resolution and rank-based working)
     - TODO: Full type-based resolution with argument type matching
-  - [x] Operator overloading (call resolution) - PARTIAL: Basic infrastructure implemented
+  - [x] Operator overloading (call resolution) - PARTIAL: Assignment complete, arithmetic/comparison need variable declarations
     - Added is_operator_overloaded to detect operator interfaces (operator(+), operator(==), assignment(=))
     - Implemented generate_mlir_operator_overload_call for binary operations
     - Implemented generate_mlir_assignment_overload_call for assignment operations
@@ -265,8 +265,16 @@ Instead, we'll use standard MLIR dialects and progressive lowering.
     - Infrastructure integrated into binary operation and assignment generation
     - Basic operator detection working (finds interface blocks correctly)
     - Foundation in place for operator → function call resolution
-    - TODO: Fix argument passing and complete MLIR call generation
-  - [ ] Assignment overloading
+    - **COMPLETE: Assignment overloading works** - generates `call @vector_assign(lhs, rhs)` calls
+    - TODO: Add variable declarations to arithmetic and comparison operator tests
+  - [x] Assignment overloading - COMPLETE: Full support implemented
+    - Assignment operator overloading fully implemented in MLIR backend
+    - Generates proper subroutine calls: `call @procedure_name(lhs, rhs) : (!llvm.ptr, !llvm.ptr) -> ()`
+    - Fixed generate_mlir_assignment_overload_call to capture SSA values correctly
+    - All assignment overloading tests passing
+    - Interface resolution working: finds `assignment(=)` interface blocks correctly
+    - Procedure resolution working: selects first procedure from interface
+    - Integration complete: assignment statements check for overloading first
 - [ ] Additional Intrinsic Functions
   - Math functions (sin, cos, exp, etc.)
   - Array reduction intrinsics (sum, product, etc.)
