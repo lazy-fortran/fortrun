@@ -322,6 +322,10 @@ contains
             mlir = generate_mlir_where_construct(backend, arena, node, indent_str)
         type is (derived_type_node)
             mlir = generate_mlir_derived_type(backend, arena, node, indent_str)
+        type is (allocate_statement_node)
+            mlir = generate_mlir_allocate_statement(backend, arena, node, indent_str)
+        type is (deallocate_statement_node)
+            mlir = generate_mlir_deallocate_statement(backend, arena, node, indent_str)
         class default
             mlir = indent_str//"// Unsupported node type"//new_line('a')
         end select
@@ -1961,6 +1965,117 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
             mlir = mlir//indent_str//"memref.dealloc "//status_var//" : memref<1xi32>"//new_line('a')
         end if
     end function generate_mlir_read_statement
+
+    ! Generate MLIR for allocate statement
+function generate_mlir_allocate_statement(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(allocate_statement_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: var_name, alloc_size_var, alloc_ptr_var
+        character(len=:), allocatable :: status_var
+        integer :: i
+
+        mlir = ""
+
+        ! Process each variable to allocate
+        if (allocated(node%var_indices)) then
+            do i = 1, size(node%var_indices)
+               if (node%var_indices(i) > 0 .and. node%var_indices(i) <= arena%size) then
+                    select type (var_node => arena%entries(node%var_indices(i))%node)
+                    type is (identifier_node)
+                        var_name = trim(var_node%name)
+
+                        ! For pointers/allocatables, we need dynamic allocation
+                        if (backend%compile_mode) then
+                            ! Calculate allocation size (for now, assume scalar)
+                            alloc_size_var = backend%next_ssa_value()
+     mlir = mlir//indent_str//alloc_size_var//" = arith.constant 8 : i64"//new_line('a')
+
+                            ! Call malloc to allocate memory
+                            alloc_ptr_var = backend%next_ssa_value()
+                            mlir = mlir//indent_str//alloc_ptr_var//" = llvm.call @malloc("//alloc_size_var//") : (i64) -> !llvm.ptr"//new_line('a')
+
+                            ! Store the allocated pointer
+      mlir = mlir//indent_str//"// Store allocated pointer to "//var_name//new_line('a')
+
+                            ! If stat variable is specified, set it to 0 (success)
+                            if (node%stat_var_index > 0) then
+                     mlir = mlir//indent_str//"// Set stat variable to 0"//new_line('a')
+                            end if
+                        else
+                            ! Non-compile mode: use memref.alloc
+                            alloc_ptr_var = backend%next_ssa_value()
+                            mlir = mlir//indent_str//alloc_ptr_var//" = memref.alloc() : memref<1xi32>"//new_line('a')
+           mlir = mlir//indent_str//"// Allocate for variable "//var_name//new_line('a')
+                        end if
+                    class default
+                mlir = mlir//indent_str//"// Unsupported allocate target"//new_line('a')
+                    end select
+                end if
+            end do
+        end if
+
+        if (len_trim(mlir) == 0) then
+            mlir = indent_str//"// Empty allocate statement"//new_line('a')
+        end if
+    end function generate_mlir_allocate_statement
+
+    ! Generate MLIR for deallocate statement
+    function generate_mlir_deallocate_statement(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(deallocate_statement_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: var_name, ptr_var
+        character(len=:), allocatable :: status_var
+        integer :: i
+
+        mlir = ""
+
+        ! Process each variable to deallocate
+        if (allocated(node%var_indices)) then
+            do i = 1, size(node%var_indices)
+               if (node%var_indices(i) > 0 .and. node%var_indices(i) <= arena%size) then
+                    select type (var_node => arena%entries(node%var_indices(i))%node)
+                    type is (identifier_node)
+                        var_name = trim(var_node%name)
+
+                        if (backend%compile_mode) then
+                            ! Load the pointer to deallocate
+                            ptr_var = backend%next_ssa_value()
+               mlir = mlir//indent_str//"// Load pointer from "//var_name//new_line('a')
+
+                            ! Call free to deallocate memory
+                            mlir = mlir//indent_str//"llvm.call @free("//ptr_var//") : (!llvm.ptr) -> ()"//new_line('a')
+
+                            ! If stat variable is specified, set it to 0 (success)
+                            if (node%stat_var_index > 0) then
+                     mlir = mlir//indent_str//"// Set stat variable to 0"//new_line('a')
+                            end if
+                        else
+                            ! Non-compile mode: use memref.dealloc
+                            ! Get SSA value from symbol table
+                            ptr_var = backend%get_symbol_memref(var_name)
+                            if (len_trim(ptr_var) > 0) then
+  mlir = mlir//indent_str//"memref.dealloc "//ptr_var//" : memref<1xi32>"//new_line('a')
+                            else
+                                mlir = mlir//indent_str//"// Cannot find variable "//var_name//" to deallocate"//new_line('a')
+                            end if
+                        end if
+                    class default
+              mlir = mlir//indent_str//"// Unsupported deallocate target"//new_line('a')
+                    end select
+                end if
+            end do
+        end if
+
+        if (len_trim(mlir) == 0) then
+            mlir = indent_str//"// Empty deallocate statement"//new_line('a')
+        end if
+    end function generate_mlir_deallocate_statement
 
     ! Generate MLIR for module node
     function generate_mlir_module_node(backend, arena, node, indent_str) result(mlir)
