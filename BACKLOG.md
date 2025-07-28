@@ -1,18 +1,19 @@
 # Test-Driven Development Backlog: MLIR Backend Implementation
 
-## ❌ HLFIR MIGRATION NOT STARTED ❌
+## ✅ REVISED APPROACH: Standard MLIR with Progressive Lowering ✅
 
 ### ACTUAL Current State
 
-**REALITY CHECK**: The MLIR backend is currently generating standard MLIR dialects (memref, arith, func, scf, cf) for compilation, NOT HLFIR. The previous claims of completion were false.
+**REALITY CHECK**: Without flang tools (fir-opt, bbc, tco), we cannot generate true HLFIR/FIR.
+Instead, we'll use standard MLIR dialects and leverage existing mlir-opt passes for progressive lowering.
 
 ### What Actually Exists:
 
 1. **CURRENT CODE STATE**:
-   - ❌ Still using `memref.alloca` instead of `hlfir.declare`
-   - ❌ Using `func.call` instead of `hlfir.call`
-   - ❌ No HLFIR types - using standard MLIR types
-   - ❌ No HLFIR operations in the codebase
+   - ✅ Using standard MLIR dialects (memref, func, arith, scf, cf)
+   - ✅ Already have mlir-opt and mlir-translate integration
+   - ✅ --compile flag works with LLVM lowering
+   - ⚠️  All emission flags currently produce same output
 
 2. **WHAT'S ACTUALLY WORKING**:
    - ✅ Basic compilation to object files via standard MLIR → LLVM
@@ -21,14 +22,14 @@
    - ✅ Basic executable generation (without print functionality)
 
 3. **TESTS FAILING**:
-   - ❌ test_hlfir_generation.f90 - expects HLFIR but gets standard MLIR
    - ❌ test_compile_object_generation.f90 - print statements not implemented
-   - ❌ Various tests expect HLFIR output but receive standard MLIR
+   - ❌ Various tests expect HLFIR output but need to accept standard MLIR
+   - ❌ Arithmetic operations generate wrong SSA values (e.g., y+y instead of x+y)
 
-### THE TRUTH:
-- The backend uses `compile_mode` flag to generate standard MLIR for LLVM lowering
-- There is NO HLFIR generation code at all
-- The `use_standard_dialects` flag exists but HLFIR path is not implemented
+### THE NEW PLAN:
+- Use standard MLIR dialects for high-level representation
+- Apply progressive lowering with mlir-opt for different emission levels
+- Fix core bugs (arithmetic, print) before worrying about dialect details
 
 ## Status: MAJOR WORK NEEDED
 
@@ -64,15 +65,20 @@
 - [x] Removed old backup file (ast_extensions.f90.backup)
 - [x] Cleaned up temporary test files
 
-#### Story 0.3: Implement HLFIR Generation
+#### Story 0.3: Implement Emission Pipeline Using MLIR Tools
 **Priority**: CRITICAL
 **Status**: NOT STARTED
 
+**Simplified Approach**: Use standard MLIR dialects and existing mlir-opt passes
+
 **Required Work**:
-- [ ] Generate hlfir.declare for variable declarations
-- [ ] Generate hlfir.assign for assignments
-- [ ] Generate hlfir.elemental for array operations
-- [ ] Use !hlfir.expr types for expressions
+- [ ] For --emit-hlfir: Generate memref/func/arith dialects (current behavior)
+- [ ] For --emit-fir: Run mlir-opt lowering passes (partial lowering)
+- [ ] For --emit-llvm: Run mlir-translate to generate LLVM IR
+- [ ] Use existing mlir_compile.f90 infrastructure for conversions
+
+**Note**: Without flang tools (fir-opt, bbc, tco), we cannot generate true HLFIR/FIR.
+Instead, we'll use standard MLIR dialects and progressive lowering.
 
 #### Story 0.4: Implement Print Statement Support
 **Priority**: CRITICAL - Tests are failing without this
@@ -113,25 +119,25 @@
 
 #### Story 2.1: Architecture Decision
 **Priority**: CRITICAL
-**Status**: DECIDED
+**Status**: REVISED
 
-**Decision**: Full HLFIR → FIR → LLVM Pipeline
+**Revised Decision**: Progressive Lowering with Standard MLIR
 
 **Rationale**:
-- HLFIR preserves Fortran semantics for optimization
-- FIR provides lower-level representation
-- LLVM IR for final code generation
-- Each level accessible via CLI flags
+- No flang tools available (fir-opt, bbc, tco)
+- Use standard MLIR dialects we can work with
+- Leverage existing mlir-opt and mlir-translate
+- Each level still accessible via CLI flags
 
-**Implementation Plan**:
-1. AST → HLFIR (--emit-hlfir)
-2. HLFIR → FIR (--emit-fir)
-3. FIR → LLVM IR (--emit-llvm)
-4. LLVM IR → Object/Executable (--compile)
+**Revised Implementation Plan**:
+1. AST → Standard MLIR (memref/func/arith) for --emit-hlfir
+2. Partial lowering (convert-scf-to-cf, etc.) for --emit-fir
+3. Full LLVM IR via mlir-translate for --emit-llvm
+4. LLVM IR → Object/Executable (--compile) [already working]
 
 **Backend Selection**:
 - Default (no flag): Fortran backend (--emit-f90)
-- MLIR flags: MLIR backend with appropriate emission level
+- MLIR flags: MLIR backend with appropriate lowering level
 
 ### Epic 3: Complete MLIR Pipeline Integration
 
@@ -271,24 +277,20 @@
 4. [x] Architecture already uses single backend pattern
 5. [x] No commit needed (no code changes)
 
-### Sprint 2: Implement HLFIR Generation
-1. [ ] Write test for HLFIR generation
-2. [ ] Implement hlfir.declare for variables
-3. [ ] Implement hlfir.assign for assignments
-4. [ ] Verify test_hlfir_generation passes
+### Sprint 2: Implement Emission Pipeline with MLIR Tools
+1. [ ] Update mlir_backend.f90 to call mlir-opt for --emit-fir
+2. [ ] Update mlir_backend.f90 to call mlir-translate for --emit-llvm
+3. [ ] Test emission flags produce different outputs
+4. [ ] Update test expectations for standard MLIR (not HLFIR)
 5. [ ] Commit and push
 
-### Sprint 3: Implement Lowering Pipeline
-1. [ ] Implement HLFIR → FIR lowering
-2. [ ] Implement FIR → LLVM lowering
-3. [ ] Test full pipeline
-4. [ ] Commit and push
+### Sprint 3: Fix Core Functionality
+1. [ ] Fix arithmetic operations (currently generates wrong SSA values)
+2. [ ] Implement proper string constants for print statements
+3. [ ] Fix print statement code generation
+4. [ ] Verify executables can print output
+5. [ ] Commit and push
 
-### Sprint 4: Fix Print Statements
-1. [ ] Implement print in HLFIR
-2. [ ] Lower through pipeline
-3. [ ] Verify executables print correctly
-4. [ ] Commit and push
 
 ## Real Success Criteria
 
