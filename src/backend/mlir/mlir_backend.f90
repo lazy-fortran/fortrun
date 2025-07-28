@@ -2428,6 +2428,12 @@ function generate_mlir_allocate_statement(backend, arena, node, indent_str) resu
 
         mlir = ""
 
+        ! Check if this is a generic procedure call
+        if (is_generic_procedure_call(backend, arena, trim(node%name))) then
+           mlir = generate_mlir_generic_procedure_call(backend, arena, node, indent_str)
+            return
+        end if
+
         ! Check if this is an array intrinsic function
         if (is_array_intrinsic_function(trim(node%name))) then
             mlir = generate_mlir_array_intrinsic(backend, arena, node, indent_str)
@@ -4468,5 +4474,153 @@ subroutine generate_logical_runtime_output(backend, value, cookie_var, mlir, ind
             end block
         end select
     end subroutine generate_call_runtime_output
+
+    ! Check if a function call is to a generic procedure
+    function is_generic_procedure_call(backend, arena, name) result(is_generic)
+        class(mlir_backend_t), intent(in) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        character(len=*), intent(in) :: name
+        logical :: is_generic
+        integer :: i
+
+        is_generic = .false.
+
+        ! Search through the arena for interface blocks with this name
+        do i = 1, arena%size
+            if (allocated(arena%entries(i)%node)) then
+                select type (node => arena%entries(i)%node)
+                type is (interface_block_node)
+                    if (allocated(node%name) .and. trim(node%name) == trim(name)) then
+                        ! Found a generic interface with this name
+                        is_generic = .true.
+                        return
+                    end if
+                end select
+            end if
+        end do
+    end function is_generic_procedure_call
+
+    ! Generate MLIR for generic procedure call with runtime dispatch
+    function generate_mlir_generic_procedure_call(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(call_or_subscript_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        integer :: interface_idx, resolved_proc_idx
+        character(len=:), allocatable :: resolved_name, result_ssa
+
+        mlir = ""
+
+        ! Find the interface block for this generic procedure
+        interface_idx = find_interface_block(arena, trim(node%name))
+        if (interface_idx == 0) then
+            ! No interface found - generate error or fallback
+            mlir = indent_str//"// Error: Generic interface '"//trim(node%name)//"' not found"//new_line('a')
+            return
+        end if
+
+        ! For now, implement simple static resolution (first procedure in interface)
+        ! TODO: Implement full type-based resolution with argument matching
+      resolved_proc_idx = resolve_generic_procedure(backend, arena, interface_idx, node)
+
+        if (resolved_proc_idx == 0) then
+            ! Resolution failed - generate error
+            mlir = indent_str//"// Error: Cannot resolve generic procedure '"//trim(node%name)//"'"//new_line('a')
+            return
+        end if
+
+        ! Get the resolved procedure name
+        resolved_name = get_procedure_name(arena, resolved_proc_idx)
+
+        ! Generate call to the resolved specific procedure
+        backend%ssa_counter = backend%ssa_counter + 1
+        result_ssa = "%"//int_to_str(backend%ssa_counter)
+        backend%last_ssa_value = result_ssa
+
+        if (allocated(node%arg_indices) .and. size(node%arg_indices) > 0) then
+            ! Function call with arguments - delegate to existing function call generation
+            mlir = indent_str//result_ssa//" = call @"//trim(resolved_name)//"() : () -> i32"//new_line('a')
+        else
+            ! Function call without arguments
+            mlir = indent_str//result_ssa//" = call @"//trim(resolved_name)//"() : () -> i32"//new_line('a')
+        end if
+    end function generate_mlir_generic_procedure_call
+
+    ! Find interface block by name
+    function find_interface_block(arena, name) result(interface_idx)
+        type(ast_arena_t), intent(in) :: arena
+        character(len=*), intent(in) :: name
+        integer :: interface_idx
+        integer :: i
+
+        interface_idx = 0
+
+        do i = 1, arena%size
+            if (allocated(arena%entries(i)%node)) then
+                select type (node => arena%entries(i)%node)
+                type is (interface_block_node)
+                    if (allocated(node%name) .and. trim(node%name) == trim(name)) then
+                        interface_idx = i
+                        return
+                    end if
+                end select
+            end if
+        end do
+    end function find_interface_block
+
+    ! Resolve generic procedure based on arguments (simplified version)
+    function resolve_generic_procedure(backend, arena, interface_idx, call_node) result(resolved_idx)
+        class(mlir_backend_t), intent(in) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        integer, intent(in) :: interface_idx
+        type(call_or_subscript_node), intent(in) :: call_node
+        integer :: resolved_idx
+        integer :: i
+
+        resolved_idx = 0
+
+        ! Get the interface block
+        select type (iface_node => arena%entries(interface_idx)%node)
+        type is (interface_block_node)
+            if (allocated(iface_node%procedure_indices) .and. &
+                size(iface_node%procedure_indices) > 0) then
+
+                ! For now, simple resolution: return the first procedure
+                ! TODO: Implement proper type-based resolution by examining argument types
+                do i = 1, size(iface_node%procedure_indices)
+                    if (iface_node%procedure_indices(i) > 0 .and. &
+                        iface_node%procedure_indices(i) <= arena%size) then
+                        resolved_idx = iface_node%procedure_indices(i)
+                        return
+                    end if
+                end do
+            end if
+        end select
+    end function resolve_generic_procedure
+
+    ! Get procedure name from AST node
+    function get_procedure_name(arena, proc_idx) result(name)
+        type(ast_arena_t), intent(in) :: arena
+        integer, intent(in) :: proc_idx
+        character(len=:), allocatable :: name
+
+        name = "unknown"
+
+        if (proc_idx > 0 .and. proc_idx <= arena%size) then
+            if (allocated(arena%entries(proc_idx)%node)) then
+                select type (proc_node => arena%entries(proc_idx)%node)
+                type is (function_def_node)
+                    if (allocated(proc_node%name)) then
+                        name = trim(proc_node%name)
+                    end if
+                type is (subroutine_def_node)
+                    if (allocated(proc_node%name)) then
+                        name = trim(proc_node%name)
+                    end if
+                end select
+            end if
+        end if
+    end function get_procedure_name
 
 end module mlir_backend
