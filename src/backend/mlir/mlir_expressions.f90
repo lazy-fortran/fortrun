@@ -35,52 +35,44 @@ contains
         character(len=:), allocatable :: mlir
         character(len=32) :: idx_ssa
 
-        ! For MLIR generation, identifiers need to reference SSA values
-        if (backend%use_standard_dialects) then
-            ! Check if this identifier is the current loop variable
-            if (len_trim(backend%current_loop_var) > 0 .and. &
-                trim(node%name) == trim(backend%current_loop_var)) then
-                ! Convert loop induction variable from index to i32 for arithmetic
-                block
-                    character(len=:), allocatable :: cast_ssa
-                    cast_ssa = backend%next_ssa_value()
-                    backend%last_ssa_value = cast_ssa
-                    mlir = indent_str//cast_ssa//" = arith.index_cast "//trim(backend%current_loop_ssa)// &
-                           " : index to i32"//new_line('a')
-                end block
-            else
-                ! Look up variable in symbol table and generate memref.load
-                block
-                    character(len=:), allocatable :: memref_ssa, load_ssa
-                    memref_ssa = backend%get_symbol_memref(trim(node%name))
-                    if (len_trim(memref_ssa) > 0) then
-                        ! Generate load operation for scalar
-                        load_ssa = backend%next_ssa_value()
-                        backend%last_ssa_value = load_ssa                            ! HLFIR: Use hlfir.declare and associate for variable access
-                            backend%ssa_counter = backend%ssa_counter + 1
-                            mlir = indent_str//"%"//int_to_str(backend%ssa_counter)//" = hlfir.declare "//trim(memref_ssa)// &
-                                   " : (!fir.ref<!fir.int<4>>) -> (!fir.ref<!fir.int<4>>, !fir.ref<!fir.int<4>>)"//new_line('a')
-                            ! Create expression and associate
-                            backend%ssa_counter = backend%ssa_counter + 1  
-                            mlir = mlir//indent_str//"%"//int_to_str(backend%ssa_counter)//" = hlfir.expr { %val = fir.load %"//&
-                                   int_to_str(backend%ssa_counter-1)//"#0 : !fir.ref<!fir.int<4>>; "// &
-                                   "fir.result %val : !fir.int<4> } : !hlfir.expr<!fir.int<4>>"//new_line('a')
-                            mlir = mlir//indent_str//"%"//load_ssa(2:)//"_assoc = hlfir.associate %"// &
-                                   int_to_str(backend%ssa_counter)//&
-                                   " : (!hlfir.expr<!fir.int<4>>) -> (!fir.ref<!fir.int<4>>, !fir.ref<!fir.int<4>>)"//new_line('a')
-                            mlir = mlir//indent_str//load_ssa//" = fir.load %"//load_ssa(2:)// &
-                                   "_assoc#0 : !fir.ref<!fir.int<4>>"//new_line('a')
-                    else
-                        ! Variable not found - this is an error
-                        call backend%add_error("Undefined variable: "//trim(node%name))
-                        backend%last_ssa_value = "%"//trim(node%name)//"_UNDEFINED"
-mlir = indent_str//"// ERROR: Undefined variable '"//trim(node%name)//"'"//new_line('a')
-                    end if
-                end block
-            end if
+        ! Generate HLFIR identifier reference
+        ! Check if this identifier is the current loop variable
+        if (len_trim(backend%current_loop_var) > 0 .and. &
+            trim(node%name) == trim(backend%current_loop_var)) then
+            ! Loop induction variable - use as index converted to expression
+            block
+                character(len=:), allocatable :: expr_ssa
+                expr_ssa = backend%next_ssa_value()
+                backend%last_ssa_value = expr_ssa
+                mlir = indent_str//expr_ssa//" = hlfir.expr { %cast = arith.index_cast "//trim(backend%current_loop_ssa)// &
+                       " : index to i32; fir.result %cast : i32 } : !hlfir.expr<i32>"//new_line('a')
+            end block
         else
-            ! For non-compile mode, just comment
-            mlir = indent_str//"// Identifier: "//trim(node%name)//new_line('a')
+            ! Variable reference - use hlfir.declare and create expression
+            block
+                character(len=:), allocatable :: memref_ssa, declare_ssa, expr_ssa
+                memref_ssa = backend%get_symbol_memref(trim(node%name))
+                
+                if (len_trim(memref_ssa) > 0) then
+                    declare_ssa = backend%next_ssa_value()
+                    expr_ssa = backend%next_ssa_value()
+                    backend%last_ssa_value = expr_ssa
+                    
+                    ! HLFIR declare for variable
+                    mlir = indent_str//declare_ssa//":2 = hlfir.declare "//trim(memref_ssa)// &
+                           " {var_name="""//trim(node%name)//"""} : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)"//new_line('a')
+                    
+                    ! Create HLFIR expression from variable
+                    mlir = mlir//indent_str//expr_ssa//" = hlfir.expr { %val = fir.load "//declare_ssa//"#0 : !fir.ref<i32>; "// &
+                           "fir.result %val : i32 } : !hlfir.expr<i32>"//new_line('a')
+                else
+                    ! Variable not found - generate error expression
+                    call backend%add_error("Undefined variable: "//trim(node%name))
+                    backend%last_ssa_value = backend%next_ssa_value()
+                    mlir = indent_str//backend%last_ssa_value//" = hlfir.expr { %err = fir.undefined : i32; "// &
+                           "fir.result %err : i32 } : !hlfir.expr<i32>  // ERROR: Undefined variable '"//trim(node%name)//"'"//new_line('a')
+                end if
+            end block
         end if
     end function generate_mlir_identifier
 
@@ -104,57 +96,34 @@ mlir = indent_str//"// ERROR: Undefined variable '"//trim(node%name)//"'"//new_l
             return
         end if
 
-        ! Determine type and generate constant
-        if (backend%use_standard_dialects) then
-            select case (node%literal_kind)
-            case (LITERAL_INTEGER)
-                mlir_type = "i32"
-            case (LITERAL_REAL)
-                mlir_type = "f32"
-            case (LITERAL_STRING)
-                mlir_type = "!llvm.ptr<i8>"
-            case (LITERAL_COMPLEX)
-                mlir_type = "!llvm.struct<(f32, f32)>"
-            case default
-                mlir_type = "i32"
-            end select
-        else
-            select case (node%literal_kind)
-            case (LITERAL_INTEGER)
-                mlir_type = "i32"
-            case (LITERAL_REAL)
-                mlir_type = "f32"
-            case (LITERAL_STRING)
-                if (backend%compile_mode) then
-                    mlir_type = "memref<?xi8>"
-                else
-                    mlir_type = "!hlfir.char<1>"
-                end if
-            case (LITERAL_COMPLEX)
-                if (backend%compile_mode) then
-                    mlir_type = "!llvm.struct<(f32, f32)>"
-                else
-                    mlir_type = "!hlfir.complex<4>"
-                end if
-            case default
-                mlir_type = "i32"
-            end select
-        end if
+        ! Determine FIR type for HLFIR expression
+        select case (node%literal_kind)
+        case (LITERAL_INTEGER)
+            mlir_type = "i32"
+        case (LITERAL_REAL)
+            mlir_type = "f32"
+        case (LITERAL_STRING)
+            mlir_type = "!fir.char<1>"
+        case (LITERAL_COMPLEX)
+            mlir_type = "!fir.complex<4>"
+        case default
+            mlir_type = "i32"
+        end select
 
         ssa_val = backend%next_ssa_value()
         backend%last_ssa_value = ssa_val  ! Track this SSA value
 
-        ! Generate constant based on type
-        if (node%literal_kind == LITERAL_STRING .and. backend%compile_mode) then
-            ! For strings in compile mode, use global string constants
-            call backend%add_error("String literals in expressions not yet implemented in compile mode")
-            mlir = indent_str//"// ERROR: String literal in expression: "//trim(node%value)//new_line('a')
-            backend%last_ssa_value = "%string_error"
+        ! Generate HLFIR expression for literal
+        if (node%literal_kind == LITERAL_STRING) then
+            ! HLFIR string literal
+            mlir = indent_str // ssa_val // " = hlfir.expr { %s = fir.string_lit """ // trim(node%value) // &
+                   """ : " // mlir_type // "; fir.result %s : " // mlir_type // " } : !hlfir.expr<" // &
+                   mlir_type // ">" // new_line('a')
         else
-            ! Use constant operation for numeric types                ! HLFIR: Use hlfir.expr for literal constants
-                mlir = indent_str // ssa_val // " = hlfir.expr { %c = fir.constant " // trim(node%value) // &
-                       " : " // mlir_type // "; fir.result %c : " // mlir_type // " } : !hlfir.expr<" // &
-                       mlir_type // ">" // new_line('a')
+            ! HLFIR numeric/complex literal
+            mlir = indent_str // ssa_val // " = hlfir.expr { %c = fir.constant " // trim(node%value) // &
+                   " : " // mlir_type // "; fir.result %c : " // mlir_type // " } : !hlfir.expr<" // &
+                   mlir_type // ">" // new_line('a')
         end if
     end function generate_mlir_literal
 
@@ -192,68 +161,52 @@ mlir = indent_str//"// ERROR: Undefined variable '"//trim(node%name)//"'"//new_l
             return
         end if
 
-        ! Determine operation
-        if (backend%use_standard_dialects) then
-            select case (trim(node%operator))
-            case ("+")
-                op_name = "llvm.add"
-            case ("-")
-                op_name = "llvm.sub"
-            case ("*")
-                op_name = "llvm.mul"
-            case ("/")
-                op_name = "llvm.sdiv"
-            case default
-                op_name = "// Unknown operator: "//trim(node%operator)
-            end select
-        else
-            select case (trim(node%operator))
-            case ("+")
-                op_name = "arith.addi"
-            case ("-")
-                op_name = "arith.subi"
-            case ("*")
-                op_name = "arith.muli"
-            case ("/")
-                op_name = "arith.divsi"
-            case ("%")
-                ! Component access - generate extractvalue
-                ssa_val = backend%next_ssa_value()
-                backend%last_ssa_value = ssa_val
-       mlir = mlir//indent_str//ssa_val//" = llvm.extractvalue "//left_ssa//"[0] : "// &
-                       "!llvm.struct<(i32)>"//new_line('a')
-                return
-            case ("//")
-                ! String concatenation
-                ssa_val = backend%next_ssa_value()
-                backend%last_ssa_value = ssa_val
-                if (backend%compile_mode) then
-                    mlir = mlir//indent_str//ssa_val//" = func.call @string_concat("//left_ssa//", "//right_ssa//") : "// &
-                           "(memref<?xi8>, memref<?xi8>) -> memref<?xi8>"//new_line('a')
-                else
-                    mlir = mlir//indent_str//ssa_val//" = func.call @string_concat("//left_ssa//", "//right_ssa//") : "// &
-                     "(!hlfir.char<1>, !hlfir.char<1>) -> !hlfir.char<1>"//new_line('a')
-                end if
-                return
-            case default
-                op_name = "// Unknown operator: "//trim(node%operator)
-            end select
-        end if
+        ! Generate HLFIR binary operation - all operators use arith dialect within HLFIR
+        select case (trim(node%operator))
+        case ("+")
+            op_name = "arith.addi"
+        case ("-")
+            op_name = "arith.subi"
+        case ("*")
+            op_name = "arith.muli"
+        case ("/")
+            op_name = "arith.divsi"
+        case ("==", ".eq.")
+            op_name = "arith.cmpi eq"
+        case ("/=", ".ne.")
+            op_name = "arith.cmpi ne"
+        case ("<", ".lt.")
+            op_name = "arith.cmpi slt"
+        case ("<=", ".le.")
+            op_name = "arith.cmpi sle"
+        case (">", ".gt.")
+            op_name = "arith.cmpi sgt"
+        case (">=", ".ge.")
+            op_name = "arith.cmpi sge"
+        case ("%")
+            ! Component access using hlfir.designate
+            ssa_val = backend%next_ssa_value()
+            backend%last_ssa_value = ssa_val
+            mlir = mlir//indent_str//ssa_val//" = hlfir.designate "//left_ssa//"[0] : (!hlfir.expr<!fir.type<T{f0:i32}>>) -> !hlfir.expr<i32>"//new_line('a')
+            return
+        case ("//")
+            ! String concatenation using hlfir.concat
+            ssa_val = backend%next_ssa_value()
+            backend%last_ssa_value = ssa_val
+            mlir = mlir//indent_str//ssa_val//" = hlfir.concat "//left_ssa//", "//right_ssa//" len ? : (!hlfir.expr<!fir.char<1,?>>, !hlfir.expr<!fir.char<1,?>>) -> !hlfir.expr<!fir.char<1,?>>"//new_line('a')
+            return
+        case default
+            op_name = "arith.addi"  ! Default fallback
+        end select
 
         ssa_val = backend%next_ssa_value()
-        backend%last_ssa_value = ssa_val  ! Track this SSA value
-        ! HLFIR: Wrap arithmetic operations in hlfir.expr
-        if (backend%use_standard_dialects) then
-            mlir = mlir//indent_str//ssa_val//" = hlfir.expr { %assoc1 = hlfir.associate "//left_ssa//" : (!hlfir.expr<i32>) -> (!fir.ref<i32>, !fir.ref<i32>); "// &
-                   "%assoc2 = hlfir.associate "//right_ssa//" : (!hlfir.expr<i32>) -> (!fir.ref<i32>, !fir.ref<i32>); "// &
-                   "%val1 = fir.load %assoc1#0 : !fir.ref<i32>; %val2 = fir.load %assoc2#0 : !fir.ref<i32>; "// &
-                   "%result = "//op_name//" %val1, %val2 : i32; fir.result %result : i32 } : !hlfir.expr<i32>"//new_line('a')
-        else
-            mlir = mlir//indent_str//ssa_val//" = hlfir.expr { %assoc1 = hlfir.associate "//left_ssa//" : (!hlfir.expr<i32>) -> (!fir.ref<i32>, !fir.ref<i32>); "// &
-                   "%assoc2 = hlfir.associate "//right_ssa//" : (!hlfir.expr<i32>) -> (!fir.ref<i32>, !fir.ref<i32>); "// &
-                   "%val1 = fir.load %assoc1#0 : !fir.ref<i32>; %val2 = fir.load %assoc2#0 : !fir.ref<i32>; "// &
-                   "%result = "//op_name//" %val1, %val2 : i32; fir.result %result : i32 } : !hlfir.expr<i32>"//new_line('a')
-        end if
+        backend%last_ssa_value = ssa_val
+        
+        ! Pure HLFIR binary expression
+        mlir = mlir//indent_str//ssa_val//" = hlfir.expr { %assoc1 = hlfir.associate "//left_ssa//" : (!hlfir.expr<i32>) -> (!fir.ref<i32>, !fir.ref<i32>); "// &
+               "%assoc2 = hlfir.associate "//right_ssa//" : (!hlfir.expr<i32>) -> (!fir.ref<i32>, !fir.ref<i32>); "// &
+               "%val1 = fir.load %assoc1#0 : !fir.ref<i32>; %val2 = fir.load %assoc2#0 : !fir.ref<i32>; "// &
+               "%result = "//op_name//" %val1, %val2 : i32; fir.result %result : i32 } : !hlfir.expr<i32>"//new_line('a')
     end function generate_mlir_binary_op
 
     ! Generate MLIR for array literal
