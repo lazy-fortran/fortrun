@@ -451,7 +451,7 @@ contains
                 end do
             end if
 
-            mlir = mlir//indent_str//"  return"//new_line('a')
+            mlir = mlir//indent_str//"  fir.return"//new_line('a')
             mlir = mlir//indent_str//"}"//new_line('a')//new_line('a')
 
             ! Now generate the main entry point using pure HLFIR
@@ -594,7 +594,7 @@ contains
         end if
 
         ! End subroutine
-        mlir = mlir//indent_str//"  return"//new_line('a')
+        mlir = mlir//indent_str//"  fir.return"//new_line('a')
         mlir = mlir//indent_str//"}"//new_line('a')
     end function generate_mlir_subroutine
 
