@@ -111,12 +111,12 @@
 
 **Remaining Issues**:
 1. [x] Use statements generate symbol imports in compile mode (partial - works for known modules)
-2. [ ] Full symbol table lookup for unknown modules
-3. [ ] Public/private visibility implementation
-4. [ ] Generic interfaces with MLIR function overloading
-5. [ ] Module dependency tracking and proper compilation order
-6. [ ] Module file generation and separate compilation support
-7. [ ] Fix function return values (currently always returns 0)
+2. [x] Fix function return values (now returns computed value instead of always 0)
+3. [ ] Full symbol table lookup for unknown modules
+4. [ ] Public/private visibility implementation
+5. [ ] Generic interfaces with MLIR function overloading
+6. [ ] Module dependency tracking and proper compilation order
+7. [ ] Module file generation and separate compilation support
 
 #### Story 4.2: Complete I/O Runtime Integration
 **Priority**: High

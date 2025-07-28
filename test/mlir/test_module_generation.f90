@@ -159,7 +159,8 @@ contains
             return
         end if
 
-        ! Generate MLIR
+        ! Generate MLIR in compile mode to get actual symbol imports
+        options%compile_mode = .true.
         call backend%generate_code(arena, prog_idx, options, mlir_code, error_msg)
 
         if (len_trim(error_msg) > 0) then
