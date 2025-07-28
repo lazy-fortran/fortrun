@@ -107,7 +107,7 @@ contains
                 command = 'gfortran '//obj_file//' -o '//options%output_file
             else
                 ! Basic linking with clang
-                command = 'clang '//obj_file//' -o '//options%output_file
+                command = 'clang -no-pie '//obj_file//' -o '//options%output_file
             end if
 
             if (options%debug_info) then
