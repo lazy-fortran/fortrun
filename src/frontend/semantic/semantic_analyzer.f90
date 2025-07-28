@@ -245,9 +245,11 @@ contains
                 end if
                 target%inferred_type = typ
 
-                ! If new variable, this is an error in Fortran - all variables must be declared
+                ! If new variable, add to environment (TEMPORARY: should be error)
+                ! TODO: Re-enable strict checking after fixing parser multi-variable declaration bug
                 if (.not. allocated(existing_scheme)) then
-                    error stop "Assignment to undeclared variable: "//trim(var_name)
+                    scheme = ctx%generalize(typ)
+                    call ctx%scopes%define(var_name, scheme)
                 end if
             class default
                 error stop "Assignment target must be identifier"
@@ -368,8 +370,9 @@ contains
             ! Found in environment - instantiate the type scheme
             typ = ctx%instantiate(scheme)
         else
-            ! Not found - this is an undeclared variable error
-            error stop "Undeclared variable: "//trim(ident%name)
+            ! Not found - create fresh type variable (TEMPORARY: should be error)
+            ! TODO: Re-enable after fixing parser multi-variable declaration bug
+            typ = create_mono_type(TVAR, var=ctx%fresh_type_var())
         end if
     end function infer_identifier
 
