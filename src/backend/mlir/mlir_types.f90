@@ -7,6 +7,7 @@ module mlir_types
 
     public :: fortran_to_mlir_type, fortran_array_to_mlir_type
     public :: generate_type_conversion, fortran_to_llvm_type
+    public :: fortran_to_fir_type, fortran_to_fir_array_type
 
 contains
 
@@ -226,5 +227,84 @@ contains
             llvm_type = "i32"  ! Default fallback
         end select
     end function fortran_to_llvm_type
+
+    ! Convert Fortran type to FIR type for HLFIR
+    function fortran_to_fir_type(fortran_type, kind_value) result(fir_type)
+        character(len=*), intent(in) :: fortran_type
+        integer, intent(in), optional :: kind_value
+        character(len=:), allocatable :: fir_type
+        integer :: kind_val
+        
+        ! Determine kind value
+        if (present(kind_value)) then
+            kind_val = kind_value
+        else
+            kind_val = 4  ! Default kind
+        end if
+        
+        select case (trim(fortran_type))
+        case ("integer")
+            select case (kind_val)
+            case (1)
+                fir_type = "!fir.int<1>"
+            case (2)
+                fir_type = "!fir.int<2>"
+            case (4)
+                fir_type = "!fir.int<4>"
+            case (8)
+                fir_type = "!fir.int<8>"
+            case default
+                fir_type = "!fir.int<4>"
+            end select
+        case ("real")
+            select case (kind_val)
+            case (4)
+                fir_type = "!fir.real<4>"
+            case (8)
+                fir_type = "!fir.real<8>"
+            case default
+                fir_type = "!fir.real<4>"
+            end select
+        case ("logical")
+            fir_type = "!fir.logical<1>"
+        case ("character")
+            fir_type = "!fir.char<1>"
+        case ("complex")
+            select case (kind_val)
+            case (4)
+                fir_type = "!fir.complex<4>"
+            case (8)
+                fir_type = "!fir.complex<8>"
+            case default
+                fir_type = "!fir.complex<4>"
+            end select
+        case default
+            fir_type = "!fir.int<4>"  ! Default fallback
+        end select
+    end function fortran_to_fir_type
+    
+    ! Convert Fortran array type to FIR array type for HLFIR
+    function fortran_to_fir_array_type(fortran_type, kind_value, arena, dimension_indices) result(fir_type)
+        character(len=*), intent(in) :: fortran_type
+        integer, intent(in), optional :: kind_value
+        type(ast_arena_t), intent(in) :: arena
+        integer, intent(in) :: dimension_indices(:)
+        character(len=:), allocatable :: fir_type
+        character(len=:), allocatable :: element_type
+        character(len=32) :: dim_str
+        integer :: i
+        
+        ! Get element type
+        element_type = fortran_to_fir_type(fortran_type, kind_value)
+        
+        ! Build array type with dimensions
+        fir_type = "!fir.array<"
+        do i = 1, size(dimension_indices)
+            if (i > 1) fir_type = fir_type//"x"
+            fir_type = fir_type//"?"  ! Use unknown extent for now
+        end do
+        fir_type = fir_type//"x"//element_type//">"
+        
+    end function fortran_to_fir_array_type
 
 end module mlir_types

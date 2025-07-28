@@ -778,28 +778,28 @@ contains
             ! Initialize pointer to null
            mlir = mlir//indent_str//"// TODO: Initialize pointer to null"//new_line('a')
         else
-            ! Regular (non-pointer) declarations
-            ! Convert Fortran type to MLIR type (considering arrays)
+            ! Regular (non-pointer) declarations using HLFIR
+            ! Convert Fortran type to FIR type
             if (node%is_array .and. allocated(node%dimension_indices)) then
-   mlir_type = fortran_array_to_mlir_type(backend%compile_mode, arena, node, indent_str)
+                mlir_type = fortran_to_fir_array_type(node%type_name, node%kind_value, arena, node%dimension_indices)
             else
- mlir_type = fortran_to_mlir_type(node%type_name, node%kind_value, backend%compile_mode)
+                mlir_type = fortran_to_fir_type(node%type_name, node%kind_value)
             end if
 
             ! Generate HLFIR declare for variable
-            ! For arrays, use a name-based SSA value for easier tracking
+            ssa_val = backend%next_ssa_value()
+            
+            ! Generate HLFIR variable declaration
             if (node%is_array) then
-                ssa_val = "%"//trim(node%var_name)//"_ptr"
+                mlir = indent_str//ssa_val//":2 = hlfir.declare "// &
+                       "(fir.undefined : "//mlir_type//") "// &
+                       '{var_name="'//trim(node%var_name)//'"} : ('//mlir_type//") -> ("// &
+                       mlir_type//", "//mlir_type//")"//new_line('a')
             else
-                ssa_val = backend%next_ssa_value()
-            end if
-
-            ! Generate allocation - use 1D memref with size 1 for scalars
-      if (allocated(node%dimension_indices) .and. size(node%dimension_indices) > 0) then
-                mlir = indent_str//ssa_val//" = memref.alloca() : memref<"//mlir_type//">"//new_line('a')
-            else
-                ! Scalar - use 1D memref with size 1
-                mlir = indent_str//ssa_val//" = memref.alloca() : memref<1x"//mlir_type//">"//new_line('a')
+                mlir = indent_str//ssa_val//":2 = hlfir.declare "// &
+                       "(fir.alloca "//mlir_type//") "// &
+                       '{var_name="'//trim(node%var_name)//'"} : (!fir.ref<'//mlir_type//">) -> ("// &
+                       "!fir.ref<"//mlir_type//">, "//mlir_type//")"//new_line('a')
             end if
         end if
 
@@ -4057,78 +4057,82 @@ mlir = mlir//indent_str//result_ssa//" = llvm.mlir.null : !llvm.ptr<i32>"//new_l
         type(print_statement_node), intent(in) :: node
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
-        character(len=:), allocatable :: cookie_var, unit_var, source_file, source_line
-        character(len=:), allocatable :: str_global, str_ptr, str_len, result_var
-        character(len=:), allocatable :: null_const
+        character(len=:), allocatable :: print_args, arg_list
         integer :: i
 
         mlir = ""
 
-        ! Constants for stdout (unit 6) and source location
-        unit_var = backend%next_ssa_value()
-        mlir = mlir//indent_str//unit_var//" = arith.constant 6 : i32"//new_line('a')
-
-        ! Source file name (null for now)
-        null_const = backend%next_ssa_value()
-        mlir = mlir//indent_str//null_const//" = llvm.mlir.constant(0 : i64) : i64"//new_line('a')
-        source_file = backend%next_ssa_value()
-        mlir = mlir//indent_str//source_file//" = llvm.inttoptr "//null_const//" : i64 to !llvm.ptr"//new_line('a')
-
-        ! Source line number
-        source_line = backend%next_ssa_value()
-        mlir = mlir//indent_str//source_line//" = arith.constant 0 : i32"//new_line('a')
-
-        ! Begin external list output
-        cookie_var = backend%next_ssa_value()
-mlir = mlir//indent_str//cookie_var//" = func.call @_FortranAioBeginExternalListOutput("
-        mlir = mlir//unit_var//", "//source_file//", "//source_line//") : (i32, !llvm.ptr, i32) -> !llvm.ptr"//new_line('a')
-
-        ! Process each argument
+        ! HLFIR Implementation: Use hlfir.print for print statements
+        arg_list = ""
+        
+        ! Process each argument for HLFIR print
         if (allocated(node%arg_indices)) then
             do i = 1, size(node%arg_indices)
-               if (node%arg_indices(i) > 0 .and. node%arg_indices(i) <= arena%size) then
+                if (node%arg_indices(i) > 0 .and. node%arg_indices(i) <= arena%size) then
                     select type (arg_node => arena%entries(node%arg_indices(i))%node)
                     type is (literal_node)
                         select case (arg_node%literal_kind)
                         case (LITERAL_STRING)
-                            ! For strings, generate proper global declarations
-                            call generate_string_runtime_output(backend, arg_node%value, cookie_var, mlir, indent_str)
+                            ! Generate HLFIR string literal
+                            print_args = backend%next_ssa_value()
+                            mlir = mlir//indent_str//print_args//" = fir.string_lit "// &
+                                   '"'//trim(arg_node%value)//'"'// &
+                                   " : !fir.char<1,"//int_to_str(len_trim(arg_node%value))//">"//new_line('a')
                         case (LITERAL_INTEGER)
-                            ! For integers, use _FortranAioOutputInteger32
-                            call generate_integer_runtime_output(backend, arg_node%value, cookie_var, mlir, indent_str)
+                            ! Generate HLFIR integer constant
+                            print_args = backend%next_ssa_value()
+                            mlir = mlir//indent_str//print_args//" = fir.convert "//trim(arg_node%value)// &
+                                   " : i32 to !fir.int<4>"//new_line('a')
                         case (LITERAL_REAL)
-                            ! For reals, use _FortranAioOutputReal32
-call generate_real_runtime_output(backend, arg_node%value, cookie_var, mlir, indent_str)
+                            ! Generate HLFIR real constant
+                            print_args = backend%next_ssa_value()
+                            mlir = mlir//indent_str//print_args//" = fir.convert "//trim(arg_node%value)// &
+                                   " : f32 to !fir.real<4>"//new_line('a')
                         case (LITERAL_LOGICAL)
-                            ! For logicals, use _FortranAioOutputLogical
-                            call generate_logical_runtime_output(backend, arg_node%value, cookie_var, mlir, indent_str)
+                            ! Generate HLFIR logical constant
+                            print_args = backend%next_ssa_value()
+                            if (trim(arg_node%value) == ".true.") then
+                                mlir = mlir//indent_str//print_args//" = fir.convert true : i1 to !fir.logical<1>"//new_line('a')
+                            else
+                                mlir = mlir//indent_str//print_args//" = fir.convert false : i1 to !fir.logical<1>"//new_line('a')
+                            end if
                         case default
                             ! Unsupported literal type
-                            call backend%add_error("Unsupported literal type in I/O runtime: "//int_to_str(arg_node%literal_kind))
-            mlir = mlir//indent_str//"// ERROR: Unsupported literal type"//new_line('a')
+                            call backend%add_error("Unsupported literal type in HLFIR print: "//int_to_str(arg_node%literal_kind))
+                            print_args = backend%next_ssa_value()
+                            mlir = mlir//indent_str//"// ERROR: Unsupported literal type"//new_line('a')
                         end select
-                    type is (identifier_node)
-                        ! Variable reference - load value and output based on variable type
-                        call generate_variable_runtime_output(backend, arena, arg_node, cookie_var, mlir, indent_str)
-                    type is (binary_op_node)
-                        ! Expression - evaluate and output result
-                        call generate_expression_runtime_output(backend, arena, arg_node, cookie_var, mlir, indent_str)
-                    type is (call_or_subscript_node)
-                        ! Function call - evaluate and output result
-                        call generate_call_runtime_output(backend, arena, arg_node, cookie_var, mlir, indent_str)
+                        
+                        ! Add argument to arg_list for hlfir.print
+                        if (len_trim(arg_list) > 0) then
+                            arg_list = arg_list//", "//print_args
+                        else
+                            arg_list = print_args
+                        end if
+                        
                     class default
-                        ! Unsupported node type
-                        call backend%add_error("Unsupported node type in I/O runtime")
-               mlir = mlir//indent_str//"// ERROR: Unsupported node type"//new_line('a')
+                        ! For other node types, generate expression and add to print
+                        print_args = generate_mlir_expression(backend, arena, node%arg_indices(i), indent_str)
+                        mlir = mlir//print_args
+                        if (len_trim(arg_list) > 0) then
+                            arg_list = arg_list//", "//backend%last_ssa_value
+                        else
+                            arg_list = backend%last_ssa_value
+                        end if
                     end select
                 end if
             end do
         end if
 
-        ! End I/O statement
-        result_var = backend%next_ssa_value()
-        mlir = mlir//indent_str//result_var//" = func.call @_FortranAioEndIoStatement("
-        mlir = mlir//cookie_var//") : (!llvm.ptr) -> i32"//new_line('a')
+        ! Generate HLFIR print operation
+        if (len_trim(arg_list) > 0) then
+            mlir = mlir//indent_str//"hlfir.print ("//arg_list//") : ("
+            ! Add type signature for arguments (simplified for now)
+            mlir = mlir//"...)"//new_line('a')
+        else
+            ! Empty print statement (newline only)
+            mlir = mlir//indent_str//"hlfir.print () : ()"//new_line('a')
+        end if
 
     end function generate_print_runtime_calls
 

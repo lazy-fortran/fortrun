@@ -48,32 +48,16 @@ contains
             print *, trim(mlir_code)
         end if
 
-        ! First convert standard dialects to LLVM dialect
-        ! Add memref-to-llvm conversion for memref dialect
-        llvm_mlir_file = temp_mgr%get_file_path('temp_llvm.mlir')
-        command = 'mlir-opt --convert-scf-to-cf --convert-cf-to-llvm --convert-func-to-llvm --convert-arith-to-llvm '// &
-                  '--finalize-memref-to-llvm --reconcile-unrealized-casts '// &
-                  mlir_file//' -o '//llvm_mlir_file
-        if (options%debug_info) then
-            print *, "Running mlir-opt command:", trim(command)
-        end if
-        call sys_run_command(command, cmd_output, exit_code)
-
-        if (exit_code /= 0) then
-            error_msg = "Failed to convert to LLVM dialect: "//trim(cmd_output)
-            return
-        end if
-
-        ! Convert MLIR to LLVM IR
+        ! Convert HLFIR to LLVM IR using flang toolchain
         llvm_file = temp_mgr%get_file_path('temp.ll')
-        command = 'mlir-translate --mlir-to-llvmir '//llvm_mlir_file//' -o '//llvm_file
+        command = 'tco-19 '//mlir_file//' -o '//llvm_file
         if (options%debug_info) then
-            print *, "Running mlir-translate command:", trim(command)
+            print *, "Running tco command:", trim(command)
         end if
         call sys_run_command(command, cmd_output, exit_code)
 
         if (exit_code /= 0) then
-            error_msg = "Failed to convert MLIR to LLVM IR: "//trim(cmd_output)
+            error_msg = "Failed to convert HLFIR to LLVM IR using tco: "//trim(cmd_output)
             return
         end if
 
@@ -172,24 +156,13 @@ contains
         close (unit)
 
         if (target_level == "fir") then
-            ! Apply partial lowering passes for FIR emission
+            ! Apply HLFIR to FIR lowering using flang-opt
             output_file = temp_mgr%get_file_path('output_fir.mlir')
-            command = 'mlir-opt --load-dialect=arith --load-dialect=memref --load-dialect=scf --load-dialect=cf '//mlir_file//' --convert-scf-to-cf -o '//output_file
+            command = 'flang-opt-19 --hlfir-lowering '//mlir_file//' -o '//output_file
         else if (target_level == "llvm") then
-            ! Apply full lowering to LLVM IR
-            ! First lower to LLVM dialect
-            llvm_mlir_file = temp_mgr%get_file_path('llvm.mlir')
-            command = 'mlir-opt --load-dialect=arith --load-dialect=memref --load-dialect=scf --load-dialect=cf --load-dialect=func '//mlir_file//' --convert-scf-to-cf --convert-cf-to-llvm --convert-func-to-llvm --convert-arith-to-llvm '// &
-            '--finalize-memref-to-llvm --reconcile-unrealized-casts -o '//llvm_mlir_file
-            call sys_run_command(command, cmd_output, exit_code)
-            if (exit_code /= 0) then
-                error_msg = "mlir-opt lowering failed: "//trim(cmd_output)
-                return
-            end if
-
-            ! Then translate to LLVM IR
+            ! Apply FIR to LLVM IR lowering using tco
             output_file = temp_mgr%get_file_path('output.ll')
-       command = 'mlir-translate --mlir-to-llvmir '//llvm_mlir_file//' -o '//output_file
+            command = 'tco-19 '//mlir_file//' -o '//output_file
         else
             error_msg = "Unknown target level: "//target_level
             return
