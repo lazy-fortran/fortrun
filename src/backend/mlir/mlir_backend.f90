@@ -169,9 +169,15 @@ contains
         mlir = "module {"//new_line('a')
 
         ! Add I/O runtime declarations if needed
-        if (backend%compile_mode) then
-            ! Always generate I/O runtime declarations in compile mode
-            mlir = mlir//generate_io_runtime_decls("  ")
+        if (backend%compile_mode .or. backend%emit_hlfir) then
+            ! Generate I/O runtime declarations
+            if (backend%emit_hlfir) then
+                ! Use HLFIR I/O declarations
+                mlir = mlir//generate_hlfir_io_runtime_decls("  ")
+            else
+                ! Use standard MLIR I/O declarations
+                mlir = mlir//generate_io_runtime_decls("  ")
+            end if
             mlir = mlir//new_line('a')
             ! Also add printf for compatibility
             mlir = mlir//"  llvm.func @printf(!llvm.ptr, ...) -> i32"//new_line('a')
@@ -1899,8 +1905,8 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
 
         mlir = ""
 
-        ! For compile mode, use runtime library
-        if (backend%compile_mode) then
+        ! For compile mode or HLFIR emission, use runtime library
+        if (backend%compile_mode .or. backend%emit_hlfir) then
             mlir = generate_write_runtime_calls(backend, arena, node, indent_str)
             return
         end if
@@ -2006,8 +2012,8 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
 
         mlir = ""
 
-        ! For compile mode, use runtime library
-        if (backend%compile_mode) then
+        ! For compile mode or HLFIR emission, use runtime library
+        if (backend%compile_mode .or. backend%emit_hlfir) then
             mlir = generate_read_runtime_calls(backend, arena, node, indent_str)
             return
         end if
@@ -4088,6 +4094,44 @@ mlir = mlir//indent_str//result_ssa//" = llvm.mlir.null : !llvm.ptr<i32>"//new_l
         mlir = mlir//indent_str//"func.func private @_FortranAioEndIoStatement(!llvm.ptr) -> i32"//new_line('a')
 
     end function generate_io_runtime_decls
+    
+    ! Generate HLFIR I/O runtime declarations
+    function generate_hlfir_io_runtime_decls(indent_str) result(mlir)
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+
+        mlir = ""
+
+        ! HLFIR Fortran I/O runtime library functions
+        ! Begin I/O statement functions
+        mlir = mlir//indent_str//"func.func private @_FortranAioBeginExternalListOutput(i32) -> !fir.ref<!fir.box<none>>"// &
+               new_line('a')
+        mlir = mlir//indent_str//"func.func private @_FortranAioBeginExternalListInput(i32) -> !fir.ref<!fir.box<none>>"// &
+               new_line('a')
+        mlir = mlir//indent_str// &
+               "func.func private @_FortranAioBeginExternalFormattedOutput"// &
+               "(i32, !fir.ref<!fir.char<1,?>>, i64) -> !fir.ref<!fir.box<none>>"// &
+               new_line('a')
+
+        ! Output functions
+        mlir = mlir//indent_str// &
+               "func.func private @_FortranAioOutputAscii"// &
+               "(!fir.ref<!fir.box<none>>, !fir.ref<!fir.char<1,?>>, i64) -> i1"//new_line('a')
+        mlir = mlir//indent_str// &
+               "func.func private @_FortranAioOutputInteger32(!fir.ref<!fir.box<none>>, i32) -> i1"//new_line('a')
+        mlir = mlir//indent_str// &
+               "func.func private @_FortranAioOutputReal32(!fir.ref<!fir.box<none>>, f32) -> i1"//new_line('a')
+        mlir = mlir//indent_str// &
+               "func.func private @_FortranAioOutputLogical(!fir.ref<!fir.box<none>>, i1) -> i1"//new_line('a')
+
+        ! Input functions
+        mlir = mlir//indent_str// &
+               "func.func private @_FortranAioInputInteger(!fir.ref<!fir.box<none>>, !fir.ref<i32>) -> i1"//new_line('a')
+
+        ! End I/O statement
+        mlir = mlir//indent_str//"func.func private @_FortranAioEndIoStatement(!fir.ref<!fir.box<none>>) -> i32"//new_line('a')
+
+    end function generate_hlfir_io_runtime_decls
 
     ! Generate print statement using runtime library
     function generate_print_runtime_calls(backend, arena, node, indent_str) result(mlir)
@@ -4175,57 +4219,239 @@ mlir = mlir//indent_str//result_ssa//" = llvm.mlir.null : !llvm.ptr<i32>"//new_l
 
     end function generate_print_runtime_calls
 
-    ! Generate write statement using runtime library
+    ! Generate write statement using runtime library with HLFIR
     function generate_write_runtime_calls(backend, arena, node, indent_str) result(mlir)
         class(mlir_backend_t), intent(inout) :: backend
         type(ast_arena_t), intent(in) :: arena
         type(write_statement_node), intent(in) :: node
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: cookie_ssa, unit_ssa, status_ssa
+        character(len=:), allocatable :: format_str, format_ssa, format_len_ssa, format_ref_ssa
+        character(len=:), allocatable :: arg_ssa, iostat_var, str_ref_ssa, str_len_ssa
+        integer :: i
+        logical :: has_format, has_iostat
 
-        ! Similar to print but with specified unit
         mlir = ""
-        mlir = mlir//indent_str//"// Write statement with runtime (TODO: implement)"//new_line('a')
+        
+        ! Check if we have a format specifier
+        has_format = allocated(node%format_spec) .and. len_trim(node%format_spec) > 0
+        has_iostat = .false.  ! TODO: Add iostat support to AST
+        
+        ! Get unit number
+        unit_ssa = backend%next_ssa_value()
+        if (allocated(node%unit_spec)) then
+            if (trim(node%unit_spec) == "*") then
+                ! Standard output
+                mlir = mlir//indent_str//unit_ssa//" = arith.constant 6 : i32"//new_line('a')
+            else
+                ! Unit number from spec
+                mlir = mlir//indent_str//unit_ssa//" = arith.constant "//trim(node%unit_spec)//" : i32"//new_line('a')
+            end if
+        else
+            ! Default to stdout
+            mlir = mlir//indent_str//unit_ssa//" = arith.constant 6 : i32"//new_line('a')
+        end if
+        
+        ! Begin I/O operation
+        cookie_ssa = backend%next_ssa_value()
+        if (has_format) then
+            ! Formatted output
+            format_str = trim(node%format_spec)
+            ! Remove quotes if present
+            if (len(format_str) >= 2) then
+                if (format_str(1:1) == "'" .and. format_str(len(format_str):len(format_str)) == "'") then
+                    format_str = format_str(2:len(format_str)-1)
+                end if
+            end if
+            
+            ! Generate format string literal
+            format_ssa = backend%next_ssa_value()
+            mlir = mlir//indent_str//format_ssa//" = fir.string_lit """//format_str//""" : !fir.char<1,"// &
+                   int_to_str(len(format_str))//">"//new_line('a')
+            
+            format_len_ssa = backend%next_ssa_value()
+            mlir = mlir//indent_str//format_len_ssa//" = arith.constant "//int_to_str(len(format_str))// &
+                   " : i64"//new_line('a')
+            
+            ! Convert format string to ref
+            format_ref_ssa = backend%next_ssa_value()
+            mlir = mlir//indent_str//format_ref_ssa//" = fir.convert "//format_ssa// &
+                   " : (!fir.char<1,"//int_to_str(len(format_str))//&
+                   ">) -> !fir.ref<!fir.char<1,?>>"//new_line('a')
+            
+            ! Call formatted output begin
+            mlir = mlir//indent_str//cookie_ssa//" = fir.call @_FortranAioBeginExternalFormattedOutput("// &
+                   unit_ssa//", "//format_ref_ssa//", "//format_len_ssa// &
+                   ") : (i32, !fir.ref<!fir.char<1,?>>, i64) -> !fir.ref<!fir.box<none>>"//new_line('a')
+        else
+            ! List-directed output
+            mlir = mlir//indent_str//cookie_ssa//" = fir.call @_FortranAioBeginExternalListOutput("// &
+                   unit_ssa//") : (i32) -> !fir.ref<!fir.box<none>>"//new_line('a')
+        end if
+        
+        ! Output each argument
+        if (allocated(node%arg_indices)) then
+            do i = 1, size(node%arg_indices)
+                if (node%arg_indices(i) > 0 .and. node%arg_indices(i) <= arena%size) then
+                    ! Output the value based on its type
+                    select type (arg_node => arena%entries(node%arg_indices(i))%node)
+                    type is (literal_node)
+                        select case (arg_node%literal_kind)
+                        case (LITERAL_STRING)
+                            ! Generate string literal with fir.string_lit
+                            arg_ssa = backend%next_ssa_value()
+                            block
+                                character(len=:), allocatable :: str_val
+                                str_val = trim(arg_node%value)
+                                ! Remove quotes if present
+                                if (len(str_val) >= 2) then
+                                    if ((str_val(1:1) == "'" .and. str_val(len(str_val):len(str_val)) == "'") .or. &
+                                        (str_val(1:1) == '"' .and. str_val(len(str_val):len(str_val)) == '"')) then
+                                        str_val = str_val(2:len(str_val)-1)
+                                    end if
+                                end if
+                                mlir = mlir//indent_str//arg_ssa//" = fir.string_lit """//str_val// &
+                                       """ : !fir.char<1,"//int_to_str(len(str_val))//">"//new_line('a')
+                            end block
+                            
+                            ! Convert string to ref for output
+                            str_ref_ssa = backend%next_ssa_value()
+                            block
+                                character(len=:), allocatable :: str_val2
+                                str_val2 = trim(arg_node%value)
+                                ! Remove quotes if present
+                                if (len(str_val2) >= 2) then
+                                    if ((str_val2(1:1) == "'" .and. str_val2(len(str_val2):len(str_val2)) == "'") .or. &
+                                        (str_val2(1:1) == '"' .and. str_val2(len(str_val2):len(str_val2)) == '"')) then
+                                        str_val2 = str_val2(2:len(str_val2)-1)
+                                    end if
+                                end if
+                                mlir = mlir//indent_str//str_ref_ssa//" = fir.convert "//arg_ssa// &
+                                       " : (!fir.char<1,"//int_to_str(len(str_val2))//&
+                                       ">) -> !fir.ref<!fir.char<1,?>>"//new_line('a')
+                                
+                                str_len_ssa = backend%next_ssa_value()
+                                mlir = mlir//indent_str//str_len_ssa//" = arith.constant "// &
+                                       int_to_str(len(str_val2))//" : i64"//new_line('a')
+                            end block
+                            
+                            ! Output string
+                            status_ssa = backend%next_ssa_value()
+                            mlir = mlir//indent_str//status_ssa//" = fir.call @_FortranAioOutputAscii("// &
+                                   cookie_ssa//", "//str_ref_ssa//", "//str_len_ssa// &
+                                   ") : (!fir.ref<!fir.box<none>>, !fir.ref<!fir.char<1,?>>, i64) -> i1"//new_line('a')
+                        case (LITERAL_INTEGER)
+                            ! Generate integer literal
+                            arg_ssa = backend%next_ssa_value()
+                            mlir = mlir//indent_str//arg_ssa//" = arith.constant "//trim(arg_node%value)//" : i32"//new_line('a')
+                            
+                            ! Output integer
+                            status_ssa = backend%next_ssa_value()
+                            mlir = mlir//indent_str//status_ssa//" = fir.call @_FortranAioOutputInteger32("// &
+                                   cookie_ssa//", "//arg_ssa//") : (!fir.ref<!fir.box<none>>, i32) -> i1"// &
+                                   new_line('a')
+                        case (LITERAL_REAL)
+                            ! Generate real literal
+                            arg_ssa = backend%next_ssa_value()
+                            mlir = mlir//indent_str//arg_ssa//" = arith.constant "//trim(arg_node%value)//" : f32"//new_line('a')
+                            
+                            ! Output real
+                            status_ssa = backend%next_ssa_value()
+                            mlir = mlir//indent_str//status_ssa//" = fir.call @_FortranAioOutputReal32("// &
+                                   cookie_ssa//", "//arg_ssa//") : (!fir.ref<!fir.box<none>>, f32) -> i1"// &
+                                   new_line('a')
+                        end select
+                    type is (identifier_node)
+                        ! Generate code to load the variable
+                        mlir = mlir//generate_mlir_node(backend, arena, node%arg_indices(i), 2)
+                        arg_ssa = backend%last_ssa_value
+                        
+                        ! Output variable - assume integer for now (TODO: track types properly)
+                        status_ssa = backend%next_ssa_value()
+                        mlir = mlir//indent_str//status_ssa//" = fir.call @_FortranAioOutputInteger32("// &
+                               cookie_ssa//", "//arg_ssa//") : (!fir.ref<!fir.box<none>>, i32) -> i1"// &
+                               new_line('a')
+                    end select
+                end if
+            end do
+        end if
+        
+        ! End I/O statement
+        status_ssa = backend%next_ssa_value()
+        mlir = mlir//indent_str//status_ssa//" = fir.call @_FortranAioEndIoStatement("// &
+               cookie_ssa//") : (!fir.ref<!fir.box<none>>) -> i32"//new_line('a')
+        
+        ! TODO: Handle iostat if present in extended AST
 
     end function generate_write_runtime_calls
 
-    ! Generate read statement using runtime library
+    ! Generate read statement using runtime library with HLFIR
     function generate_read_runtime_calls(backend, arena, node, indent_str) result(mlir)
         class(mlir_backend_t), intent(inout) :: backend
         type(ast_arena_t), intent(in) :: arena
         type(read_statement_node), intent(in) :: node
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
-        character(len=:), allocatable :: cookie_var, unit_var, source_file, source_line
-        character(len=:), allocatable :: var_ptr, result_var, var_type
-        character(len=:), allocatable :: null_const
+        character(len=:), allocatable :: cookie_ssa, unit_ssa, status_ssa
+        character(len=:), allocatable :: format_str, format_ssa, format_len_ssa, format_ref_ssa
+        character(len=:), allocatable :: var_ssa, var_ref_ssa
         integer :: i
-
+        logical :: has_format
+        
         mlir = ""
-
+        
+        ! Check if we have a format specifier
+        has_format = allocated(node%format_spec) .and. len_trim(node%format_spec) > 0
+        
         ! Get unit number
-        unit_var = backend%next_ssa_value()
-        if (trim(node%unit_spec) == "*") then
-mlir = mlir//indent_str//unit_var//" = arith.constant 5 : i32"//new_line('a')  ! stdin is unit 5
+        unit_ssa = backend%next_ssa_value()
+        if (allocated(node%unit_spec)) then
+            if (trim(node%unit_spec) == "*") then
+                ! Standard input
+                mlir = mlir//indent_str//unit_ssa//" = arith.constant 5 : i32"//new_line('a')
+            else
+                ! Unit number from spec
+                mlir = mlir//indent_str//unit_ssa//" = arith.constant "//trim(node%unit_spec)//" : i32"//new_line('a')
+            end if
         else
-            mlir = mlir//indent_str//unit_var//" = arith.constant "//trim(node%unit_spec)//" : i32"//new_line('a')
+            ! Default to stdin
+            mlir = mlir//indent_str//unit_ssa//" = arith.constant 5 : i32"//new_line('a')
         end if
-
-        ! Source file name (null for now)
-        null_const = backend%next_ssa_value()
-        mlir = mlir//indent_str//null_const//" = llvm.mlir.constant(0 : i64) : i64"//new_line('a')
-        source_file = backend%next_ssa_value()
-        mlir = mlir//indent_str//source_file//" = llvm.inttoptr "//null_const//" : i64 to !llvm.ptr"//new_line('a')
-
-        ! Source line number
-        source_line = backend%next_ssa_value()
-        mlir = mlir//indent_str//source_line//" = arith.constant 0 : i32"//new_line('a')
-
-        ! Begin external list input
-        cookie_var = backend%next_ssa_value()
- mlir = mlir//indent_str//cookie_var//" = func.call @_FortranAioBeginExternalListInput("
-        mlir = mlir//unit_var//", "//source_file//", "//source_line//") : (i32, !llvm.ptr<i8>, i32) -> !llvm.ptr<i8>"// &
-               new_line('a')
+        
+        ! Begin I/O operation
+        cookie_ssa = backend%next_ssa_value()
+        if (has_format) then
+            ! Formatted input
+            format_str = trim(node%format_spec)
+            ! Remove quotes if present
+            if (len(format_str) >= 2) then
+                if (format_str(1:1) == "'" .and. format_str(len(format_str):len(format_str)) == "'") then
+                    format_str = format_str(2:len(format_str)-1)
+                end if
+            end if
+            
+            ! Generate format string literal
+            format_ssa = backend%next_ssa_value()
+            mlir = mlir//indent_str//format_ssa//" = fir.string_lit """//format_str//""" : !fir.char<1,"// &
+                   int_to_str(len(format_str))//">"//new_line('a')
+            
+            format_len_ssa = backend%next_ssa_value()
+            mlir = mlir//indent_str//format_len_ssa//" = arith.constant "//int_to_str(len(format_str))//" : i64"//new_line('a')
+            
+            format_ref_ssa = backend%next_ssa_value()
+            mlir = mlir//indent_str//format_ref_ssa//" = fir.convert "//format_ssa// &
+                   " : (!fir.char<1,"//int_to_str(len(format_str))//&
+                   ">) -> !fir.ref<!fir.char<1,?>>"//new_line('a')
+            
+            mlir = mlir//indent_str//cookie_ssa//" = fir.call @_FortranAioBeginExternalFormattedInput("// &
+                   unit_ssa//", "//format_ref_ssa//", "//format_len_ssa// &
+                   ") : (i32, !fir.ref<!fir.char<1,?>>, i64) -> !fir.ref<!fir.box<none>>"//new_line('a')
+        else
+            ! List-directed input
+            mlir = mlir//indent_str//cookie_ssa//" = fir.call @_FortranAioBeginExternalListInput("// &
+                   unit_ssa//") : (i32) -> !fir.ref<!fir.box<none>>"//new_line('a')
+        end if
 
         ! Process each variable to read
         if (allocated(node%var_indices)) then
@@ -4233,24 +4459,24 @@ mlir = mlir//indent_str//unit_var//" = arith.constant 5 : i32"//new_line('a')  !
                if (node%var_indices(i) > 0 .and. node%var_indices(i) <= arena%size) then
                     select type (var_node => arena%entries(node%var_indices(i))%node)
                     type is (identifier_node)
-                        ! Get pointer to variable
-                        var_ptr = backend%next_ssa_value()
-                        mlir = mlir//indent_str//var_ptr//" = llvm.mlir.addressof @"//trim(var_node%name)// &
-                               " : !llvm.ptr<i32>"//new_line('a')
-
-                        ! For now, assume integer input (should check actual type)
-                        result_var = backend%next_ssa_value()
-           mlir = mlir//indent_str//result_var//" = func.call @_FortranAioInputInteger("
-                        mlir = mlir//cookie_var//", "//var_ptr//", 4) : (!llvm.ptr<i8>, !llvm.ptr<i8>, i32) -> i1"//new_line('a')
+                        ! Get reference to variable
+                        ! For now, generate the variable SSA directly (TODO: look up from symbol table)
+                        var_ssa = "%"//trim(var_node%name)
+                        
+                        ! Read integer (TODO: handle other types)
+                        status_ssa = backend%next_ssa_value()
+                        mlir = mlir//indent_str//status_ssa//" = fir.call @_FortranAioInputInteger("// &
+                               cookie_ssa//", "//var_ssa//") : (!fir.ref<!fir.box<none>>, !fir.ref<i32>) -> i1"// &
+                               new_line('a')
                     end select
                 end if
             end do
         end if
 
         ! End I/O statement
-        result_var = backend%next_ssa_value()
-        mlir = mlir//indent_str//result_var//" = func.call @_FortranAioEndIoStatement("
-        mlir = mlir//cookie_var//") : (!llvm.ptr) -> i32"//new_line('a')
+        status_ssa = backend%next_ssa_value()
+        mlir = mlir//indent_str//status_ssa//" = fir.call @_FortranAioEndIoStatement("// &
+               cookie_ssa//") : (!fir.ref<!fir.box<none>>) -> i32"//new_line('a')
 
     end function generate_read_runtime_calls
 
