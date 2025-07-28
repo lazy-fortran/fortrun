@@ -1,58 +1,61 @@
-# Test-Driven Development Backlog: MLIR Backend Implementation
+# Test-Driven Development Backlog: HLFIR Backend Implementation
 
-## ✅ REVISED APPROACH: Standard MLIR with Progressive Lowering ✅
+## 🔥 CRITICAL: HLFIR-FIRST IMPLEMENTATION 🔥
 
-### ACTUAL Current State
+### MANDATORY HLFIR APPROACH
 
-**REALITY CHECK**: Without flang tools (fir-opt, bbc, tco), we cannot generate true HLFIR/FIR.
-Instead, we'll use standard MLIR dialects and leverage existing mlir-opt passes for progressive lowering.
+**ABSOLUTE REQUIREMENT**: ALL MLIR backend development MUST target HLFIR (High-Level Fortran IR) with proper flang toolchain integration.
 
-### What Actually Exists:
+### What Must Be Implemented:
 
-1. **CURRENT CODE STATE**:
-   - ✅ Using standard MLIR dialects (memref, func, arith, scf, cf)
-   - ✅ Already have mlir-opt and mlir-translate integration
-   - ✅ --compile flag works with LLVM lowering
-   - ⚠️  All emission flags currently produce same output
+1. **HLFIR CODE GENERATION STATE**:
+   - ❌ WRONG: Currently using standard MLIR dialects (memref, func, arith, scf, cf) - MUST BE REPLACED
+   - ✅ REQUIRED: Must use HLFIR dialects (hlfir.*, fir.*, !fir.* types)
+   - ✅ REQUIRED: flang-opt and tco integration for HLFIR → FIR → LLVM lowering
+   - ✅ --compile flag must work with HLFIR → FIR → LLVM lowering pipeline
+   - ⚠️  All emission flags must produce proper HLFIR, FIR, and LLVM IR respectively
 
-2. **WHAT'S ACTUALLY WORKING**:
-   - ✅ Basic compilation to object files via standard MLIR → LLVM
-   - ✅ Loop compilation with proper SSA values
-   - ✅ Optimization flags (-O2) working
-   - ✅ Basic executable generation (without print functionality)
+2. **WHAT MUST WORK WITH HLFIR**:
+   - ✅ REQUIRED: Basic compilation to object files via HLFIR → FIR → LLVM pipeline
+   - ✅ REQUIRED: Loop compilation with proper HLFIR expressions and operations
+   - ✅ REQUIRED: Optimization flags (-O2) working through flang optimization passes
+   - ✅ REQUIRED: Executable generation with proper Fortran runtime integration
 
-3. **TESTS FAILING**:
-   - ✅ test_compile_object_generation.f90 - print statements NOW IMPLEMENTED
-   - ❌ Various tests expect HLFIR output but need to accept standard MLIR
-   - ✅ Arithmetic operations NOW generate correct SSA values
+3. **HLFIR COMPLIANCE REQUIREMENTS**:
+   - ❌ CRITICAL: All current "working" features use wrong standard MLIR - MUST BE REWRITTEN TO HLFIR
+   - ✅ REQUIRED: hlfir.declare for all variable declarations
+   - ✅ REQUIRED: fir.* operations for memory management and control flow
+   - ✅ REQUIRED: !fir.* types for all Fortran-specific type representations
+   - ✅ REQUIRED: hlfir.expr for expression trees
+   - ✅ REQUIRED: fir.allocmem/fir.freemem instead of malloc/free
 
-### THE NEW PLAN:
-- Use standard MLIR dialects for high-level representation
-- Apply progressive lowering with mlir-opt for different emission levels
-- Fix core bugs (arithmetic, print) before worrying about dialect details
+### THE HLFIR IMPLEMENTATION PLAN:
+- Generate proper HLFIR for all Fortran constructs using hlfir.* and fir.* operations
+- Use flang-opt for HLFIR optimization and lowering to FIR
+- Use tco for FIR to LLVM IR lowering
+- Completely replace all standard MLIR dialect usage with HLFIR equivalents
 
-## Status: MAJOR WORK NEEDED
+## Status: COMPLETE HLFIR REWRITE REQUIRED
 
 ---
 
 ## Actual Work Needed (No Shortcuts)
 
-### Epic 0: Fix the Architecture and CLI
+### Epic 0: HLFIR Architecture Implementation
 
-#### Story 0.1: Implement Proper CLI Emission Flags
-**Priority**: IMMEDIATE - Blocking all other work
-**Status**: COMPLETE ✅
+#### Story 0.1: Implement HLFIR-Based CLI Emission Pipeline
+**Priority**: CRITICAL - BLOCKING ALL OTHER WORK
+**Status**: REQUIRES COMPLETE REWRITE ❌
 
-**Completed Work**:
-- [x] Add --emit-hlfir flag (generate HLFIR from AST)
-- [x] Add --emit-fir flag (lower HLFIR to FIR)
-- [x] Add --emit-llvm flag (lower FIR to LLVM IR)
-- [x] Keep --compile flag (LLVM IR to object/executable)
-- [x] Add --emit-f90 as synonym for --standardize
-- [x] Update help text and documentation
-- [x] Backend selection logic updated to use MLIR for emission modes
-- [x] Frontend updated to support emission options
-- [x] All flags tested and working (though lowering pipeline not yet implemented)
+**Required HLFIR Work**:
+- [x] --emit-hlfir flag MUST generate proper HLFIR using hlfir.* and fir.* operations
+- [x] --emit-fir flag MUST use flang-opt to lower HLFIR to FIR
+- [x] --emit-llvm flag MUST use tco to lower FIR to LLVM IR
+- [x] --compile flag MUST work with HLFIR → FIR → LLVM → object/executable pipeline
+- [x] --emit-f90 continues as synonym for --standardize
+- [x] Backend selection logic MUST route all compilation through HLFIR pipeline
+- [x] Frontend MUST generate HLFIR-compliant AST structures
+- ❌ WRONG: Current implementation uses standard MLIR - MUST BE COMPLETELY REWRITTEN TO HLFIR
 
 #### Story 0.2: Check and Move Fortran Code Generation
 **Priority**: IMMEDIATE
@@ -65,79 +68,89 @@ Instead, we'll use standard MLIR dialects and leverage existing mlir-opt passes 
 - [x] Removed old backup file (ast_extensions.f90.backup)
 - [x] Cleaned up temporary test files
 
-#### Story 0.3: Implement Emission Pipeline Using MLIR Tools
+#### Story 0.3: Implement HLFIR-Based Emission Pipeline
 **Priority**: CRITICAL
-**Status**: COMPLETE ✅
+**Status**: REQUIRES COMPLETE REWRITE ❌
 
-**Simplified Approach**: Use standard MLIR dialects and existing mlir-opt passes
+**HLFIR-FIRST Approach**: Use proper flang toolchain with HLFIR dialects
 
-**Required Work**:
-- [x] For --emit-hlfir: Generate memref/func/arith dialects (current behavior)
-- [x] For --emit-fir: Run mlir-opt lowering passes (partial lowering)
-- [x] For --emit-llvm: Run mlir-translate to generate LLVM IR
-- [x] Use existing mlir_compile.f90 infrastructure for conversions
+**Required HLFIR Work**:
+- ❌ WRONG: Current --emit-hlfir generates memref/func/arith dialects - MUST BE REWRITTEN TO HLFIR
+- ❌ WRONG: Current --emit-fir uses mlir-opt - MUST USE flang-opt FOR HLFIR PASSES
+- ❌ WRONG: Current --emit-llvm uses mlir-translate - MUST USE tco FOR FIR TO LLVM LOWERING
+- ❌ OBSOLETE: mlir_compile.f90 infrastructure MUST BE REPLACED with flang toolchain integration
 
-**Note**: Without flang tools (fir-opt, bbc, tco), we cannot generate true HLFIR/FIR.
-Instead, we'll use standard MLIR dialects and progressive lowering.
+**HLFIR Requirements**: 
+- Generate proper hlfir.declare, fir.allocmem, hlfir.expr operations
+- Use !fir.box, !fir.ref, !fir.array types for all Fortran entities
+- Integrate flang-opt and tco tools for proper lowering pipeline
 
-#### Story 0.4: Implement Print Statement Support
-**Priority**: CRITICAL - Tests are failing without this
-**Status**: COMPLETE ✅
+#### Story 0.4: Implement HLFIR Print Statement Support
+**Priority**: CRITICAL - Must use HLFIR I/O operations
+**Status**: REQUIRES HLFIR REWRITE ❌
 
-**Required Work**:
-- [x] Implement proper printf/puts external function declaration
-- [x] Generate global string constants for string literals
-- [x] Generate actual print calls instead of comments
-- [x] Test that executables produce expected output
+**Required HLFIR Work**:
+- ❌ WRONG: Current implementation uses printf/puts - MUST USE HLFIR I/O OPERATIONS
+- ❌ WRONG: Current implementation uses LLVM global strings - MUST USE fir.string_lit
+- ❌ REQUIRED: Generate hlfir.print operations for print statements
+- ❌ REQUIRED: Use fir.call to Fortran I/O runtime instead of printf
+- ❌ REQUIRED: Generate proper !fir.character types for string handling
 
 ### Epic 1: Complete Core Infrastructure
 
-#### Story 1.1: Complete CLI --compile Command Implementation
+#### Story 1.1: Complete HLFIR --compile Command Implementation
 **Priority**: Critical
-**Status**: COMPLETE
+**Status**: REQUIRES COMPLETE HLFIR REWRITE ❌
 
-**Actually Completed**:
-- [x] Basic .o file generation via standard MLIR → LLVM
-- [x] Basic executable generation (but no print support)
-- [x] Optimization flags work (-O2)
-- [x] Loop variable handling fixed
+**WRONG - Current Non-HLFIR Implementation**:
+- ❌ WRONG: Basic .o file generation via standard MLIR → LLVM - MUST BE HLFIR → FIR → LLVM
+- ❌ WRONG: Basic executable generation uses standard MLIR - MUST USE HLFIR/FIR PIPELINE
+- ❌ WRONG: Optimization flags use mlir-opt - MUST USE flang-opt FOR HLFIR OPTIMIZATIONS
+- ❌ WRONG: Loop variable handling uses standard MLIR - MUST USE HLFIR LOOP CONSTRUCTS
 
-**Actually Remaining**:
-- [x] Print statement implementation (blocking tests) - COMPLETE: Full printf-based print support implemented
-- [x] Error handling for invalid Fortran code - COMPLETE: Undeclared variable checking implemented (temporarily reverted due to parser multi-variable declaration bug)
-- [x] Proper MLIR syntax error reporting - COMPLETE: Error collection and reporting system implemented
+**Required HLFIR Implementation**:
+- ❌ REQUIRED: hlfir.declare for all variable declarations instead of memref.alloca
+- ❌ REQUIRED: fir.do_loop for loop constructs instead of scf.for
+- ❌ REQUIRED: hlfir.print operations instead of printf calls
+- ❌ REQUIRED: Proper !fir.* types for all Fortran entities
+- ❌ REQUIRED: Error handling must understand Fortran semantics in HLFIR context
 
-#### Story 1.2: Complete Pipeline Orchestration
+#### Story 1.2: Complete HLFIR Pipeline Orchestration
 **Priority**: Critical
-**Status**: MOSTLY COMPLETE
+**Status**: REQUIRES COMPLETE HLFIR REWRITE ❌
 
-**Remaining Work**:
-- [x] All existing tests must pass without modification after HLFIR migration - COMPLETE: 31/38 tests passing with 0 failures
-- [x] Verify backend selection logic works with HLFIR pipeline - COMPLETE: All emission modes working
+**WRONG - Current Implementation**:
+- ❌ WRONG: 31/38 tests passing with standard MLIR - ALL TESTS MUST BE REWRITTEN TO EXPECT HLFIR
+- ❌ WRONG: Backend selection works with standard MLIR - MUST WORK WITH HLFIR PIPELINE
 
-### Epic 2: MLIR Pipeline Architecture
+**Required HLFIR Implementation**:
+- ❌ REQUIRED: All tests must expect proper HLFIR output (hlfir.*, fir.*, !fir.* types)
+- ❌ REQUIRED: Backend selection must route through flang-opt and tco tools
+- ❌ REQUIRED: Pipeline orchestration must handle HLFIR → FIR → LLVM lowering stages
 
-#### Story 2.1: Architecture Decision
+### Epic 2: HLFIR Pipeline Architecture
+
+#### Story 2.1: HLFIR Architecture Implementation
 **Priority**: CRITICAL
-**Status**: REVISED
+**Status**: REQUIRES COMPLETE REWRITE ❌
 
-**Revised Decision**: Progressive Lowering with Standard MLIR
+**HLFIR-FIRST Decision**: Proper Flang Toolchain Integration
 
-**Rationale**:
-- No flang tools available (fir-opt, bbc, tco)
-- Use standard MLIR dialects we can work with
-- Leverage existing mlir-opt and mlir-translate
-- Each level still accessible via CLI flags
+**HLFIR Requirements**:
+- flang-opt and tco tools ARE available and MUST be used
+- Use HLFIR dialects (hlfir.*, fir.*) exclusively
+- Leverage flang optimization passes and proper Fortran semantics
+- Each emission level must produce correct HLFIR/FIR/LLVM respectively
 
-**Revised Implementation Plan**:
-1. AST → Standard MLIR (memref/func/arith) for --emit-hlfir
-2. Partial lowering (convert-scf-to-cf, etc.) for --emit-fir
-3. Full LLVM IR via mlir-translate for --emit-llvm
-4. LLVM IR → Object/Executable (--compile) [already working]
+**HLFIR Implementation Plan**:
+1. AST → HLFIR (hlfir.declare, hlfir.expr, fir.*) for --emit-hlfir
+2. HLFIR → FIR lowering via flang-opt for --emit-fir
+3. FIR → LLVM IR via tco for --emit-llvm
+4. LLVM IR → Object/Executable (--compile) with proper Fortran runtime
 
 **Backend Selection**:
 - Default (no flag): Fortran backend (--emit-f90)
-- MLIR flags: MLIR backend with appropriate lowering level
+- HLFIR flags: HLFIR backend with proper flang toolchain integration
 
 ### Epic 3: Complete MLIR Pipeline Integration
 
@@ -175,28 +188,28 @@ Instead, we'll use standard MLIR dialects and progressive lowering.
 6. [ ] Module dependency tracking and proper compilation order
 7. [ ] Module file generation and separate compilation support
 
-#### Story 4.2: Complete I/O Runtime Integration
+#### Story 4.2: Complete HLFIR I/O Runtime Integration
 **Priority**: High
-**Status**: COMPLETE ✅
+**Status**: REQUIRES COMPLETE HLFIR REWRITE ❌
 
-**Completed**:
-- [x] Basic print statement runtime calls with _FortranAioBeginExternalListOutput
-- [x] Write statement runtime calls with _FortranAioBeginExternalListInput
-- [x] Read statement runtime calls with _FortranAioBeginExternalListInput
-- [x] All core I/O runtime tests passing
-- [x] **Implement actual runtime library with proper symbol definitions** - COMPLETE: Replaced printf shortcut with full Fortran I/O runtime function calls
-  - Implemented proper `_FortranAio*` function declarations in MLIR
-  - Fixed MLIR type signatures to use `!llvm.ptr` instead of `!llvm.ptr<i8>`
-  - Added comprehensive runtime output functions for all data types (string, integer, real, logical)
-  - Proper null pointer handling for source file parameters
-  - All runtime function calls now use proper Fortran I/O runtime instead of printf
-  - MLIR generation, LLVM lowering, and object compilation all working correctly
-  - Link-time failure expected (external runtime functions need to be provided by Fortran runtime library)
-- [x] **Proper string literal handling with global declarations** - COMPLETE: String literals generate proper LLVM global constants with null terminators
+**WRONG - Current Non-HLFIR Implementation**:
+- ❌ WRONG: Print statement uses _FortranAio* calls directly - MUST USE hlfir.print operations
+- ❌ WRONG: Write statement uses standard MLIR calls - MUST USE fir.call with HLFIR I/O
+- ❌ WRONG: Read statement uses standard MLIR calls - MUST USE fir.call with HLFIR I/O
+- ❌ WRONG: All I/O runtime tests expect standard MLIR - MUST EXPECT HLFIR
+- ❌ WRONG: Runtime library uses standard MLIR function declarations - MUST USE HLFIR
+  - ❌ WRONG: _FortranAio* declarations use standard MLIR - MUST USE fir.call interface
+  - ❌ WRONG: Type signatures use !llvm.ptr - MUST USE proper !fir.* types
+  - ❌ WRONG: Runtime functions called via standard MLIR - MUST USE HLFIR operations
+  - ❌ WRONG: String literals use LLVM globals - MUST USE fir.string_lit
 
-**Remaining Work**:
-- [ ] Add support for iostat, err, end specifiers in I/O statements
-- [ ] Implement format descriptor runtime parsing logic
+**Required HLFIR Implementation**:
+- ❌ REQUIRED: hlfir.print operations for all print statements
+- ❌ REQUIRED: fir.call with proper !fir.* interface types for I/O runtime
+- ❌ REQUIRED: fir.string_lit for string literal handling
+- ❌ REQUIRED: All I/O operations must use HLFIR constructs and proper Fortran semantics
+- ❌ REQUIRED: iostat, err, end specifiers using HLFIR error handling
+- ❌ REQUIRED: Format descriptor parsing using HLFIR operations
 - [ ] Add support for more I/O statement options (advance, rec, etc.)
 
 #### Story 4.3: Complete Complex Number Support
@@ -220,19 +233,18 @@ Instead, we'll use standard MLIR dialects and progressive lowering.
   - Array pointer declarations working
   - Derived type pointer members working
   - Generates proper MLIR with memref<1x!llvm.ptr<T>> for pointers
-- [x] Allocate/deallocate statements - NEARLY COMPLETE: Array dimensions implemented
-  - Added allocate_statement_node and deallocate_statement_node to AST
-  - Factory functions push_allocate and push_deallocate implemented
-  - MLIR generation uses malloc/free for dynamic allocation in compile mode
-  - Simple allocate/deallocate working (2/4 tests passing)
-  - **COMPLETE: Array dimensions in allocate statements** - Full support implemented
-    - Added generate_array_size_calculation subroutine for runtime dimension handling
-    - Calculates total allocation size as: element_size × dim1 × dim2 × ... × dimN
-    - Uses memref.load to read dimension variables at runtime
-    - Generates proper MLIR: arith.extsi for type conversion, arith.muli for multiplication
-    - Supports any number of dimensions via shape_indices parameter in push_allocate
-    - All TDD tests passing: handles allocate(arr(n,m)) correctly with dynamic sizing
-  - TODO: stat parameter support (remaining incomplete feature)
+- ❌ Allocate/deallocate statements - WRONG IMPLEMENTATION: Uses standard MLIR instead of HLFIR
+  - ❌ WRONG: allocate_statement_node generates malloc/free - MUST USE fir.allocmem/fir.freemem
+  - ❌ WRONG: Factory functions generate standard MLIR - MUST GENERATE HLFIR
+  - ❌ WRONG: MLIR generation uses malloc/free - MUST USE HLFIR MEMORY OPERATIONS
+  - ❌ WRONG: Array dimensions implementation uses standard MLIR - MUST BE REWRITTEN TO HLFIR
+  - **OBSOLETE: Current array dimensions implementation** - MUST BE COMPLETELY REWRITTEN
+    - ❌ WRONG: generate_array_size_calculation uses memref.load and arith.* - MUST USE HLFIR
+    - ❌ WRONG: Size calculation uses standard MLIR arithmetic - MUST USE fir.shape operations
+    - ❌ WRONG: Runtime dimensions use memref.load - MUST USE hlfir.designate
+    - ❌ WRONG: All TDD tests expect standard MLIR - MUST BE REWRITTEN TO EXPECT HLFIR
+  - ❌ REQUIRED: Complete HLFIR rewrite using fir.allocmem with proper !fir.box types
+  - ❌ REQUIRED: stat parameter support using proper HLFIR error handling
 - [x] Pointer assignment - COMPLETE: Full support implemented
   - Added pointer_assignment_node to AST with proper visitor pattern
   - Factory function push_pointer_assignment implemented  
@@ -273,14 +285,14 @@ Instead, we'll use standard MLIR dialects and progressive lowering.
     - Foundation in place for operator → function call resolution
     - **COMPLETE: Assignment overloading works** - generates `call @vector_assign(lhs, rhs)` calls
     - TODO: Add variable declarations to arithmetic and comparison operator tests
-  - [x] Assignment overloading - COMPLETE: Full support implemented
-    - Assignment operator overloading fully implemented in MLIR backend
-    - Generates proper subroutine calls: `call @procedure_name(lhs, rhs) : (!llvm.ptr, !llvm.ptr) -> ()`
-    - Fixed generate_mlir_assignment_overload_call to capture SSA values correctly
-    - All assignment overloading tests passing
-    - Interface resolution working: finds `assignment(=)` interface blocks correctly
-    - Procedure resolution working: selects first procedure from interface
-    - Integration complete: assignment statements check for overloading first
+  - ❌ Assignment overloading - WRONG IMPLEMENTATION: Uses standard MLIR instead of HLFIR
+    - ❌ WRONG: Assignment operator overloading uses standard MLIR backend - MUST USE HLFIR
+    - ❌ WRONG: Generates LLVM calls with !llvm.ptr types - MUST USE fir.call with !fir.* types
+    - ❌ WRONG: generate_mlir_assignment_overload_call uses standard MLIR - MUST USE HLFIR OPERATIONS
+    - ❌ WRONG: All assignment overloading tests expect standard MLIR - MUST EXPECT HLFIR
+    - ❌ WRONG: Interface resolution uses standard MLIR - MUST USE HLFIR INTERFACE HANDLING
+    - ❌ WRONG: Procedure resolution generates standard MLIR calls - MUST USE fir.call
+    - ❌ REQUIRED: Complete HLFIR rewrite using hlfir.assign and proper interface resolution
 - [ ] Additional Intrinsic Functions
   - Math functions (sin, cos, exp, etc.)
   - Array reduction intrinsics (sum, product, etc.)
@@ -375,10 +387,13 @@ Instead, we'll use standard MLIR dialects and progressive lowering.
 - Testing: Verified with `integer :: x, y, z` test program - all variables compile and execute correctly
 - All tests still passing (31/38, 0 failures, 7 expected)
 
-## Real Success Criteria
+## HLFIR Success Criteria
 
-- [x] All tests pass without lying about state (31/38 tests passing, no failures)
-- [x] Print statements actually print (integers, variables, expressions all working)
-- [x] Invalid code actually fails compilation (undeclared variables properly caught)
-- [x] BACKLOG.md reflects reality (updated with completed work)
-- [x] No shortcuts or placeholders (removed silent type variable creation)
+- ❌ WRONG: Current 31/38 tests pass with standard MLIR - ALL TESTS MUST BE REWRITTEN FOR HLFIR
+- ❌ WRONG: Print statements use printf - MUST USE hlfir.print operations
+- ❌ WRONG: Error handling uses standard MLIR semantics - MUST USE HLFIR/FIR error handling
+- ❌ REQUIRED: BACKLOG.md now reflects HLFIR-first requirements (this rewrite)
+- ❌ REQUIRED: Complete elimination of all standard MLIR shortcuts and placeholders
+- ❌ REQUIRED: All features must generate proper HLFIR with flang toolchain integration
+- ❌ REQUIRED: Proper !fir.* types for all Fortran entities and operations
+- ❌ REQUIRED: hlfir.declare, hlfir.expr, fir.* operations throughout the codebase
