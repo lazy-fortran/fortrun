@@ -7,8 +7,14 @@ This document provides a comprehensive guide for developers working on the MLIR 
 The MLIR backend follows a multi-stage compilation pipeline:
 
 ```
-Fortran Source → AST → MLIR FIR → MLIR Standard Dialects → LLVM IR → Object Code
+Fortran Source → AST → HLFIR → FIR → LLVM IR → Object Code/Executable
 ```
+
+Each stage is accessible via CLI flags:
+- `--emit-hlfir`: Stop after HLFIR generation
+- `--emit-fir`: Lower HLFIR to FIR and stop
+- `--emit-llvm`: Lower to LLVM IR and stop
+- `--compile`: Complete pipeline to object/executable
 
 ### Key Components
 

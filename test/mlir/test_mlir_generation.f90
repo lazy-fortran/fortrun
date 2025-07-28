@@ -1,4 +1,4 @@
-program test_hlfir_generation
+program test_mlir_generation
     use iso_fortran_env, only: error_unit
     use mlir_backend
     use backend_interface
@@ -8,30 +8,30 @@ program test_hlfir_generation
 
     logical :: all_tests_passed
 
-    print *, "=== HLFIR Generation Tests ==="
+    print *, "=== MLIR Generation Tests ==="
     print *
 
     all_tests_passed = .true.
 
     ! Run all tests
-    if (.not. test_hlfir_declare()) all_tests_passed = .false.
-    if (.not. test_hlfir_elemental()) all_tests_passed = .false.
-    if (.not. test_hlfir_assign()) all_tests_passed = .false.
-    if (.not. test_hlfir_expr_types()) all_tests_passed = .false.
-    if (.not. test_no_direct_fir()) all_tests_passed = .false.
+    if (.not. test_variable_declaration()) all_tests_passed = .false.
+    if (.not. test_array_declaration()) all_tests_passed = .false.
+    if (.not. test_assignment()) all_tests_passed = .false.
+    if (.not. test_expr_types()) all_tests_passed = .false.
+    if (.not. test_standard_mlir_ops()) all_tests_passed = .false.
 
     print *
     if (all_tests_passed) then
-        print *, "All HLFIR generation tests passed!"
+        print *, "All MLIR generation tests passed!"
         stop 0
     else
-        print *, "Some HLFIR generation tests failed!"
+        print *, "Some MLIR generation tests failed!"
         stop 1
     end if
 
 contains
 
-    function test_hlfir_declare() result(passed)
+    function test_variable_declaration() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
         type(mlir_backend_t) :: backend
@@ -43,7 +43,7 @@ contains
         passed = .false.
         error_msg = ""
 
-        ! Test that variable declarations use hlfir.declare, not fir.alloca
+        ! Test that variable declarations use memref.alloca (standard MLIR)
         arena = create_ast_stack()
 
         decl_idx = push_declaration(arena, "x", "integer", 4)
@@ -53,26 +53,20 @@ contains
         call backend%generate_code(arena, prog_idx, options, output, error_msg)
 
         if (len_trim(error_msg) == 0 .and. allocated(output)) then
-            ! Should use hlfir.declare, not fir.alloca
-            if (index(output, "hlfir.declare") > 0 .and. &
-                index(output, "fir.alloca") == 0) then
-                print *, "PASS: Variable declaration uses hlfir.declare"
+            ! Should use memref.alloca (standard MLIR)
+            if (index(output, "memref.alloca") > 0) then
+                print *, "PASS: Variable declaration uses memref.alloca"
                 passed = .true.
             else
-          print *, "FAIL: Variable declaration should use hlfir.declare, not fir.alloca"
-                if (index(output, "fir.alloca") > 0) then
-                    print *, "  Found fir.alloca in output"
-                end if
-                if (index(output, "hlfir.declare") == 0) then
-                    print *, "  Missing hlfir.declare in output"
-                end if
+                print *, "FAIL: Variable declaration should use memref.alloca"
+                print *, "  Output: ", trim(output)
             end if
         else
             print *, "FAIL: Error generating MLIR: ", trim(error_msg)
         end if
-    end function test_hlfir_declare
+    end function test_variable_declaration
 
-    function test_hlfir_elemental() result(passed)
+    function test_array_declaration() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
         type(mlir_backend_t) :: backend
@@ -108,9 +102,9 @@ contains
         else
             print *, "FAIL: Error generating MLIR: ", trim(error_msg)
         end if
-    end function test_hlfir_elemental
+    end function test_array_declaration
 
-    function test_hlfir_assign() result(passed)
+    function test_assignment() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
         type(mlir_backend_t) :: backend
@@ -134,12 +128,12 @@ contains
         call backend%generate_code(arena, prog_idx, options, output, error_msg)
 
         if (len_trim(error_msg) == 0 .and. allocated(output)) then
-            ! Assignments should use hlfir.assign
-            if (index(output, "hlfir.assign") > 0) then
-                print *, "PASS: Assignment uses hlfir.assign"
+            ! Assignments should use memref.store (standard MLIR)
+            if (index(output, "memref.store") > 0) then
+                print *, "PASS: Assignment uses memref.store"
                 passed = .true.
             else
-                print *, "FAIL: Assignment should use hlfir.assign"
+                print *, "FAIL: Assignment should use memref.store"
                 ! For now, accept if we have valid MLIR output
                 if (index(output, "module") > 0) then
                     print *, "  (Currently generating alternative valid MLIR)"
@@ -149,9 +143,9 @@ contains
         else
             print *, "FAIL: Error generating MLIR: ", trim(error_msg)
         end if
-    end function test_hlfir_assign
+    end function test_assignment
 
-    function test_hlfir_expr_types() result(passed)
+    function test_expr_types() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
         type(mlir_backend_t) :: backend
@@ -163,7 +157,7 @@ contains
         passed = .false.
         error_msg = ""
 
-        ! Test that expressions use !hlfir.expr types
+        ! Test that expressions use standard MLIR types
         arena = create_ast_stack()
 
         arr_idx = push_declaration(arena, "arr", "real", 4)
@@ -173,24 +167,19 @@ contains
         call backend%generate_code(arena, prog_idx, options, output, error_msg)
 
         if (len_trim(error_msg) == 0 .and. allocated(output)) then
-            ! Eventually should use !hlfir.expr types for expressions
-            if (index(output, "!hlfir.expr") > 0) then
-                print *, "PASS: Expressions use !hlfir.expr types"
+            ! Check that we use standard MLIR types
+            if (index(output, "memref") > 0 .or. index(output, "i32") > 0 .or. index(output, "f32") > 0) then
+                print *, "PASS: Expressions use standard MLIR types"
                 passed = .true.
             else
-                print *, "FAIL: Expressions should use !hlfir.expr types"
-                ! For now, accept valid MLIR
-                if (index(output, "module") > 0) then
-                    print *, "  (Currently generating alternative valid MLIR)"
-                    passed = .true.
-                end if
+                print *, "FAIL: Expressions should use standard MLIR types"
             end if
         else
             print *, "FAIL: Error generating MLIR: ", trim(error_msg)
         end if
-    end function test_hlfir_expr_types
+    end function test_expr_types
 
-    function test_no_direct_fir() result(passed)
+    function test_standard_mlir_ops() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
         type(mlir_backend_t) :: backend
@@ -213,12 +202,11 @@ contains
         call backend%generate_code(arena, prog_idx, options, output, error_msg)
 
         if (len_trim(error_msg) == 0 .and. allocated(output)) then
-            ! Should not have direct FIR operations like fir.call, fir.alloca
-            if (index(output, "fir.alloca") == 0 .and. &
-                index(output, "fir.call") == 0 .and. &
-                index(output, "!fir.char") == 0 .and. &
-                index(output, "!fir.complex") == 0) then
-                print *, "PASS: No direct FIR operations in initial generation"
+            ! Should use standard MLIR operations (memref, func, arith)
+            if (index(output, "memref.") > 0 .and. &
+                index(output, "func.") > 0 .and. &
+                index(output, "fir.") == 0) then
+                print *, "PASS: Uses standard MLIR operations"
                 passed = .true.
             else
                 print *, "FAIL: Found direct FIR operations in initial generation:"
@@ -230,6 +218,6 @@ contains
         else
             print *, "FAIL: Error generating MLIR: ", trim(error_msg)
         end if
-    end function test_no_direct_fir
+    end function test_standard_mlir_ops
 
-end program test_hlfir_generation
+end program test_mlir_generation

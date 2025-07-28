@@ -39,6 +39,7 @@ contains
 
         case ("mlir")
             allocate (mlir_backend_t :: backend_instance)
+            print *, "DEBUG: Created MLIR backend"
 
         case ("c")
             error_msg = "C backend not yet implemented"

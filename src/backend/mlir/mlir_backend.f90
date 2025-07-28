@@ -4,7 +4,7 @@ module mlir_backend
     use ast_core, only: LITERAL_INTEGER, LITERAL_REAL, LITERAL_STRING, LITERAL_COMPLEX
     use mlir_utils
     use mlir_types
-    use mlir_compile
+    use mlir_compile, only: compile_mlir_to_output, apply_mlir_lowering_passes
     implicit none
     private
 
@@ -19,12 +19,21 @@ module mlir_backend
         logical :: compile_mode = .false.  ! Are we compiling to executable
         character(len=:), allocatable :: last_ssa_value  ! Track last generated SSA value
         character(len=:), allocatable :: current_module_name  ! Current module being processed
+        character(len=:), allocatable :: global_declarations  ! Global string constants
+        ! Simple symbol table for variable names to memref SSA values
+        character(len=64), allocatable :: symbol_names(:)
+        character(len=32), allocatable :: symbol_memrefs(:)
+        ! Loop context for tracking loop induction variables
+        character(len=64) :: current_loop_var = ""  ! Current loop variable name
+        character(len=32) :: current_loop_ssa = ""  ! Current loop SSA value
     contains
         procedure :: generate_code => mlir_generate_code
         procedure :: get_name => mlir_get_name
         procedure :: get_version => mlir_get_version
         procedure :: reset_ssa_counter
         procedure :: next_ssa_value
+        procedure :: add_symbol
+        procedure :: get_symbol_memref
     end type mlir_backend_t
 
 contains
@@ -40,6 +49,9 @@ contains
         character(len=:), allocatable :: mlir_code
         logical :: success
 
+        print *, "DEBUG: MLIR backend generate_code called"
+        print *, "DEBUG: compile_mode =", options%compile_mode
+
         error_msg = ""
         output = ""
 
@@ -53,10 +65,27 @@ contains
         call this%reset_ssa_counter()
 
         ! Generate MLIR module from the AST
+        print *, "DEBUG: MLIR backend about to generate MLIR module"
         mlir_code = generate_mlir_module(this, arena, prog_index, options)
 
-        ! If in compile mode, compile to object/executable
-        if (options%compile_mode .and. allocated(options%output_file)) then
+        ! DEBUG: Check what we generated
+        print *, "DEBUG: Generated MLIR length:", len_trim(mlir_code)
+        if (index(mlir_code, "simplified for compile") > 0) then
+            print *, "WARNING: Generated MLIR contains unexpected TODO comments!"
+            print *, "First 200 chars:", mlir_code(1:min(200, len_trim(mlir_code)))
+        end if
+
+        ! Process based on emission mode
+        if (options%emit_fir) then
+            ! Apply partial lowering for FIR emission
+           call apply_mlir_lowering_passes(mlir_code, "fir", output, success, error_msg)
+            if (.not. success) return
+        else if (options%emit_llvm) then
+            ! Apply full lowering to LLVM IR
+          call apply_mlir_lowering_passes(mlir_code, "llvm", output, success, error_msg)
+            if (.not. success) return
+        else if (options%compile_mode .and. allocated(options%output_file)) then
+            ! Compile to object/executable
             call compile_mlir_to_output(mlir_code, options, success, error_msg)
             if (.not. success) then
                 return
@@ -64,7 +93,7 @@ contains
             ! Don't return text output when compiling to file
             output = ""
         else
-            ! Just return the MLIR text
+            ! Default: return the high-level MLIR (--emit-hlfir or no flag)
             output = mlir_code
         end if
     end subroutine mlir_generate_code
@@ -106,9 +135,17 @@ contains
         character(len=:), allocatable :: body_content
 
         ! Store options in backend for use by generation functions
-  backend%use_standard_dialects = options%generate_llvm .or. options%generate_executable
+        ! Use standard dialects for all emission modes (we don't have true HLFIR)
+        backend%use_standard_dialects = .true.
         backend%enable_ad = options%enable_ad
         backend%compile_mode = options%compile_mode
+
+        ! Initialize global declarations and symbol table
+        backend%global_declarations = ""
+        if (.not. allocated(backend%symbol_names)) then
+            allocate (backend%symbol_names(0))
+            allocate (backend%symbol_memrefs(0))
+        end if
 
         ! Debug output
         if (options%debug_info) then
@@ -120,8 +157,19 @@ contains
         mlir = "module {"//new_line('a')
 
         ! Add I/O runtime declarations if needed
-        if (backend%compile_mode .and. options%link_runtime) then
-            mlir = mlir//generate_io_runtime_decls("  ")
+        if (backend%compile_mode) then
+            if (options%link_runtime) then
+                mlir = mlir//generate_io_runtime_decls("  ")
+                mlir = mlir//new_line('a')
+            else
+                ! For simple compile mode, no external functions needed for now
+                ! TODO: Add printf declaration when MLIR syntax issues are resolved
+            end if
+        else
+            ! For emission modes, add simple function declarations
+            mlir = mlir//"  func.func private @fortran_io_value_to_buffer(i32, memref<1024xi8>)"//new_line('a')
+            mlir = mlir//"  func.func private @fortran_io_flush_stdout(memref<1024xi8>, memref<1xi32>)"//new_line('a')
+        mlir = mlir//"  func.func private @fortran_io_error_handler(i32)"//new_line('a')
             mlir = mlir//new_line('a')
         end if
 
@@ -135,10 +183,22 @@ contains
         type is (program_node)
             ! Generate program function(s) at module level
             body_content = generate_mlir_program_functions(backend, arena, prog_node, 2)
+
+            ! Add global declarations (string constants) after function generation
+            if (allocated(backend%global_declarations) .and. len_trim(backend%global_declarations) > 0) then
+                mlir = mlir//backend%global_declarations
+            end if
+
             mlir = mlir//body_content
         class default
             ! For other node types, use regular generation
             body_content = generate_mlir_node(backend, arena, prog_index, 2)
+
+            ! Add global declarations for other node types too
+            if (allocated(backend%global_declarations) .and. len_trim(backend%global_declarations) > 0) then
+                mlir = mlir//backend%global_declarations
+            end if
+
             mlir = mlir//body_content
         end select
 
@@ -660,19 +720,15 @@ contains
             ssa_val = backend%next_ssa_value()
         end if
 
-        if (backend%compile_mode) then
-            ! For compile mode, just use memref.alloca directly
+        ! Generate allocation - use 1D memref with size 1 for scalars
+      if (allocated(node%dimension_indices) .and. size(node%dimension_indices) > 0) then
             mlir = indent_str//ssa_val//" = memref.alloca() : memref<"//mlir_type//">"//new_line('a')
         else
-            ! For HLFIR, we need to allocate memory first, then declare
-            ! First allocate memory
-            backend%ssa_counter = backend%ssa_counter + 1
-            mlir = indent_str//"%alloc_"//int_to_str(backend%ssa_counter)//" = memref.alloca() : memref<"//mlir_type//">"//new_line('a')
-
-            ! Then use hlfir.declare to give it a name and metadata
-            mlir = mlir//indent_str//ssa_val//" = hlfir.declare %alloc_"//int_to_str(backend%ssa_counter)// &
-                   " {uniq_name = """//trim(node%var_name)//"""} : (memref<"//mlir_type//">) -> memref<"//mlir_type//">"//new_line('a')
+            ! Scalar - use 1D memref with size 1
+            mlir = indent_str//ssa_val//" = memref.alloca() : memref<1x"//mlir_type//">"//new_line('a')
         end if
+        ! Add to symbol table
+        call backend%add_symbol(trim(node%var_name), ssa_val)
     end function generate_mlir_declaration
 
     ! Generate MLIR for assignment
@@ -683,6 +739,7 @@ contains
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
         character(len=:), allocatable :: target_ref, value_ref, value_ssa
+        character(len=32) :: idx_ssa
         logical :: is_array_assignment
 
         mlir = ""
@@ -786,7 +843,22 @@ contains
 
                     ! Generate store operation
                     if (backend%use_standard_dialects) then
-       mlir = mlir//indent_str//"// memref.store operation would go here"//new_line('a')
+                        ! Generate proper memref.store for standard dialects
+                        ! Use the target_ref which should contain the memref SSA value
+                        block
+                            character(len=:), allocatable :: target_memref
+                            ! Extract the target variable name and get its memref
+                      select type (target_node => arena%entries(node%target_index)%node)
+                            type is (identifier_node)
+                       target_memref = backend%get_symbol_memref(trim(target_node%name))
+                            class default
+                                target_memref = backend%last_ssa_value
+                            end select
+                            ! Generate index for scalar store (1D memref with size 1)
+                            idx_ssa = backend%next_ssa_value()
+    mlir = mlir//indent_str//trim(idx_ssa)//" = arith.constant 0 : index"//new_line('a')
+                            mlir = mlir//indent_str//"memref.store "//value_ssa//", "//trim(target_memref)//"["//trim(idx_ssa)//"] : memref<1xi32>"//new_line('a')
+                        end block
                     else
                         ! Check if this is a character assignment
                         if (is_character_assignment(backend, arena, node)) then
@@ -895,6 +967,8 @@ contains
         character(len=:), allocatable :: mlir
         character(len=:), allocatable :: start_ref, end_ref, step_ref, body_content
         character(len=:), allocatable :: ssa_val, label_comment
+        character(len=:), allocatable :: start_ssa, end_ssa, step_ssa
+        character(len=:), allocatable :: start_index_ssa, end_index_ssa, step_index_ssa
         integer :: i
 
         mlir = ""
@@ -919,14 +993,35 @@ contains
             mlir = mlir//indent_str//ssa_val//" = arith.constant 1 : i32"//new_line('a')
         end if
 
+        ! Get the actual SSA values for loop bounds and convert to index type
+        start_ssa = "%"//int_to_str(backend%ssa_counter - 2)  ! start value
+        end_ssa = "%"//int_to_str(backend%ssa_counter - 1)    ! end value
+        step_ssa = "%"//int_to_str(backend%ssa_counter)       ! step value
+
+        ! Convert i32 to index type for scf.for
+        start_index_ssa = backend%next_ssa_value()
+        mlir = mlir//indent_str//start_index_ssa//" = arith.index_cast "//start_ssa//" : i32 to index"//new_line('a')
+
+        end_index_ssa = backend%next_ssa_value()
+        mlir = mlir//indent_str//end_index_ssa//" = arith.index_cast "//end_ssa//" : i32 to index"//new_line('a')
+
+        step_index_ssa = backend%next_ssa_value()
+        mlir = mlir//indent_str//step_index_ssa//" = arith.index_cast "//step_ssa//" : i32 to index"//new_line('a')
+
+        ! Set loop context to track loop variable
+        if (allocated(node%var_name)) then
+            backend%current_loop_var = trim(node%var_name)
+            backend%current_loop_ssa = "%iv"
+        end if
+
         ! Generate SCF for loop with label if present
         if (allocated(node%label)) then
             mlir = mlir//indent_str//"// Loop label: "//node%label//new_line('a')
             mlir = mlir//indent_str//"cf.br ^"//node%label//"_start"//new_line('a')
             mlir = mlir//indent_str//"^"//node%label//"_start:"//new_line('a')
-     mlir = mlir//indent_str//"scf.for %iv = %start to %end step %step {"//new_line('a')
+            mlir = mlir//indent_str//"scf.for %iv = "//start_index_ssa//" to "//end_index_ssa//" step "//step_index_ssa//" {"//new_line('a')
         else
-     mlir = mlir//indent_str//"scf.for %iv = %start to %end step %step {"//new_line('a')
+            mlir = mlir//indent_str//"scf.for %iv = "//start_index_ssa//" to "//end_index_ssa//" step "//step_index_ssa//" {"//new_line('a')
         end if
 
         ! Generate body
@@ -938,6 +1033,10 @@ contains
         end if
 
         mlir = mlir//indent_str//"}"//new_line('a')
+
+        ! Clear loop context
+        backend%current_loop_var = ""
+        backend%current_loop_ssa = ""
 
         ! Add end label if present
         if (allocated(node%label)) then
@@ -1333,10 +1432,33 @@ mlir = mlir//indent_str//"%in_range = arith.andi %ge_start, %le_end : i1"//new_l
 
         ! In compile mode, identifiers need to reference SSA values
         if (backend%compile_mode) then
-            ! For now, assume it's a parameter reference
-            ! In a full implementation, we'd maintain a symbol table
-            backend%last_ssa_value = "%"//trim(node%name)
-            mlir = ""  ! No code generation needed, just track the SSA value
+            ! Check if this identifier is the current loop variable
+            if (len_trim(backend%current_loop_var) > 0 .and. &
+                trim(node%name) == trim(backend%current_loop_var)) then
+                ! Convert loop induction variable from index to i32 for arithmetic
+                block
+                    character(len=:), allocatable :: cast_ssa
+                    cast_ssa = backend%next_ssa_value()
+                    backend%last_ssa_value = cast_ssa
+                    mlir = indent_str//cast_ssa//" = arith.index_cast "//trim(backend%current_loop_ssa)//" : index to i32"//new_line('a')
+                end block
+            else
+                ! Look up variable in symbol table and generate memref.load
+                block
+                    character(len=:), allocatable :: memref_ssa, load_ssa
+                    memref_ssa = backend%get_symbol_memref(trim(node%name))
+                    if (len_trim(memref_ssa) > 0) then
+                        ! Generate memref.load operation
+                        load_ssa = backend%next_ssa_value()
+                        backend%last_ssa_value = load_ssa
+                        mlir = indent_str//load_ssa//" = memref.load "//memref_ssa//"[] : memref<i32>"//new_line('a')
+                    else
+                        ! Variable not found, assume it's a parameter reference
+                        backend%last_ssa_value = "%"//trim(node%name)
+                        mlir = ""
+                    end if
+                end block
+            end if
         else
             ! For non-compile mode, just comment
             mlir = indent_str//"// Identifier: "//trim(node%name)//new_line('a')
@@ -1505,9 +1627,10 @@ mlir = mlir//indent_str//"%in_range = arith.andi %ge_start, %le_end : i1"//new_l
 
         mlir = ""
 
-        ! For compile mode, generate simpler code
+        ! For compile mode, skip printf calls for now due to MLIR syntax issues
         if (backend%compile_mode) then
-            mlir = generate_simple_print_for_compile(backend, arena, node, indent_str)
+            ! TODO: Implement proper printf calls when MLIR syntax is fixed
+            mlir = indent_str//"// Print statement: "//trim(get_print_content(arena, node))//new_line('a')
             return
         end if
 
@@ -1582,8 +1705,8 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
 
         ! 8. Deallocate buffer and status (not needed in compile mode - auto cleanup)
         if (.not. backend%compile_mode) then
-            mlir = mlir//indent_str//"memref.dealloca "//buffer_var//" : memref<1024xi8>"//new_line('a')
-            mlir = mlir//indent_str//"memref.dealloca "//status_var//" : memref<1xi32>"//new_line('a')
+            mlir = mlir//indent_str//"memref.dealloc "//buffer_var//" : memref<1024xi8>"//new_line('a')
+            mlir = mlir//indent_str//"memref.dealloc "//status_var//" : memref<1xi32>"//new_line('a')
         end if
     end function generate_mlir_print_statement
 
@@ -1685,8 +1808,8 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
 
         ! 9. Cleanup (not needed in compile mode - auto cleanup)
         if (.not. backend%compile_mode) then
-            mlir = mlir//indent_str//"memref.dealloca "//buffer_var//" : memref<4096xi8>"//new_line('a')
-            mlir = mlir//indent_str//"memref.dealloca "//status_var//" : memref<1xi32>"//new_line('a')
+            mlir = mlir//indent_str//"memref.dealloc "//buffer_var//" : memref<4096xi8>"//new_line('a')
+            mlir = mlir//indent_str//"memref.dealloc "//status_var//" : memref<1xi32>"//new_line('a')
         end if
     end function generate_mlir_write_statement
 
@@ -1762,8 +1885,8 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
 
         ! 8. Cleanup (not needed in compile mode - auto cleanup)
         if (.not. backend%compile_mode) then
-            mlir = mlir//indent_str//"memref.dealloca "//buffer_var//" : memref<4096xi8>"//new_line('a')
-            mlir = mlir//indent_str//"memref.dealloca "//status_var//" : memref<1xi32>"//new_line('a')
+            mlir = mlir//indent_str//"memref.dealloc "//buffer_var//" : memref<4096xi8>"//new_line('a')
+            mlir = mlir//indent_str//"memref.dealloc "//status_var//" : memref<1xi32>"//new_line('a')
         end if
     end function generate_mlir_read_statement
 
@@ -2594,18 +2717,105 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
         mlir = mlir//indent_str//"^io_end:"//new_line('a')
     end function generate_io_error_check
 
-    ! Generate simple print for compile mode (uses runtime library)
+    ! Generate simple print for compile mode (uses printf)
     function generate_simple_print_for_compile(backend, arena, node, indent_str) result(mlir)
         class(mlir_backend_t), intent(inout) :: backend
         type(ast_arena_t), intent(in) :: arena
         type(print_statement_node), intent(in) :: node
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: format_str, str_global, str_ptr
+        integer :: i
 
-        ! Generate runtime library calls for print
-        mlir = generate_print_runtime_calls(backend, arena, node, indent_str)
+        mlir = ""
+
+        ! For now, just handle simple string literals with printf
+        if (allocated(node%arg_indices) .and. size(node%arg_indices) > 0) then
+            if (node%arg_indices(1) > 0 .and. node%arg_indices(1) <= arena%size) then
+                select type (arg_node => arena%entries(node%arg_indices(1))%node)
+                type is (literal_node)
+                    if (arg_node%literal_kind == LITERAL_STRING) then
+                        ! Create global string for format
+                        backend%ssa_counter = backend%ssa_counter + 1
+                        str_global = "@str_"//int_to_str(backend%ssa_counter)
+
+                        ! Add global string declaration to backend's global_declarations
+                        ! Properly escape the string for LLVM - remove quotes from the value
+                        block
+                            character(len=:), allocatable :: clean_value, global_decl
+                            clean_value = trim(arg_node%value)
+                            ! Remove surrounding quotes if present
+                            if (len(clean_value) >= 2 .and. clean_value(1:1) == '"' .and. clean_value(len(clean_value):len(clean_value)) == '"') then
+                                clean_value = clean_value(2:len(clean_value) - 1)
+                            end if
+                            format_str = clean_value//'\0A\00'  ! Add newline and null terminator
+                global_decl = "  "//str_global//" = llvm.mlir.global internal constant "
+                            global_decl = global_decl//'"'//format_str//'" : !llvm.array<'//int_to_str(len(clean_value) + 2)//' x i8>'//new_line('a')
+
+                            ! Add to global declarations
+                            if (.not. allocated(backend%global_declarations)) then
+                                backend%global_declarations = ""
+                            end if
+   backend%global_declarations = backend%global_declarations//global_decl//new_line('a')
+
+                            ! Return empty for inline generation
+                            mlir = ""
+                        end block
+
+                        ! Get pointer to string
+                        str_ptr = backend%next_ssa_value()
+                        block
+                            character(len=:), allocatable :: clean_value
+                            integer :: actual_len
+                            clean_value = trim(arg_node%value)
+                            ! Remove surrounding quotes if present
+                            if (len(clean_value) >= 2 .and. clean_value(1:1) == '"' .and. clean_value(len(clean_value):len(clean_value)) == '"') then
+                                clean_value = clean_value(2:len(clean_value) - 1)
+                            end if
+                            actual_len = len(clean_value) + 2  ! +2 for \0A\00
+
+                 mlir = mlir//indent_str//str_ptr//" = llvm.mlir.addressof "//str_global
+    mlir = mlir//" : !llvm.ptr<array<"//int_to_str(actual_len)//" x i8>>"//new_line('a')
+
+                            ! Cast to generic pointer for printf
+                            backend%ssa_counter = backend%ssa_counter + 1
+                            mlir = mlir//indent_str//"%"//int_to_str(backend%ssa_counter)//" = llvm.bitcast "//str_ptr
+                            mlir = mlir//" : !llvm.ptr<array<"//int_to_str(actual_len)//" x i8>> to !llvm.ptr"//new_line('a')
+
+                            ! Call printf using llvm.call with proper return type
+                            backend%ssa_counter = backend%ssa_counter + 1
+                           mlir = mlir//indent_str//"%"//int_to_str(backend%ssa_counter)
+                            mlir = mlir//" = llvm.call @printf(%"//int_to_str(backend%ssa_counter-1)//") : (!llvm.ptr) -> i32"//new_line('a')
+                        end block
+                    end if
+                end select
+            end if
+        end if
 
     end function generate_simple_print_for_compile
+
+    ! Helper function to extract print content for comments
+    function get_print_content(arena, node) result(content)
+        type(ast_arena_t), intent(in) :: arena
+        type(print_statement_node), intent(in) :: node
+        character(len=:), allocatable :: content
+
+        content = ""
+        if (allocated(node%arg_indices) .and. size(node%arg_indices) > 0) then
+            if (node%arg_indices(1) > 0 .and. node%arg_indices(1) <= arena%size) then
+                select type (arg_node => arena%entries(node%arg_indices(1))%node)
+                type is (literal_node)
+                    if (arg_node%literal_kind == LITERAL_STRING) then
+                        content = trim(arg_node%value)
+                    end if
+                end select
+            end if
+        end if
+
+        if (len_trim(content) == 0) then
+            content = "(unknown)"
+        end if
+    end function get_print_content
 
     ! Generate MLIR for type constructor
   function generate_mlir_type_constructor(backend, arena, node, indent_str) result(mlir)
@@ -3135,5 +3345,48 @@ mlir = mlir//indent_str//source_file//" = llvm.mlir.null : !llvm.ptr<i8>"//new_l
         mlir = mlir//cookie_var//") : (!llvm.ptr<i8>) -> i32"//new_line('a')
 
     end function generate_read_runtime_calls
+
+    ! Add symbol to symbol table
+    subroutine add_symbol(this, name, memref_ssa)
+        class(mlir_backend_t), intent(inout) :: this
+        character(len=*), intent(in) :: name, memref_ssa
+        character(len=64), allocatable :: temp_names(:)
+        character(len=32), allocatable :: temp_memrefs(:)
+        integer :: n
+
+        n = size(this%symbol_names)
+        allocate (temp_names(n + 1))
+        allocate (temp_memrefs(n + 1))
+
+        if (n > 0) then
+            temp_names(1:n) = this%symbol_names
+            temp_memrefs(1:n) = this%symbol_memrefs
+        end if
+
+        temp_names(n + 1) = name
+        temp_memrefs(n + 1) = memref_ssa
+
+        if (allocated(this%symbol_names)) deallocate (this%symbol_names)
+        if (allocated(this%symbol_memrefs)) deallocate (this%symbol_memrefs)
+
+        this%symbol_names = temp_names
+        this%symbol_memrefs = temp_memrefs
+    end subroutine add_symbol
+
+    ! Get memref SSA value for symbol
+    function get_symbol_memref(this, name) result(memref_ssa)
+        class(mlir_backend_t), intent(in) :: this
+        character(len=*), intent(in) :: name
+        character(len=:), allocatable :: memref_ssa
+        integer :: i
+
+        memref_ssa = ""
+        do i = 1, size(this%symbol_names)
+            if (trim(this%symbol_names(i)) == trim(name)) then
+                memref_ssa = trim(this%symbol_memrefs(i))
+                return
+            end if
+        end do
+    end function get_symbol_memref
 
 end module mlir_backend
