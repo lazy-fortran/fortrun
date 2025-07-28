@@ -455,9 +455,14 @@ contains
             end do
         end if
 
-        ! Default return
+        ! Return the last computed value or default
+        if (allocated(backend%last_ssa_value)) then
+            mlir = mlir//indent_str//"  return "//backend%last_ssa_value//" : "//return_type//new_line('a')
+        else
+            ! Default return if no value was computed
        mlir = mlir//indent_str//"  %0 = arith.constant 0 : "//return_type//new_line('a')
-        mlir = mlir//indent_str//"  return %0 : "//return_type//new_line('a')
+            mlir = mlir//indent_str//"  return %0 : "//return_type//new_line('a')
+        end if
         mlir = mlir//indent_str//"}"//new_line('a')
     end function generate_mlir_function
 
