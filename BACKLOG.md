@@ -257,7 +257,15 @@ Instead, we'll use standard MLIR dialects and progressive lowering.
     - Generated MLIR calls resolve to specific procedures (@add_int, @sqrt_int, @sum_1d)
     - 2/3 tests passing (simple resolution and rank-based working)
     - TODO: Full type-based resolution with argument type matching
-  - [ ] Operator overloading (call resolution)
+  - [x] Operator overloading (call resolution) - PARTIAL: Basic infrastructure implemented
+    - Added is_operator_overloaded to detect operator interfaces (operator(+), operator(==), assignment(=))
+    - Implemented generate_mlir_operator_overload_call for binary operations
+    - Implemented generate_mlir_assignment_overload_call for assignment operations
+    - Added resolve_operator_procedure and resolve_assignment_procedure functions
+    - Infrastructure integrated into binary operation and assignment generation
+    - Basic operator detection working (finds interface blocks correctly)
+    - Foundation in place for operator → function call resolution
+    - TODO: Fix argument passing and complete MLIR call generation
   - [ ] Assignment overloading
 - [ ] Additional Intrinsic Functions
   - Math functions (sin, cos, exp, etc.)
