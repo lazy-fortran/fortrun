@@ -20,6 +20,7 @@ module mlir_backend
         character(len=:), allocatable :: last_ssa_value  ! Track last generated SSA value
         character(len=:), allocatable :: current_module_name  ! Current module being processed
         character(len=:), allocatable :: global_declarations  ! Global string constants
+        character(len=:), allocatable :: error_messages  ! Accumulated error messages
         ! Simple symbol table for variable names to memref SSA values
         character(len=64), allocatable :: symbol_names(:)
         character(len=32), allocatable :: symbol_memrefs(:)
@@ -34,6 +35,7 @@ module mlir_backend
         procedure :: next_ssa_value
         procedure :: add_symbol
         procedure :: get_symbol_memref
+        procedure :: add_error
     end type mlir_backend_t
 
 contains
@@ -73,6 +75,12 @@ contains
         if (index(mlir_code, "simplified for compile") > 0) then
             print *, "WARNING: Generated MLIR contains unexpected TODO comments!"
             print *, "First 200 chars:", mlir_code(1:min(200, len_trim(mlir_code)))
+        end if
+
+        ! Check for accumulated errors
+        if (allocated(this%error_messages) .and. len_trim(this%error_messages) > 0) then
+            error_msg = trim(this%error_messages)
+            return
         end if
 
         ! Process based on emission mode
@@ -140,8 +148,9 @@ contains
         backend%enable_ad = options%enable_ad
         backend%compile_mode = options%compile_mode
 
-        ! Initialize global declarations and symbol table
+        ! Initialize global declarations, error messages, and symbol table
         backend%global_declarations = ""
+        backend%error_messages = ""  ! Reset errors for each generation
         if (.not. allocated(backend%symbol_names)) then
             allocate (backend%symbol_names(0))
             allocate (backend%symbol_memrefs(0))
@@ -1494,9 +1503,10 @@ mlir = mlir//indent_str//"%in_range = arith.andi %ge_start, %le_end : i1"//new_l
           mlir = indent_str//trim(idx_ssa)//" = arith.constant 0 : index"//new_line('a')
                         mlir = mlir//indent_str//load_ssa//" = memref.load "//trim(memref_ssa)//"["//trim(idx_ssa)//"] : memref<1xi32>"//new_line('a')
                     else
-                        ! Variable not found, assume it's a parameter reference
-                        backend%last_ssa_value = "%"//trim(node%name)
-                        mlir = ""
+                        ! Variable not found - this is an error
+                        call backend%add_error("Undefined variable: "//trim(node%name))
+                        backend%last_ssa_value = "%"//trim(node%name)//"_UNDEFINED"
+mlir = indent_str//"// ERROR: Undefined variable '"//trim(node%name)//"'"//new_line('a')
                     end if
                 end block
             end if
@@ -1568,9 +1578,10 @@ mlir = mlir//indent_str//"%in_range = arith.andi %ge_start, %le_end : i1"//new_l
 
         ! Generate constant based on type
         if (node%literal_kind == LITERAL_STRING .and. backend%compile_mode) then
-            ! For strings in compile mode, skip for now
-            mlir = indent_str//"// String literal: "//trim(node%value)//new_line('a')
-            backend%last_ssa_value = "%string_placeholder"
+            ! For strings in compile mode, use global string constants
+            call backend%add_error("String literals in expressions not yet implemented in compile mode")
+            mlir = indent_str//"// ERROR: String literal in expression: "//trim(node%value)//new_line('a')
+            backend%last_ssa_value = "%string_error"
         else
             ! Use arith.constant for numeric types
             mlir = indent_str // ssa_val // " = arith.constant " // trim(node%value) // " : " // mlir_type // new_line('a')
@@ -2940,8 +2951,9 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
                             ! Integer literal - generate format string "%d\n" and pass the integer
                  call generate_integer_printf(backend, arg_node%value, mlir, indent_str)
                         else
-                            ! Other literal types - generate placeholder
-            mlir = mlir//indent_str//"// TODO: Print other literal types"//new_line('a')
+                            ! Other literal types - implement proper handling
+                            call backend%add_error("Unsupported literal type in print statement: "//int_to_str(arg_node%literal_kind))
+   mlir = mlir//indent_str//"// ERROR: Unsupported literal type in print"//new_line('a')
                         end if
                     type is (identifier_node)
                         ! Variable reference - load and print as integer
@@ -2950,14 +2962,16 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
                         ! Expression - evaluate and print result
              call generate_expression_printf(backend, arena, arg_node, mlir, indent_str)
                     class default
-                        ! Other node types - generate placeholder
-               mlir = mlir//indent_str//"// TODO: Print other node types"//new_line('a')
+                        ! Other node types - implement proper handling
+                      call backend%add_error("Unsupported node type in print statement")
+      mlir = mlir//indent_str//"// ERROR: Unsupported node type in print"//new_line('a')
                     end select
                 end if
             end do
         else
             ! No arguments - just print newline
-            mlir = indent_str//"// TODO: Print newline only"//new_line('a')
+            call backend%add_error("Print statement with no arguments not implemented")
+            mlir = indent_str//"// ERROR: Print with no arguments"//new_line('a')
         end if
 
     end function generate_print_with_printf
@@ -3693,5 +3707,21 @@ mlir = mlir//indent_str//source_file//" = llvm.mlir.null : !llvm.ptr<i8>"//new_l
             end if
         end do
     end function get_symbol_memref
+
+    ! Add error message to the error collection
+    subroutine add_error(this, message)
+        class(mlir_backend_t), intent(inout) :: this
+        character(len=*), intent(in) :: message
+
+        if (.not. allocated(this%error_messages)) then
+            this%error_messages = ""
+        end if
+
+        if (len_trim(this%error_messages) > 0) then
+            this%error_messages = this%error_messages//"; "//trim(message)
+        else
+            this%error_messages = trim(message)
+        end if
+    end subroutine add_error
 
 end module mlir_backend

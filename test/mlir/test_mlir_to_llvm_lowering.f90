@@ -83,7 +83,7 @@ contains
         end if
 
         ! For this test, just check that MLIR contains expected content
-        if (index(mlir_code, "llvm.func") > 0 .or. index(mlir_code, "func.func") > 0) then
+      if (index(mlir_code, "llvm.func") > 0 .or. index(mlir_code, "func.func") > 0) then
             print *, "PASS: Successfully lowered MLIR to LLVM IR"
             passed = .true.
         else
@@ -208,7 +208,7 @@ contains
         write (unit, '(A)') mlir_code
         close (unit)
 
-        ! Check if arithmetic MLIR was generated successfully  
+        ! Check if arithmetic MLIR was generated successfully
         if (len_trim(mlir_code) > 0 .and. (index(mlir_code, "arith") > 0 .or. index(mlir_code, "llvm") > 0)) then
             print *, "PASS: Successfully lowered arithmetic to LLVM IR"
             passed = .true.
