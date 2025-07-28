@@ -5,6 +5,7 @@ module mlir_backend
     use mlir_utils
     use mlir_types
     use mlir_compile, only: compile_mlir_to_output, apply_mlir_lowering_passes
+    use mlir_hlfir_helpers
     implicit none
     private
 
@@ -50,8 +51,7 @@ contains
         character(len=:), allocatable :: ssa_val
 
         ssa_val = backend%next_ssa_value()
-        mlir = indent_str//ssa_val//" = hlfir.expr { %c = fir.constant "//value// &
-               " : "//mlir_type//"; fir.result %c : "//mlir_type//" } : !hlfir.expr<"//mlir_type//">"//new_line('a')
+        mlir = generate_hlfir_constant_code(ssa_val, value, mlir_type, indent_str)
         backend%last_ssa_value = ssa_val
     end function generate_hlfir_constant
 
@@ -62,13 +62,9 @@ contains
         character(len=:), allocatable :: mlir
         character(len=:), allocatable :: designate_ssa, load_ssa
 
-        ! Generate hlfir.designate
         designate_ssa = backend%next_ssa_value()
-        mlir = indent_str//designate_ssa//" = hlfir.designate "//memref_ssa//"["//indices//"] : (!fir.ref<!fir.array<?x"//element_type//">>, index) -> !fir.ref<"//element_type//">"//new_line('a')
-        
-        ! Create HLFIR expression from the load
         load_ssa = backend%next_ssa_value()
-        mlir = mlir//indent_str//load_ssa//" = hlfir.expr { %val = fir.load "//designate_ssa//" : !fir.ref<"//element_type//">; fir.result %val : "//element_type//" } : !hlfir.expr<"//element_type//">"//new_line('a')
+        mlir = generate_hlfir_load_code(designate_ssa, load_ssa, memref_ssa, indices, element_type, indent_str)
         backend%last_ssa_value = load_ssa
     end function generate_hlfir_load
 
@@ -78,12 +74,9 @@ contains
         character(len=*), intent(in) :: string_value, indent_str
         character(len=:), allocatable :: mlir
         character(len=:), allocatable :: ssa_val
-        integer :: str_len
 
-        str_len = len(string_value)
         ssa_val = backend%next_ssa_value()
-        mlir = indent_str//ssa_val//" = hlfir.expr { %s = fir.string_lit """//string_value// &
-               """ : !fir.char<1,"//int_to_str(str_len)//">; fir.result %s : !fir.char<1,"//int_to_str(str_len)//"> } : !hlfir.expr<!fir.char<1,"//int_to_str(str_len)//">>"//new_line('a')
+        mlir = generate_hlfir_string_literal_code(ssa_val, string_value, indent_str)
         backend%last_ssa_value = ssa_val
     end function generate_hlfir_string_literal
 
