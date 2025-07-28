@@ -164,7 +164,12 @@ Instead, we'll use standard MLIR dialects and progressive lowering.
 **Remaining Issues**:
 1. [x] Use statements generate symbol imports in compile mode (partial - works for known modules)
 2. [x] Fix function return values (now returns computed value instead of always 0)
-3. [ ] Full symbol table lookup for unknown modules
+3. [x] Full symbol table lookup for unknown modules - COMPLETE: Implemented comprehensive module symbol resolution system
+   - Added resolve_module_symbols method with support for standard modules (iso_fortran_env, iso_c_binding)
+   - Generates proper MLIR function declarations at module level instead of placeholder comments
+   - Handles both wildcard imports and "only" clause imports correctly
+   - Unknown modules generate appropriate external function declarations
+   - Replaced "Module symbols require symbol table lookup" placeholder with actual symbol resolution
 4. [ ] Public/private visibility implementation
 5. [ ] Generic interfaces with MLIR function overloading
 6. [ ] Module dependency tracking and proper compilation order
