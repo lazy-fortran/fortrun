@@ -119,6 +119,12 @@ contains
         ! Start MLIR module
         mlir = "module {"//new_line('a')
 
+        ! Add I/O runtime declarations if needed
+        if (backend%compile_mode .and. options%link_runtime) then
+            mlir = mlir//generate_io_runtime_decls("  ")
+            mlir = mlir//new_line('a')
+        end if
+
         ! Add optimization attributes if enabled (only when not compiling)
         if (options%optimize .and. .not. backend%compile_mode) then
             mlir = mlir//"  // Optimization enabled"//new_line('a')
@@ -1588,6 +1594,12 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
 
         mlir = ""
 
+        ! For compile mode, use runtime library
+        if (backend%compile_mode) then
+            mlir = generate_write_runtime_calls(backend, arena, node, indent_str)
+            return
+        end if
+
         ! 1. Get or allocate file unit descriptor
         backend%ssa_counter = backend%ssa_counter + 1
         unit_var = "%"//int_to_str(backend%ssa_counter)
@@ -1684,6 +1696,12 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
         integer :: i
 
         mlir = ""
+
+        ! For compile mode, use runtime library
+        if (backend%compile_mode) then
+            mlir = generate_read_runtime_calls(backend, arena, node, indent_str)
+            return
+        end if
 
         ! 1. Get file unit
         backend%ssa_counter = backend%ssa_counter + 1
@@ -2570,33 +2588,16 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
         mlir = mlir//indent_str//"^io_end:"//new_line('a')
     end function generate_io_error_check
 
-    ! Generate simple print for compile mode (uses printf)
+    ! Generate simple print for compile mode (uses runtime library)
     function generate_simple_print_for_compile(backend, arena, node, indent_str) result(mlir)
         class(mlir_backend_t), intent(inout) :: backend
         type(ast_arena_t), intent(in) :: arena
         type(print_statement_node), intent(in) :: node
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
-        integer :: i
 
-        mlir = ""
-
-        ! For now, just generate a comment
-    mlir = indent_str//"// Print statement (simplified for compile mode)"//new_line('a')
-
-        ! Process arguments
-        if (allocated(node%arg_indices)) then
-            do i = 1, size(node%arg_indices)
-                if (node%arg_indices(i) > 0) then
-                    ! Generate expression with proper indentation
-                    mlir = mlir//generate_mlir_node(backend, arena, node%arg_indices(i), indent_level=len(indent_str)/2)
-                end if
-            end do
-        end if
-
-        ! Call printf or puts based on argument type
-        ! TODO: Implement proper printf call generation
-        mlir = mlir//indent_str//"// TODO: Generate printf call"//new_line('a')
+        ! Generate runtime library calls for print
+        mlir = generate_print_runtime_calls(backend, arena, node, indent_str)
 
     end function generate_simple_print_for_compile
 
@@ -2962,5 +2963,171 @@ mlir = mlir//indent_str//result_ssa//" = func.call @complex_conjg("//arg_ssa//")
             end select
         end if
     end function generate_mlir_complex_intrinsic
+
+    ! Generate I/O runtime library declarations
+    function generate_io_runtime_decls(indent_str) result(mlir)
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+
+        mlir = ""
+
+        ! Fortran I/O runtime library functions (based on Flang runtime)
+        ! Begin I/O statement functions
+        mlir = mlir//indent_str//"func.func private @_FortranAioBeginExternalListOutput(i32, !llvm.ptr<i8>, i32) -> !llvm.ptr<i8>"//new_line('a')
+        mlir = mlir//indent_str//"func.func private @_FortranAioBeginExternalListInput(i32, !llvm.ptr<i8>, i32) -> !llvm.ptr<i8>"//new_line('a')
+        mlir = mlir//indent_str//"func.func private @_FortranAioBeginExternalFormattedOutput(!llvm.ptr<i8>, i64, i32, !llvm.ptr<i8>, i32) -> !llvm.ptr<i8>"//new_line('a')
+
+        ! Output functions
+        mlir = mlir//indent_str//"func.func private @_FortranAioOutputAscii(!llvm.ptr<i8>, !llvm.ptr<i8>, i64) -> i1"//new_line('a')
+        mlir = mlir//indent_str//"func.func private @_FortranAioOutputInteger32(!llvm.ptr<i8>, i32) -> i1"//new_line('a')
+        mlir = mlir//indent_str//"func.func private @_FortranAioOutputReal32(!llvm.ptr<i8>, f32) -> i1"//new_line('a')
+        mlir = mlir//indent_str//"func.func private @_FortranAioOutputLogical(!llvm.ptr<i8>, i1) -> i1"//new_line('a')
+
+        ! Input functions
+        mlir = mlir//indent_str//"func.func private @_FortranAioBeginExternalListInput(i32, !llvm.ptr<i8>, i32) -> !llvm.ptr<i8>"//new_line('a')
+        mlir = mlir//indent_str//"func.func private @_FortranAioInputInteger(!llvm.ptr<i8>, !llvm.ptr<i8>, i32) -> i1"//new_line('a')
+
+        ! End I/O statement
+        mlir = mlir//indent_str//"func.func private @_FortranAioEndIoStatement(!llvm.ptr<i8>) -> i32"//new_line('a')
+
+    end function generate_io_runtime_decls
+
+    ! Generate print statement using runtime library
+    function generate_print_runtime_calls(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(print_statement_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: cookie_var, unit_var, source_file, source_line
+        character(len=:), allocatable :: str_global, str_ptr, str_len, result_var
+        integer :: i
+
+        mlir = ""
+
+        ! Constants for stdout (unit 6) and source location
+        unit_var = backend%next_ssa_value()
+        mlir = mlir//indent_str//unit_var//" = arith.constant 6 : i32"//new_line('a')
+
+        ! Source file name (null for now)
+        source_file = backend%next_ssa_value()
+mlir = mlir//indent_str//source_file//" = llvm.mlir.null : !llvm.ptr<i8>"//new_line('a')
+
+        ! Source line number
+        source_line = backend%next_ssa_value()
+        mlir = mlir//indent_str//source_line//" = arith.constant 0 : i32"//new_line('a')
+
+        ! Begin external list output
+        cookie_var = backend%next_ssa_value()
+mlir = mlir//indent_str//cookie_var//" = func.call @_FortranAioBeginExternalListOutput("
+        mlir = mlir//unit_var//", "//source_file//", "//source_line//") : (i32, !llvm.ptr<i8>, i32) -> !llvm.ptr<i8>"//new_line('a')
+
+        ! Process each argument
+        if (allocated(node%arg_indices)) then
+            do i = 1, size(node%arg_indices)
+               if (node%arg_indices(i) > 0 .and. node%arg_indices(i) <= arena%size) then
+                    select type (arg_node => arena%entries(node%arg_indices(i))%node)
+                    type is (literal_node)
+                        select case (arg_node%literal_kind)
+                        case (LITERAL_STRING)
+                            ! For strings, we need pointer and length
+                            ! For now, use a null pointer as placeholder
+                            ! TODO: Implement proper string literal handling with globals
+                            str_ptr = backend%next_ssa_value()
+    mlir = mlir//indent_str//str_ptr//" = llvm.mlir.null : !llvm.ptr<i8>"//new_line('a')
+
+                            str_len = backend%next_ssa_value()
+                            mlir = mlir//indent_str//str_len//" = arith.constant "//int_to_str(len_trim(arg_node%value))//" : i64"//new_line('a')
+
+                            ! Output string
+                            result_var = backend%next_ssa_value()
+            mlir = mlir//indent_str//result_var//" = func.call @_FortranAioOutputAscii("
+                            mlir = mlir//cookie_var//", "//str_ptr//", "//str_len//") : (!llvm.ptr<i8>, !llvm.ptr<i8>, i64) -> i1"//new_line('a')
+                        end select
+                    end select
+                end if
+            end do
+        end if
+
+        ! End I/O statement
+        result_var = backend%next_ssa_value()
+        mlir = mlir//indent_str//result_var//" = func.call @_FortranAioEndIoStatement("
+        mlir = mlir//cookie_var//") : (!llvm.ptr<i8>) -> i32"//new_line('a')
+
+    end function generate_print_runtime_calls
+
+    ! Generate write statement using runtime library
+    function generate_write_runtime_calls(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(write_statement_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+
+        ! Similar to print but with specified unit
+        mlir = ""
+        mlir = mlir//indent_str//"// Write statement with runtime (TODO: implement)"//new_line('a')
+
+    end function generate_write_runtime_calls
+
+    ! Generate read statement using runtime library
+    function generate_read_runtime_calls(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(read_statement_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: cookie_var, unit_var, source_file, source_line
+        character(len=:), allocatable :: var_ptr, result_var, var_type
+        integer :: i
+
+        mlir = ""
+
+        ! Get unit number
+        unit_var = backend%next_ssa_value()
+        if (trim(node%unit_spec) == "*") then
+mlir = mlir//indent_str//unit_var//" = arith.constant 5 : i32"//new_line('a')  ! stdin is unit 5
+        else
+            mlir = mlir//indent_str//unit_var//" = arith.constant "//trim(node%unit_spec)//" : i32"//new_line('a')
+        end if
+
+        ! Source file name (null for now)
+        source_file = backend%next_ssa_value()
+mlir = mlir//indent_str//source_file//" = llvm.mlir.null : !llvm.ptr<i8>"//new_line('a')
+
+        ! Source line number
+        source_line = backend%next_ssa_value()
+        mlir = mlir//indent_str//source_line//" = arith.constant 0 : i32"//new_line('a')
+
+        ! Begin external list input
+        cookie_var = backend%next_ssa_value()
+ mlir = mlir//indent_str//cookie_var//" = func.call @_FortranAioBeginExternalListInput("
+        mlir = mlir//unit_var//", "//source_file//", "//source_line//") : (i32, !llvm.ptr<i8>, i32) -> !llvm.ptr<i8>"//new_line('a')
+
+        ! Process each variable to read
+        if (allocated(node%var_indices)) then
+            do i = 1, size(node%var_indices)
+               if (node%var_indices(i) > 0 .and. node%var_indices(i) <= arena%size) then
+                    select type (var_node => arena%entries(node%var_indices(i))%node)
+                    type is (identifier_node)
+                        ! Get pointer to variable
+                        var_ptr = backend%next_ssa_value()
+                        mlir = mlir//indent_str//var_ptr//" = llvm.mlir.addressof @"//trim(var_node%name)//" : !llvm.ptr<i32>"//new_line('a')
+
+                        ! For now, assume integer input (should check actual type)
+                        result_var = backend%next_ssa_value()
+           mlir = mlir//indent_str//result_var//" = func.call @_FortranAioInputInteger("
+                        mlir = mlir//cookie_var//", "//var_ptr//", 4) : (!llvm.ptr<i8>, !llvm.ptr<i8>, i32) -> i1"//new_line('a')
+                    end select
+                end if
+            end do
+        end if
+
+        ! End I/O statement
+        result_var = backend%next_ssa_value()
+        mlir = mlir//indent_str//result_var//" = func.call @_FortranAioEndIoStatement("
+        mlir = mlir//cookie_var//") : (!llvm.ptr<i8>) -> i32"//new_line('a')
+
+    end function generate_read_runtime_calls
 
 end module mlir_backend

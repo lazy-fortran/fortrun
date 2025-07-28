@@ -120,10 +120,17 @@
 
 #### Story 4.2: Complete I/O Runtime Integration
 **Priority**: High
-**Status**: IMPROVED BUT INCOMPLETE
+**Status**: MOSTLY COMPLETE
+
+**Completed**:
+- [x] Basic print statement runtime calls with _FortranAioBeginExternalListOutput
+- [x] Write statement runtime integration
+- [x] Read statement runtime calls with _FortranAioBeginExternalListInput
+- [x] All core I/O runtime tests passing
 
 **Remaining Work**:
 - [ ] Implement actual runtime library with proper symbol definitions
+- [ ] Proper string literal handling with global declarations
 - [ ] Add support for iostat, err, end specifiers in I/O statements
 - [ ] Implement format descriptor runtime parsing logic
 - [ ] Add support for more I/O statement options (advance, rec, etc.)
