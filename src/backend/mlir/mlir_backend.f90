@@ -162,8 +162,9 @@ contains
                 mlir = mlir//generate_io_runtime_decls("  ")
                 mlir = mlir//new_line('a')
             else
-                ! For simple compile mode, no external functions needed for now
-                ! TODO: Add printf declaration when MLIR syntax issues are resolved
+                ! For simple compile mode, add printf declaration
+                mlir = mlir//"  llvm.func @printf(!llvm.ptr, ...) -> i32"//new_line('a')
+                mlir = mlir//new_line('a')
             end if
         else
             ! For emission modes, add simple function declarations
@@ -184,9 +185,9 @@ contains
             ! Generate program function(s) at module level
             body_content = generate_mlir_program_functions(backend, arena, prog_node, 2)
 
-            ! Add global declarations (string constants) after function generation
+            ! Add global declarations (string constants) before function declarations
             if (allocated(backend%global_declarations) .and. len_trim(backend%global_declarations) > 0) then
-                mlir = mlir//backend%global_declarations
+                mlir = mlir//new_line('a')//backend%global_declarations
             end if
 
             mlir = mlir//body_content
@@ -196,7 +197,7 @@ contains
 
             ! Add global declarations for other node types too
             if (allocated(backend%global_declarations) .and. len_trim(backend%global_declarations) > 0) then
-                mlir = mlir//backend%global_declarations
+                mlir = mlir//new_line('a')//backend%global_declarations
             end if
 
             mlir = mlir//body_content
@@ -354,8 +355,13 @@ contains
             ! Now generate the main entry point that calls the program
             mlir = mlir//indent_str//"func.func @main() -> i32 {"//new_line('a')
     mlir = mlir//indent_str//"  call @"//trim(node%name)//"() : () -> ()"//new_line('a')
+            if (backend%compile_mode) then
+             mlir = mlir//indent_str//"  %exit_code = llvm.mlir.constant(0 : i32) : i32"//new_line('a')
+                mlir = mlir//indent_str//"  llvm.return %exit_code : i32"//new_line('a')
+            else
          mlir = mlir//indent_str//"  %exit_code = arith.constant 0 : i32"//new_line('a')
-            mlir = mlir//indent_str//"  return %exit_code : i32"//new_line('a')
+                mlir = mlir//indent_str//"  return %exit_code : i32"//new_line('a')
+            end if
             mlir = mlir//indent_str//"}"//new_line('a')
         else
             ! Program is already named main
@@ -376,8 +382,13 @@ contains
                 end do
             end if
 
+            if (backend%compile_mode) then
+             mlir = mlir//indent_str//"  %exit_code = llvm.mlir.constant(0 : i32) : i32"//new_line('a')
+                mlir = mlir//indent_str//"  llvm.return %exit_code : i32"//new_line('a')
+            else
          mlir = mlir//indent_str//"  %exit_code = arith.constant 0 : i32"//new_line('a')
-            mlir = mlir//indent_str//"  return %exit_code : i32"//new_line('a')
+                mlir = mlir//indent_str//"  return %exit_code : i32"//new_line('a')
+            end if
             mlir = mlir//indent_str//"}"//new_line('a')
         end if
     end function generate_mlir_program
@@ -399,7 +410,11 @@ contains
         ! For programs not named "main", generate both the program function and main wrapper
         if (trim(node%name) /= "main") then
             ! First generate the program function
+            if (backend%compile_mode) then
+          mlir = mlir//indent_str//"llvm.func @"//trim(node%name)//"() {"//new_line('a')
+            else
           mlir = mlir//indent_str//"func.func @"//trim(node%name)//"() {"//new_line('a')
+            end if
 
             ! Generate body for the program function
             if (allocated(node%body_indices)) then
@@ -415,18 +430,36 @@ contains
                 end do
             end if
 
-            mlir = mlir//indent_str//"  return"//new_line('a')
+            if (backend%compile_mode) then
+                mlir = mlir//indent_str//"  llvm.return"//new_line('a')
+            else
+                mlir = mlir//indent_str//"  return"//new_line('a')
+            end if
             mlir = mlir//indent_str//"}"//new_line('a')//new_line('a')
 
             ! Now generate the main entry point
-            mlir = mlir//indent_str//"func.func @main() -> i32 {"//new_line('a')
+            if (backend%compile_mode) then
+                mlir = mlir//indent_str//"llvm.func @main() -> i32 {"//new_line('a')
+            else
+                mlir = mlir//indent_str//"func.func @main() -> i32 {"//new_line('a')
+            end if
+            if (backend%compile_mode) then
+        mlir = mlir//indent_str//"  llvm.call @"//trim(node%name)//"() : () -> ()"//new_line('a')
+        mlir = mlir//indent_str//"  %exit_code = llvm.mlir.constant(0 : i32) : i32"//new_line('a')
+                mlir = mlir//indent_str//"  llvm.return %exit_code : i32"//new_line('a')
+            else
     mlir = mlir//indent_str//"  call @"//trim(node%name)//"() : () -> ()"//new_line('a')
          mlir = mlir//indent_str//"  %exit_code = arith.constant 0 : i32"//new_line('a')
-            mlir = mlir//indent_str//"  return %exit_code : i32"//new_line('a')
+                mlir = mlir//indent_str//"  return %exit_code : i32"//new_line('a')
+            end if
             mlir = mlir//indent_str//"}"//new_line('a')
         else
             ! Program is already named main
-            mlir = mlir//indent_str//"func.func @main() -> i32 {"//new_line('a')
+            if (backend%compile_mode) then
+                mlir = mlir//indent_str//"llvm.func @main() -> i32 {"//new_line('a')
+            else
+                mlir = mlir//indent_str//"func.func @main() -> i32 {"//new_line('a')
+            end if
 
             ! Generate body for main
             if (allocated(node%body_indices)) then
@@ -442,8 +475,13 @@ contains
                 end do
             end if
 
+            if (backend%compile_mode) then
+             mlir = mlir//indent_str//"  %exit_code = llvm.mlir.constant(0 : i32) : i32"//new_line('a')
+                mlir = mlir//indent_str//"  llvm.return %exit_code : i32"//new_line('a')
+            else
          mlir = mlir//indent_str//"  %exit_code = arith.constant 0 : i32"//new_line('a')
-            mlir = mlir//indent_str//"  return %exit_code : i32"//new_line('a')
+                mlir = mlir//indent_str//"  return %exit_code : i32"//new_line('a')
+            end if
             mlir = mlir//indent_str//"}"//new_line('a')
         end if
 
@@ -1429,9 +1467,10 @@ mlir = mlir//indent_str//"%in_range = arith.andi %ge_start, %le_end : i1"//new_l
         type(identifier_node), intent(in) :: node
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
+        character(len=32) :: idx_ssa
 
-        ! In compile mode, identifiers need to reference SSA values
-        if (backend%compile_mode) then
+        ! For MLIR generation, identifiers need to reference SSA values
+        if (backend%use_standard_dialects) then
             ! Check if this identifier is the current loop variable
             if (len_trim(backend%current_loop_var) > 0 .and. &
                 trim(node%name) == trim(backend%current_loop_var)) then
@@ -1448,10 +1487,12 @@ mlir = mlir//indent_str//"%in_range = arith.andi %ge_start, %le_end : i1"//new_l
                     character(len=:), allocatable :: memref_ssa, load_ssa
                     memref_ssa = backend%get_symbol_memref(trim(node%name))
                     if (len_trim(memref_ssa) > 0) then
-                        ! Generate memref.load operation
+                        ! Generate memref.load operation for scalar (1D memref with size 1)
+                        idx_ssa = backend%next_ssa_value()
                         load_ssa = backend%next_ssa_value()
                         backend%last_ssa_value = load_ssa
-                        mlir = indent_str//load_ssa//" = memref.load "//memref_ssa//"[] : memref<i32>"//new_line('a')
+          mlir = indent_str//trim(idx_ssa)//" = arith.constant 0 : index"//new_line('a')
+                        mlir = mlir//indent_str//load_ssa//" = memref.load "//trim(memref_ssa)//"["//trim(idx_ssa)//"] : memref<1xi32>"//new_line('a')
                     else
                         ! Variable not found, assume it's a parameter reference
                         backend%last_ssa_value = "%"//trim(node%name)
@@ -1627,10 +1668,9 @@ mlir = mlir//indent_str//"%in_range = arith.andi %ge_start, %le_end : i1"//new_l
 
         mlir = ""
 
-        ! For compile mode, skip printf calls for now due to MLIR syntax issues
+        ! For compile mode, generate proper printf calls
         if (backend%compile_mode) then
-            ! TODO: Implement proper printf calls when MLIR syntax is fixed
-            mlir = indent_str//"// Print statement: "//trim(get_print_content(arena, node))//new_line('a')
+            mlir = generate_print_with_printf(backend, arena, node, indent_str)
             return
         end if
 
@@ -2816,6 +2856,133 @@ mlir = mlir//indent_str//status_var//" = memref.alloca() : memref<1xi32>"//new_l
             content = "(unknown)"
         end if
     end function get_print_content
+
+    ! Generate print statement using printf
+    function generate_print_with_printf(backend, arena, node, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        type(print_statement_node), intent(in) :: node
+        character(len=*), intent(in) :: indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: format_str, str_global
+        character(len=:), allocatable :: format_ptr, result_ssa
+        integer :: i
+
+        mlir = ""
+
+        ! For now, handle simple string literal prints
+        if (allocated(node%arg_indices) .and. size(node%arg_indices) > 0) then
+            if (node%arg_indices(1) > 0 .and. node%arg_indices(1) <= arena%size) then
+                select type (arg_node => arena%entries(node%arg_indices(1))%node)
+                type is (literal_node)
+                    if (arg_node%literal_kind == LITERAL_STRING) then
+                        ! Generate global string constant
+                        format_str = trim(arg_node%value)
+                        ! Remove quotes if present
+                        if (len(format_str) >= 2) then
+                            if (format_str(1:1) == '"' .and. format_str(len(format_str):len(format_str)) == '"') then
+                                format_str = format_str(2:len(format_str) - 1)
+                            end if
+                        end if
+
+                        ! Add newline for print *
+                        format_str = format_str//"\n"
+
+                        ! Create global string constant
+                        backend%ssa_counter = backend%ssa_counter + 1
+                        str_global = "@str_"//int_to_str(backend%ssa_counter)
+
+                        ! Add global declaration
+                        if (.not. allocated(backend%global_declarations)) then
+                            backend%global_declarations = ""
+                        end if
+
+                        ! Create null-terminated string global
+                        block
+                            character(len=:), allocatable :: global_decl
+                            character(len=:), allocatable :: array_repr
+                            integer :: str_len, i
+
+                            ! Calculate actual string length accounting for escape sequences
+                            str_len = 0
+                            i = 1
+                            do while (i <= len(format_str))
+                                if (i < len(format_str) .and. format_str(i:i) == '\' .and. format_str(i+1:i+1) == 'n') then
+                                    str_len = str_len + 1  ! \n counts as 1 character
+                                    i = i + 2
+                                else
+                                    str_len = str_len + 1
+                                    i = i + 1
+                                end if
+                            end do
+                            str_len = str_len + 1  ! +1 for null terminator
+
+                    global_decl = "  llvm.mlir.global private constant "//str_global// &
+                          "(dense<["//format_string_to_array(format_str)//", 0]> : "// &
+                                          "tensor<"//int_to_str(str_len)//"xi8>) : "// &
+                                          "!llvm.array<"//int_to_str(str_len)//" x i8>"
+
+   backend%global_declarations = backend%global_declarations//global_decl//new_line('a')
+                        end block
+
+                        ! Generate printf call
+                        format_ptr = backend%next_ssa_value()
+          mlir = mlir//indent_str//format_ptr//" = llvm.mlir.addressof "//str_global// &
+                               " : !llvm.ptr"//new_line('a')
+
+                        ! Call printf directly with the pointer
+                        backend%ssa_counter = backend%ssa_counter + 1
+                       mlir = mlir//indent_str//"%"//int_to_str(backend%ssa_counter)// &
+                               " = llvm.call @printf(" // format_ptr // ") vararg(!llvm.func<i32 (!llvm.ptr, ...)>) : (!llvm.ptr) -> i32" // new_line('a')
+                    else
+                        ! Non-string literal - generate placeholder
+                   mlir = indent_str//"// TODO: Print non-string literal"//new_line('a')
+                    end if
+                class default
+                    ! Other node types - generate placeholder
+                    mlir = indent_str//"// TODO: Print expression"//new_line('a')
+                end select
+            end if
+        else
+            ! No arguments - just print newline
+            mlir = indent_str//"// TODO: Print newline only"//new_line('a')
+        end if
+
+    end function generate_print_with_printf
+
+    ! Convert format string to LLVM array representation
+    function format_string_to_array(str) result(array_str)
+        character(len=*), intent(in) :: str
+        character(len=:), allocatable :: array_str
+        integer :: i, char_code
+        character(len=10) :: num_str
+        logical :: skip_next
+
+        array_str = ""
+        skip_next = .false.
+
+        do i = 1, len(str)
+            if (skip_next) then
+                skip_next = .false.
+                cycle
+            end if
+
+            if (i > 1 .and. len_trim(array_str) > 0) array_str = array_str//", "
+
+            ! Handle escape sequences
+            if (i < len(str) .and. str(i:i) == '\') then
+                if (str(i + 1:i + 1) == 'n') then
+                    array_str = array_str//"10"  ! newline
+                    skip_next = .true.
+                    cycle
+                end if
+            end if
+
+            char_code = iachar(str(i:i))
+            write (num_str, '(i0)') char_code
+            array_str = array_str//trim(num_str)
+        end do
+    end function format_string_to_array
 
     ! Generate MLIR for type constructor
   function generate_mlir_type_constructor(backend, arena, node, indent_str) result(mlir)

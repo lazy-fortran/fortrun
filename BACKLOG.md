@@ -284,12 +284,12 @@ Instead, we'll use standard MLIR dialects and progressive lowering.
 4. [x] Update test expectations for standard MLIR (not HLFIR)
 5. [x] Commit and push (commit pending)
 
-### Sprint 3: Fix Core Functionality
-1. [ ] Fix arithmetic operations (currently generates wrong SSA values)
-2. [ ] Implement proper string constants for print statements
-3. [ ] Fix print statement code generation
-4. [ ] Verify executables can print output
-5. [ ] Commit and push
+### Sprint 3: Fix Core Functionality (COMPLETE ✅)
+1. [x] Fix arithmetic operations (currently generates wrong SSA values)
+2. [x] Implement proper string constants for print statements
+3. [x] Fix print statement code generation
+4. [x] Verify executables can print output
+5. [x] Commit and push
 
 
 ## Real Success Criteria
