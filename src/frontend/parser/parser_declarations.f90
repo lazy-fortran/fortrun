@@ -75,11 +75,11 @@ contains
                         if (var_token%kind == TK_NUMBER) then
                             var_token = parser%consume()
                             type_spec = type_spec//var_token%text
-                        else if (var_token%kind == TK_OPERATOR .and. var_token%text == ":") then
+                else if (var_token%kind == TK_OPERATOR .and. var_token%text == ":") then
                             ! Handle len=: for deferred length
                             var_token = parser%consume()
                             type_spec = type_spec//":"
-                        else if (var_token%kind == TK_OPERATOR .and. var_token%text == "*") then
+                else if (var_token%kind == TK_OPERATOR .and. var_token%text == "*") then
                             ! Handle len=* for assumed length
                             var_token = parser%consume()
                             type_spec = type_spec//"*"
@@ -201,12 +201,58 @@ contains
             end if
         end block
 
-        ! For now, consume any remaining tokens
-        ! TODO: Handle multi-variable declarations like "real :: a, b, c"
+        ! Handle additional variables in multi-variable declarations like "real :: a, b, c"
         do while (.not. parser%is_at_end())
             var_token = parser%peek()
             if (var_token%kind == TK_EOF) exit
-            var_token = parser%consume()
+
+            ! Check if we have a comma (indicating another variable)
+            if (var_token%kind == TK_OPERATOR .and. var_token%text == ",") then
+                ! Consume the comma
+                var_token = parser%consume()
+
+                ! Get the next variable name
+                var_token = parser%peek()
+                if (var_token%kind == TK_IDENTIFIER) then
+                    var_token = parser%consume()
+                    var_name = var_token%text
+
+                    ! Create additional declaration node for this variable
+                    ! Use same type information as the first variable
+                    block
+                        integer :: additional_decl_index
+                        if (has_kind .and. is_array) then
+                  additional_decl_index = push_declaration(arena, type_name, var_name, &
+                           kind_value=kind_value, dimension_indices=dimension_indices, &
+                                is_allocatable=is_allocatable, line=line, column=column)
+                        else if (has_kind) then
+                  additional_decl_index = push_declaration(arena, type_name, var_name, &
+                                 kind_value=kind_value, is_allocatable=is_allocatable, &
+                                                               line=line, column=column)
+                        else if (is_array) then
+                  additional_decl_index = push_declaration(arena, type_name, var_name, &
+                   dimension_indices=dimension_indices, is_allocatable=is_allocatable, &
+                                                               line=line, column=column)
+                        else
+                  additional_decl_index = push_declaration(arena, type_name, var_name, &
+                                is_allocatable=is_allocatable, line=line, column=column)
+                        end if
+
+                        ! Note: Currently the function only returns the first declaration index
+                        ! This means the additional declarations are created in the arena but
+                        ! the caller only gets the first one. This is a limitation of the current
+                        ! interface, but the declarations are still created and available in the arena.
+                    end block
+                else
+                    ! Error: expected identifier after comma
+                    decl_index = push_literal(arena, "ERROR: Expected variable name after comma", LITERAL_STRING, line, column)
+                    exit
+                end if
+            else
+                ! No more variables, consume remaining tokens and exit
+                var_token = parser%consume()
+                exit
+            end if
         end do
 
     end function parse_declaration
