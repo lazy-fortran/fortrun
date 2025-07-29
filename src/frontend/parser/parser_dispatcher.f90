@@ -11,7 +11,8 @@ module parser_dispatcher_module
                                    parse_subroutine_definition, parse_interface_block, &
                                         parse_module, parse_program_statement, &
                                         parse_stop_statement, parse_return_statement, &
-                                        parse_cycle_statement, parse_exit_statement
+                                        parse_cycle_statement, parse_exit_statement, &
+                                        parse_allocate_statement, parse_deallocate_statement
     use parser_control_flow_module
     use ast_core
     use ast_factory
@@ -49,6 +50,10 @@ contains
                 stmt_index = parse_write_statement(parser, arena)
             case ("read")
                 stmt_index = parse_read_statement(parser, arena)
+            case ("allocate")
+                stmt_index = parse_allocate_statement(parser, arena)
+            case ("deallocate")
+                stmt_index = parse_deallocate_statement(parser, arena)
             case ("if")
                 stmt_index = parse_if(parser, arena)
             case ("do")
