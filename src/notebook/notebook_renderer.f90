@@ -1,6 +1,6 @@
 module notebook_renderer
+    use notebook_types
     use notebook_parser
-    use notebook_executor
     use logger_utils, only: print_error
     implicit none
     private

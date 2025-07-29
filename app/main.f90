@@ -7,9 +7,10 @@ program main
     use cache, only: clear_cache, get_cache_info
     use debug_state, only: set_debug_flags
     use logger, only: set_verbose_level
-    use notebook_parser
-    use notebook_executor
-    use notebook_renderer
+    ! use notebook_types
+    ! use notebook_parser
+    ! use notebook_executor
+    ! use notebook_renderer
     use temp_utils, only: create_temp_dir, get_temp_file_path, create_temp_file
     use test_cli, only: handle_test_command
     implicit none
@@ -21,8 +22,8 @@ program main
   logical :: from_tokens, from_ast, from_semantic, show_version, compile_mode, enable_ad
     logical :: emit_hlfir, emit_fir, emit_llvm, emit_f90
     integer :: exit_code, verbose_level, parallel_jobs
-    type(notebook_t) :: notebook
-    type(execution_result_t) :: results
+    ! type(notebook_t) :: notebook
+    ! type(execution_result_t) :: results
     character(len=256) :: first_arg
 
     ! Check for test command first
@@ -89,21 +90,8 @@ program main
     end if
 
     if (notebook_mode) then
-        ! Run in notebook mode
-        if (verbose_level > 0) then
-            print '(a)', 'Running in notebook mode...'
-        end if
-
-        call parse_notebook_file(filename, notebook)
-        call execute_notebook(notebook, results, custom_cache_dir, verbose_level)
-        call save_notebook_markdown(notebook, results, notebook_output)
-
-        if (verbose_level > 0) then
-            print '(a,a)', 'Notebook output saved to: ', trim(notebook_output)
-        end if
-
-        call free_notebook(notebook)
-        call free_execution_results(results)
+        print '(a)', 'ERROR: Notebook mode temporarily disabled due to build issues'
+        stop 1
     else
         ! Normal execution mode
         ! Set global debug flags for the runner to use
