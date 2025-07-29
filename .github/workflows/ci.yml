@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, mlir ]
+  pull_request:
+    branches: [ main, mlir ]
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Setup Fortran
+      uses: fortran-lang/setup-fortran@v1
+      with:
+        compiler: gfortran
+
+    - name: Setup FPM
+      uses: fortran-lang/setup-fpm@v5
+
+    - name: Build
+      run: fpm build
+
+    - name: Test
+      run: fpm test
+
+    - name: Generate Coverage (Ubuntu only)
+      if: matrix.os == 'ubuntu-latest'
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y gcovr
+        make coverage
+
+    - name: Upload Coverage
+      if: matrix.os == 'ubuntu-latest'
+      uses: actions/upload-artifact@v4
+      with:
+        name: coverage-report
+        path: coverage/
