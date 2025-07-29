@@ -116,11 +116,11 @@ jobs:
       with:
         environment-name: test-env
         create-args: >-
+          -c conda-forge
           fpm
           gfortran
         init-shell: bash
         cache-environment: false
-        channels: conda-forge
 
     - name: Run all tests
       shell: bash -el {0}
