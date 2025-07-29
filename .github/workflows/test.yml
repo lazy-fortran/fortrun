@@ -14,35 +14,35 @@ jobs:
         os: [ubuntu-latest]  # Coverage only on Linux for now
         test-group: [core, utilities, cache, runner, misc]
       fail-fast: false
-    
+
     steps:
     - uses: actions/checkout@v4
-    
+
     - name: Cache FPM binary
       id: cache-fpm
       uses: actions/cache@v4
       with:
         path: /usr/local/bin/fpm
         key: ${{ runner.os }}-fpm-0.12.0
-    
+
     - name: Setup FPM
       if: steps.cache-fpm.outputs.cache-hit != 'true'
       run: |
         wget https://github.com/fortran-lang/fpm/releases/download/v0.12.0/fpm-0.12.0-linux-x86_64-gcc-12
         chmod +x fpm-0.12.0-linux-x86_64-gcc-12
         sudo mv fpm-0.12.0-linux-x86_64-gcc-12 /usr/local/bin/fpm
-    
+
     - name: Cache apt packages
       uses: awalsh128/cache-apt-pkgs-action@v1
       with:
         packages: gfortran gcovr
         version: 1.0
-    
+
     - name: Setup registry
       run: |
         mkdir -p $HOME/.config/fortran
         cp registry.toml $HOME/.config/fortran/
-    
+
     - name: Cache FPM dependencies
       uses: actions/cache@v4
       with:
@@ -52,7 +52,7 @@ jobs:
         key: ${{ runner.os }}-fpm-deps-${{ hashFiles('fpm.toml') }}
         restore-keys: |
           ${{ runner.os }}-fpm-deps-
-    
+
     - name: Restore build cache
       uses: actions/cache@v4
       id: cache-build
@@ -61,17 +61,17 @@ jobs:
         key: ${{ runner.os }}-build-coverage-${{ github.sha }}
         restore-keys: |
           ${{ runner.os }}-build-coverage-
-    
+
     - name: Build all tests with coverage
       if: steps.cache-build.outputs.cache-hit != 'true'
       run: |
         # Build all tests with coverage flags
         fpm build --tests --profile debug --flag '-fprofile-arcs -ftest-coverage -g'
-        
+
         # Debug: Show build directory structure
         echo "Build directory structure:"
         find build -type f -name "*.gcno" | head -10
-    
+
     - name: Run Core Tests
       if: matrix.test-group == 'core'
       run: |
@@ -82,9 +82,9 @@ jobs:
         fpm test test_scope_manager_basic --profile debug --flag '-fprofile-arcs -ftest-coverage'
         # Also run the main executable for coverage
         echo "print *, 'test'" > test_coverage.f
-        ./build/gfortran_debug/app/fortran test_coverage.f || find build -name fortran -type f -executable -exec {} test_coverage.f \;
+        ./build/gfortran_debug/app/fortrun test_coverage.f || find build -name fortrun -type f -executable -exec {} test_coverage.f \;
         rm -f test_coverage.f
-    
+
     - name: Run Utilities Tests
       if: matrix.test-group == 'utilities'
       run: |
@@ -94,13 +94,13 @@ jobs:
         fpm test "test_*string*" --profile debug --flag '-fprofile-arcs -ftest-coverage'
         # Run all system utils tests
         fpm test "test_*system*" --profile debug --flag '-fprofile-arcs -ftest-coverage'
-    
+
     - name: Run Cache Tests
       if: matrix.test-group == 'cache'
       run: |
         # Run all cache tests with wildcard
         fpm test "test_*cache*" --profile debug --flag '-fprofile-arcs -ftest-coverage'
-    
+
     - name: Run Runner Tests
       if: matrix.test-group == 'runner'
       run: |
@@ -112,18 +112,18 @@ jobs:
         fpm test test_testing_execution --profile debug --flag '-fprofile-arcs -ftest-coverage'
         # Test the main executable with various options
         echo "program test; print *, 'hello'; end program" > test_runner.f
-        FORTRAN_EXE=$(find build -name fortran -type f -executable | grep -v test | head -1)
+        FORTRAN_EXE=$(find build -name fortrun -type f -executable | grep -v test | head -1)
         if [ -z "$FORTRAN_EXE" ]; then
-          echo "ERROR: Could not find fortran executable"
+          echo "ERROR: Could not find fortrun executable"
           echo "Contents of build directory:"
           find build -type f -name "*fortran*" | head -20
           exit 1
         fi
-        echo "Found fortran executable: $FORTRAN_EXE"
+        echo "Found fortrun executable: $FORTRAN_EXE"
         $FORTRAN_EXE test_runner.f || true
         $FORTRAN_EXE --help || true
         rm -f test_runner.f a.out
-    
+
     - name: Run Misc Tests
       if: matrix.test-group == 'misc'
       run: |
@@ -136,7 +136,7 @@ jobs:
         fpm test test_error_handling --profile debug --flag '-fprofile-arcs -ftest-coverage'
         fpm test test_file_isolation --profile debug --flag '-fprofile-arcs -ftest-coverage'
         fpm test test_main_coverage --profile debug --flag '-fprofile-arcs -ftest-coverage'
-    
+
     - name: Generate coverage data
       run: |
         # Debug: Show where coverage files are located
@@ -144,17 +144,17 @@ jobs:
         find . -name "*.gcda" | head -10
         echo "Coverage files (.gcno):"
         find . -name "*.gcno" | head -10
-        
+
         # Find all .gcda files and copy them to a central location
         mkdir -p coverage-data
         find . -name "*.gcda" -exec cp --parents {} coverage-data/ \;
         find . -name "*.gcno" -exec cp --parents {} coverage-data/ \;
-        
+
         # Generate intermediate coverage info
         # FPM builds in build/gfortran_debug with our profile
         echo "Looking for source files in build directory:"
         find build -name "*.f90" -o -name "*.F90" | head -5
-        
+
         gcovr --root . \
           --filter 'src/.*' \
           --filter 'app/main.f90' \
@@ -165,7 +165,7 @@ jobs:
           --gcov-use-existing-files \
           --json coverage-${{ matrix.test-group }}.json \
           --print-summary
-    
+
     - name: Upload coverage artifacts
       uses: actions/upload-artifact@v4
       with:
@@ -182,35 +182,35 @@ jobs:
       matrix:
         test-group: [cli, notebook, fpm, module]
       fail-fast: false
-    
+
     steps:
     - uses: actions/checkout@v4
-    
+
     - name: Cache FPM binary
       id: cache-fpm-int
       uses: actions/cache@v4
       with:
         path: /usr/local/bin/fpm
         key: ${{ runner.os }}-fpm-0.12.0
-    
+
     - name: Setup FPM
       if: steps.cache-fpm-int.outputs.cache-hit != 'true'
       run: |
         wget https://github.com/fortran-lang/fpm/releases/download/v0.12.0/fpm-0.12.0-linux-x86_64-gcc-12
         chmod +x fpm-0.12.0-linux-x86_64-gcc-12
         sudo mv fpm-0.12.0-linux-x86_64-gcc-12 /usr/local/bin/fpm
-    
+
     - name: Cache apt packages
       uses: awalsh128/cache-apt-pkgs-action@v1
       with:
         packages: imagemagick gcovr
         version: 1.0
-    
+
     - name: Setup registry
       run: |
         mkdir -p $HOME/.config/fortran
         cp registry.toml $HOME/.config/fortran/
-    
+
     - name: Cache FPM dependencies
       uses: actions/cache@v4
       with:
@@ -220,7 +220,7 @@ jobs:
         key: ${{ runner.os }}-fpm-deps-${{ hashFiles('fpm.toml') }}
         restore-keys: |
           ${{ runner.os }}-fpm-deps-
-    
+
     - name: Restore build cache
       uses: actions/cache@v4
       id: cache-build
@@ -229,24 +229,24 @@ jobs:
         key: ${{ runner.os }}-build-coverage-${{ github.sha }}
         restore-keys: |
           ${{ runner.os }}-build-coverage-
-    
+
     - name: Build all tests with coverage
       if: steps.cache-build.outputs.cache-hit != 'true'
       run: |
         # Build all tests with coverage flags
         fpm build --tests --profile debug --flag '-fprofile-arcs -ftest-coverage -g'
-        
+
         # Debug: Show build directory structure
         echo "Build directory structure:"
         find build -type f -name "*.gcno" | head -10
-    
+
     - name: Ensure main app is built
       run: |
         # Always build the main app to ensure it exists
         fpm build --profile debug --flag '-fprofile-arcs -ftest-coverage -g'
-        echo "Checking for fortran executable:"
-        find build -name fortran -type f -executable | grep -v test || echo "No fortran executable found!"
-    
+        echo "Checking for fortrun executable:"
+        find build -name fortrun -type f -executable | grep -v test || echo "No fortrun executable found!"
+
     - name: Run CLI Tests
       if: matrix.test-group == 'cli'
       run: |
@@ -256,19 +256,19 @@ jobs:
         fpm test test_cli_json_options --profile debug --flag '-fprofile-arcs -ftest-coverage'
         # Test CLI with various flags
         echo "x = 1" > test_cli.f
-        FORTRAN_EXE=$(find build -name fortran -type f -executable | grep -v test | head -1)
+        FORTRAN_EXE=$(find build -name fortrun -type f -executable | grep -v test | head -1)
         if [ -z "$FORTRAN_EXE" ]; then
-          echo "ERROR: Could not find fortran executable"
+          echo "ERROR: Could not find fortrun executable"
           echo "Contents of build directory:"
           find build -type f -name "*fortran*" | head -20
           exit 1
         fi
-        echo "Found fortran executable: $FORTRAN_EXE"
+        echo "Found fortrun executable: $FORTRAN_EXE"
         $FORTRAN_EXE test_cli.f -v || true
         $FORTRAN_EXE test_cli.f --json || true
         $FORTRAN_EXE test_cli.f --test || true
         rm -f test_cli.f
-    
+
     - name: Run Notebook Tests
       if: matrix.test-group == 'notebook'
       run: |
@@ -276,21 +276,21 @@ jobs:
         fpm test test_notebook_executor --profile debug --flag '-fprofile-arcs -ftest-coverage'
         fpm test test_notebook_system --profile debug --flag '-fprofile-arcs -ftest-coverage'
         fpm test test_notebook_integration --profile debug --flag '-fprofile-arcs -ftest-coverage'
-    
+
     - name: Run FPM Tests
       if: matrix.test-group == 'fpm'
       run: |
         fpm test test_fpm_generator --profile debug --flag '-fprofile-arcs -ftest-coverage'
         fpm test test_fpm_module_cache --profile debug --flag '-fprofile-arcs -ftest-coverage'
         fpm test test_fpm_version_generation --profile debug --flag '-fprofile-arcs -ftest-coverage'
-    
+
     - name: Run Module Tests
       if: matrix.test-group == 'module'
       run: |
         fpm test test_module_scanner --profile debug --flag '-fprofile-arcs -ftest-coverage'
         fpm test test_module_scanner_extended --profile debug --flag '-fprofile-arcs -ftest-coverage'
         fpm test test_module_scanner_coverage --profile debug --flag '-fprofile-arcs -ftest-coverage'
-    
+
     - name: Generate coverage data
       run: |
         # Debug: Show where coverage files are located
@@ -298,11 +298,11 @@ jobs:
         find . -name "*.gcda" | head -10
         echo "Coverage files (.gcno):"
         find . -name "*.gcno" | head -10
-        
+
         mkdir -p coverage-data
         find . -name "*.gcda" -exec cp --parents {} coverage-data/ \;
         find . -name "*.gcno" -exec cp --parents {} coverage-data/ \;
-        
+
         gcovr --root . \
           --filter 'src/.*' \
           --filter 'app/main.f90' \
@@ -312,7 +312,7 @@ jobs:
           --exclude 'draft/.*' \
           --json coverage-${{ matrix.test-group }}.json \
           --print-summary || echo "gcovr failed with exit code: $?"
-    
+
     - name: Upload coverage artifacts
       uses: actions/upload-artifact@v4
       with:
@@ -329,35 +329,35 @@ jobs:
       matrix:
         test-group: [frontend, integration]
       fail-fast: false
-    
+
     steps:
     - uses: actions/checkout@v4
-    
+
     - name: Cache FPM binary
       id: cache-fpm-heavy
       uses: actions/cache@v4
       with:
         path: /usr/local/bin/fpm
         key: ${{ runner.os }}-fpm-0.12.0
-    
+
     - name: Setup FPM
       if: steps.cache-fpm-heavy.outputs.cache-hit != 'true'
       run: |
         wget https://github.com/fortran-lang/fpm/releases/download/v0.12.0/fpm-0.12.0-linux-x86_64-gcc-12
         chmod +x fpm-0.12.0-linux-x86_64-gcc-12
         sudo mv fpm-0.12.0-linux-x86_64-gcc-12 /usr/local/bin/fpm
-    
+
     - name: Cache apt packages
       uses: awalsh128/cache-apt-pkgs-action@v1
       with:
         packages: imagemagick gcovr
         version: 1.0
-    
+
     - name: Setup registry
       run: |
         mkdir -p $HOME/.config/fortran
         cp registry.toml $HOME/.config/fortran/
-    
+
     - name: Cache FPM dependencies
       uses: actions/cache@v4
       with:
@@ -367,7 +367,7 @@ jobs:
         key: ${{ runner.os }}-fpm-deps-${{ hashFiles('fpm.toml') }}
         restore-keys: |
           ${{ runner.os }}-fpm-deps-
-    
+
     - name: Restore build cache
       uses: actions/cache@v4
       id: cache-build
@@ -376,24 +376,24 @@ jobs:
         key: ${{ runner.os }}-build-coverage-${{ github.sha }}
         restore-keys: |
           ${{ runner.os }}-build-coverage-
-    
+
     - name: Build all tests with coverage
       if: steps.cache-build.outputs.cache-hit != 'true'
       run: |
         # Build all tests with coverage flags
         fpm build --tests --profile debug --flag '-fprofile-arcs -ftest-coverage -g'
-        
+
         # Debug: Show build directory structure
         echo "Build directory structure:"
         find build -type f -name "*.gcno" | head -10
-    
+
     - name: Ensure main app is built
       run: |
         # Always build the main app to ensure it exists
         fpm build --profile debug --flag '-fprofile-arcs -ftest-coverage -g'
-        echo "Checking for fortran executable:"
-        find build -name fortran -type f -executable | grep -v test || echo "No fortran executable found!"
-    
+        echo "Checking for fortrun executable:"
+        find build -name fortrun -type f -executable | grep -v test || echo "No fortrun executable found!"
+
     - name: Run Frontend Tests
       if: matrix.test-group == 'frontend'
       run: |
@@ -402,7 +402,7 @@ jobs:
         fpm test "test_frontend_*" --profile debug --flag '-fprofile-arcs -ftest-coverage'
         # Run all parser tests (including test_parser_expressions_comprehensive)
         fpm test "test_*parser*" --profile debug --flag '-fprofile-arcs -ftest-coverage'
-    
+
     - name: Run Integration Tests
       if: matrix.test-group == 'integration'
       run: |
@@ -411,7 +411,7 @@ jobs:
         fpm test test_runner_integration_coverage --profile debug --flag '-fprofile-arcs -ftest-coverage'
         fpm test test_runner_comprehensive --profile debug --flag '-fprofile-arcs -ftest-coverage'
         fpm test test_examples --profile debug --flag '-fprofile-arcs -ftest-coverage'
-    
+
     - name: Generate coverage data
       run: |
         # Debug: Show where coverage files are located
@@ -419,11 +419,11 @@ jobs:
         find . -name "*.gcda" | head -10
         echo "Coverage files (.gcno):"
         find . -name "*.gcno" | head -10
-        
+
         mkdir -p coverage-data
         find . -name "*.gcda" -exec cp --parents {} coverage-data/ \;
         find . -name "*.gcno" -exec cp --parents {} coverage-data/ \;
-        
+
         gcovr --root . \
           --filter 'src/.*' \
           --filter 'app/main.f90' \
@@ -433,7 +433,7 @@ jobs:
           --exclude 'draft/.*' \
           --json coverage-${{ matrix.test-group }}.json \
           --print-summary || echo "gcovr failed with exit code: $?"
-    
+
     - name: Upload coverage artifacts
       uses: actions/upload-artifact@v4
       with:
@@ -448,21 +448,21 @@ jobs:
     needs: [unit-tests, integration-tests, heavy-tests]
     runs-on: ubuntu-latest
     if: always()
-    
+
     steps:
     - uses: actions/checkout@v4
-    
+
     - name: Install gcovr
       run: |
         sudo apt-get update
         sudo apt-get install -y gcovr
-    
+
     - name: Download all coverage artifacts
       uses: actions/download-artifact@v4
       with:
         pattern: coverage-*
         merge-multiple: true
-    
+
     - name: Restore coverage data structure
       run: |
         # Debug: List downloaded artifacts
@@ -470,7 +470,7 @@ jobs:
         find . -name "*.json" -type f | head -20
         find . -name "*.gcda" -type f | head -20
         find . -name "*.gcno" -type f | head -20
-        
+
         # Restore the original directory structure for .gcda and .gcno files
         # The coverage-data directory contains files with their full paths preserved
         if [ -d "coverage-data" ]; then
@@ -486,17 +486,17 @@ jobs:
           done
           cd ..
         fi
-        
+
         # Debug: Verify files were restored
         echo "Restored coverage files:"
         find . -name "*.gcda" -type f | head -10
-    
+
     - name: Merge coverage reports
       run: |
         # List all JSON files for debugging
         echo "Found coverage JSON files:"
         ls -la coverage-*.json || echo "No JSON files found"
-        
+
         # First, generate a fresh coverage report from the restored .gcda files
         # This ensures gcovr can find the source files properly
         echo "Generating coverage from restored .gcda files..."
@@ -510,7 +510,7 @@ jobs:
           --gcov-use-existing-files \
           --json coverage-merged-gcda.json \
           --print-summary || echo "Direct .gcda coverage generation completed"
-        
+
         # Now merge all JSON coverage reports including the one from .gcda files
         echo "Merging all coverage reports..."
         gcovr --add-tracefile coverage-*.json \
@@ -524,7 +524,7 @@ jobs:
           --xml -o coverage.xml \
           --html-details coverage-report.html \
           --print-summary
-    
+
     - name: Upload coverage to Codecov
       uses: codecov/codecov-action@v4
       with:
@@ -533,22 +533,22 @@ jobs:
         flags: unittests
         name: codecov-parallel
         fail_ci_if_error: true
-    
+
     - name: Upload HTML coverage report
       uses: actions/upload-artifact@v4
       with:
         name: coverage-html-report
         path: coverage-report*
         retention-days: 30
-    
+
     - name: Check coverage threshold
       run: |
         # Extract coverage percentage from XML
         coverage=$(grep -oP 'line-rate="\K[^"]+' coverage.xml | head -1)
         coverage_percent=$(echo "$coverage * 100" | bc -l | cut -d. -f1)
-        
+
         echo "Total coverage: ${coverage_percent}%"
-        
+
         # Fail if coverage drops below threshold
         if [ "$coverage_percent" -lt "45" ]; then
           echo "Coverage ${coverage_percent}% is below threshold of 45%"
@@ -562,10 +562,10 @@ jobs:
       matrix:
         test-group: [core, utilities]
       fail-fast: false
-    
+
     steps:
     - uses: actions/checkout@v4
-    
+
     - name: Setup MinGW
       uses: msys2/setup-msys2@v2
       with:
@@ -577,18 +577,18 @@ jobs:
           mingw-w64-x86_64-gcc
           git
       # Note: msys2/setup-msys2 has its own caching mechanism
-    
+
     - name: Add MinGW to PATH
       run: echo C:\msys64\mingw64\bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       shell: pwsh
-    
+
     - name: Cache FPM binary (Windows)
       id: cache-fpm-win
       uses: actions/cache@v4
       with:
         path: C:\msys64\mingw64\bin\fpm.exe
         key: ${{ runner.os }}-fpm-0.12.0
-    
+
     - name: Install FPM
       if: steps.cache-fpm-win.outputs.cache-hit != 'true'
       shell: pwsh
@@ -597,14 +597,14 @@ jobs:
         Invoke-WebRequest -Uri "https://github.com/fortran-lang/fpm/releases/download/v0.12.0/fpm-0.12.0-windows-x86_64-gcc-12.exe" -OutFile "fpm.exe"
         Move-Item -Path "fpm.exe" -Destination "C:\msys64\mingw64\bin\fpm.exe"
         & "C:\msys64\mingw64\bin\fpm.exe" --version
-    
+
     - name: Setup registry (Windows)
       shell: pwsh
       run: |
         $configDir = Join-Path $env:LOCALAPPDATA "fortran\config"
         New-Item -ItemType Directory -Force -Path $configDir | Out-Null
         Copy-Item "registry.toml" -Destination $configDir
-    
+
     - name: Cache FPM dependencies (Windows)
       uses: actions/cache@v4
       with:
@@ -614,7 +614,7 @@ jobs:
         key: ${{ runner.os }}-fpm-deps-${{ hashFiles('fpm.toml') }}
         restore-keys: |
           ${{ runner.os }}-fpm-deps-
-    
+
     - name: Restore build cache
       uses: actions/cache@v4
       id: cache-build-win
@@ -623,14 +623,14 @@ jobs:
         key: ${{ runner.os }}-build-${{ github.sha }}
         restore-keys: |
           ${{ runner.os }}-build-
-    
+
     - name: Build all tests
       if: steps.cache-build-win.outputs.cache-hit != 'true'
       run: |
         echo "Building project and all tests..."
         fpm build --tests
       shell: cmd
-    
+
     - name: Run Core Tests
       if: matrix.test-group == 'core'
       run: |
@@ -638,7 +638,7 @@ jobs:
         fpm test test_parser_edge_cases
         fpm test test_semantic_simple
       shell: cmd
-    
+
     - name: Run Utilities Tests
       if: matrix.test-group == 'utilities'
       run: |
@@ -654,10 +654,10 @@ jobs:
       matrix:
         test-group: [core, utilities]
       fail-fast: false
-    
+
     steps:
     - uses: actions/checkout@v4
-    
+
     - name: Setup Micromamba
       uses: mamba-org/setup-micromamba@v2
       with:
@@ -670,7 +670,7 @@ jobs:
         init-shell: bash
         cache-environment: true
         channels: conda-forge
-    
+
     - name: Check versions
       shell: bash -el {0}
       run: |
@@ -682,13 +682,13 @@ jobs:
         gcc --version || true
         # Check if gcc-15 is available
         gcc-15 --version || echo "gcc-15 not found, will try to find appropriate gcc"
-    
+
     - name: Setup registry
       shell: bash -el {0}
       run: |
         mkdir -p $HOME/.config/fortran
         cp registry.toml $HOME/.config/fortran/
-    
+
     - name: Cache FPM dependencies
       uses: actions/cache@v4
       with:
@@ -698,7 +698,7 @@ jobs:
         key: ${{ runner.os }}-fpm-deps-${{ hashFiles('fpm.toml') }}
         restore-keys: |
           ${{ runner.os }}-fpm-deps-
-    
+
     - name: Restore build cache
       uses: actions/cache@v4
       id: cache-build-mac
@@ -707,13 +707,13 @@ jobs:
         key: ${{ runner.os }}-build-${{ github.sha }}
         restore-keys: |
           ${{ runner.os }}-build-
-    
+
     - name: Build all tests
       if: steps.cache-build-mac.outputs.cache-hit != 'true'
       shell: bash -el {0}
       run: |
         echo "Building project and all tests..."
-        
+
         # Workaround for FPM bug: https://github.com/fortran-lang/fpm/issues/1159
         # Find the appropriate gcc version
         if command -v gcc-15 &> /dev/null; then
@@ -729,10 +729,10 @@ jobs:
             export FPM_CC=$GCC_PATH
           fi
         fi
-        
+
         echo "Using FPM_CC=$FPM_CC"
         fpm build --tests
-    
+
     - name: Run Core Tests
       if: matrix.test-group == 'core'
       shell: bash -el {0}
@@ -750,11 +750,11 @@ jobs:
             export FPM_CC=$GCC_PATH
           fi
         fi
-        
+
         fpm test test_lexer_direct
         fpm test test_parser_edge_cases
         fpm test test_semantic_simple
-    
+
     - name: Run Utilities Tests
       if: matrix.test-group == 'utilities'
       shell: bash -el {0}
@@ -772,7 +772,7 @@ jobs:
             export FPM_CC=$GCC_PATH
           fi
         fi
-        
+
         fpm test test_logger_utils
         fpm test test_string_utils
         fpm test test_system_utils_coverage
