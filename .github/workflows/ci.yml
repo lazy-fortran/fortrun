@@ -23,18 +23,18 @@ jobs:
         micromamba-version: 'latest'
         environment-name: ci-env
         create-args: >-
+          -c conda-forge
           python=3.11
           fpm
           gfortran
         init-shell: bash
         cache-environment: true
-        channels: conda-forge
 
     - name: Setup Fortran (Ubuntu/Windows)
       if: matrix.os != 'macos-latest'
       uses: fortran-lang/setup-fortran@v1
       with:
-        compiler: gfortran
+        compiler: gcc
 
     - name: Setup FPM (Ubuntu/Windows)
       if: matrix.os != 'macos-latest'
