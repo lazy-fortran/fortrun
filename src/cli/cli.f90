@@ -9,8 +9,7 @@ contains
                              custom_config_dir, parallel_jobs, no_wait, notebook_mode, &
                                notebook_output, standardize_only, custom_flags, &
       clear_cache, cache_info, debug_tokens, debug_ast, debug_semantic, debug_standardize, debug_codegen, &
-          from_tokens, from_ast, from_semantic, show_version, compile_mode, output_file, enable_ad, &
-                               emit_hlfir, emit_fir, emit_llvm, emit_f90)
+                               from_tokens, from_ast, from_semantic, show_version)
         character(len=*), intent(out) :: filename
         logical, intent(out) :: show_help
         integer, intent(out) :: verbose_level
@@ -33,17 +32,10 @@ contains
         logical, intent(out) :: from_ast
         logical, intent(out) :: from_semantic
         logical, intent(out), optional :: show_version
-        logical, intent(out), optional :: compile_mode
-        character(len=*), intent(out), optional :: output_file
-        logical, intent(out), optional :: enable_ad
-        logical, intent(out), optional :: emit_hlfir
-        logical, intent(out), optional :: emit_fir
-        logical, intent(out), optional :: emit_llvm
-        logical, intent(out), optional :: emit_f90
 
         integer :: nargs, i, iostat
         character(len=256) :: arg
-    logical :: filename_found, expecting_cache_dir, expecting_config_dir, expecting_jobs, expecting_output, expecting_flags
+        logical :: filename_found, expecting_cache_dir, expecting_config_dir, expecting_jobs, expecting_output, expecting_flags
 
         filename = ''
         show_help = .false.
@@ -70,27 +62,6 @@ contains
         end if
         if (present(show_version)) then
             show_version = .false.
-        end if
-        if (present(compile_mode)) then
-            compile_mode = .false.
-        end if
-        if (present(output_file)) then
-            output_file = ''
-        end if
-        if (present(enable_ad)) then
-            enable_ad = .false.
-        end if
-        if (present(emit_hlfir)) then
-            emit_hlfir = .false.
-        end if
-        if (present(emit_fir)) then
-            emit_fir = .false.
-        end if
-        if (present(emit_llvm)) then
-            emit_llvm = .false.
-        end if
-        if (present(emit_f90)) then
-            emit_f90 = .false.
         end if
         filename_found = .false.
         expecting_cache_dir = .false.
@@ -120,8 +91,6 @@ contains
             else if (expecting_output) then
                 if (notebook_mode) then
                     notebook_output = trim(arg)
-                else if (present(output_file)) then
-                    output_file = trim(arg)
                 else
                     notebook_output = trim(arg)  ! fallback
                 end if
@@ -134,7 +103,7 @@ contains
             else if (expecting_jobs) then
                 read (arg, *, iostat=iostat) parallel_jobs
                 if (iostat /= 0 .or. parallel_jobs < 1) then
-               print '(a)', 'Error: Invalid number of jobs. Must be a positive integer.'
+                    print '(a)', 'Error: Invalid number of jobs. Must be a positive integer.'
                     stop 1
                 end if
                 expecting_jobs = .false.
@@ -188,9 +157,6 @@ contains
             else if (arg == '--emit-f90') then
                 ! --emit-f90 is a synonym for --standardize
                 standardize_only = .true.
-                if (present(emit_f90)) then
-                    emit_f90 = .true.
-                end if
             else if (arg == '--clear-cache') then
                 clear_cache = .true.
             else if (arg == '--cache-info') then
@@ -211,26 +177,7 @@ contains
                 from_ast = .true.
             else if (arg == '--from-semantic') then
                 from_semantic = .true.
-            else if (arg == '--compile') then
-                if (present(compile_mode)) then
-                    compile_mode = .true.
-                end if
-            else if (arg == '--emit-hlfir') then
-                if (present(emit_hlfir)) then
-                    emit_hlfir = .true.
-                end if
-            else if (arg == '--emit-fir') then
-                if (present(emit_fir)) then
-                    emit_fir = .true.
-                end if
-            else if (arg == '--emit-llvm') then
-                if (present(emit_llvm)) then
-                    emit_llvm = .true.
-                end if
-            else if (arg == '--enable-ad') then
-                if (present(enable_ad)) then
-                    enable_ad = .true.
-                end if
+            ! MLIR compilation modes moved to fortc package
             else if (arg == '-o' .or. arg == '--output') then
                 expecting_output = .true.
             else if (arg == '--flag') then
@@ -308,7 +255,7 @@ contains
                                                 parallel_jobs, no_wait, notebook_mode, &
                                                 notebook_output, standardize_only, &
                                                 clear_cache, cache_info, debug_tokens, &
-                          debug_ast, debug_semantic, debug_standardize, debug_codegen, &
+                                                debug_ast, debug_semantic, debug_standardize, debug_codegen, &
                                                 from_tokens, from_ast, from_semantic, &
                                                 has_stdin, nargs_override)
         character(len=*), intent(out) :: filename

@@ -2,8 +2,6 @@ program main
     use cli, only: parse_arguments
     use runner, only: run_fortran_file
     use frontend_integration, only: compile_with_frontend, compile_with_frontend_debug, is_simple_fortran_file
-    use frontend, only: compile_source, compile_from_tokens_json, compile_from_ast_json, compile_from_semantic_json, &
-                        compilation_options_t
     use cache, only: clear_cache, get_cache_info
     use debug_state, only: set_debug_flags
     use logger, only: set_verbose_level
@@ -16,11 +14,9 @@ program main
     implicit none
 
   character(len=256) :: filename, custom_cache_dir, custom_config_dir, notebook_output, custom_flags
-    character(len=256) :: compile_output_file
   logical :: show_help, no_wait, notebook_mode, standardize_only, clear_cache_flag, cache_info_flag
     logical :: debug_tokens, debug_ast, debug_semantic, debug_standardize, debug_codegen
-  logical :: from_tokens, from_ast, from_semantic, show_version, compile_mode, enable_ad
-    logical :: emit_hlfir, emit_fir, emit_llvm, emit_f90
+    logical :: from_tokens, from_ast, from_semantic, show_version
     integer :: exit_code, verbose_level, parallel_jobs
     ! type(notebook_t) :: notebook
     ! type(execution_result_t) :: results
@@ -39,8 +35,7 @@ program main
                       parallel_jobs, no_wait, notebook_mode, notebook_output, standardize_only, custom_flags, &
            clear_cache_flag, cache_info_flag, debug_tokens, debug_ast, debug_semantic, &
                          debug_standardize, debug_codegen, &
-  from_tokens, from_ast, from_semantic, show_version, compile_mode, compile_output_file, enable_ad, &
-                         emit_hlfir, emit_fir, emit_llvm, emit_f90)
+                         from_tokens, from_ast, from_semantic, show_version)
 
     ! Initialize logging based on verbose level
     call set_verbose_level(verbose_level)
@@ -70,27 +65,19 @@ program main
         stop 0
     end if
 
-    ! Handle MLIR emission flags
-    if (emit_hlfir .or. emit_fir .or. emit_llvm .or. emit_f90) then
-        call handle_emission_mode(filename, emit_hlfir, emit_fir, emit_llvm, emit_f90, &
-                                  compile_output_file, enable_ad)
-        stop 0
-    end if
+    ! MLIR emission and compilation now handled by fortc package
 
     if (from_tokens .or. from_ast .or. from_semantic) then
-        call handle_json_input(filename, from_tokens, from_ast, from_semantic, &
-              debug_tokens, debug_ast, debug_semantic, debug_standardize, debug_codegen)
-        stop 0
+        print '(a)', 'ERROR: JSON input functionality moved to fortfront package'
+        print '(a)', 'Use fortfront directly for JSON input processing'
+        stop 1
     end if
 
-    if (compile_mode) then
-      call handle_compile_mode(filename, compile_output_file, debug_tokens, debug_ast, &
-                            debug_semantic, debug_standardize, debug_codegen, enable_ad)
-        stop 0
-    end if
+    ! Compilation mode now handled by fortc package
 
     if (notebook_mode) then
-        print '(a)', 'ERROR: Notebook mode temporarily disabled due to build issues'
+        print '(a)', 'ERROR: Notebook mode moved to fortbook package'
+        print '(a)', 'Install fortbook: https://github.com/lazy-fortran/fortbook'
         stop 1
     else
         ! Normal execution mode
@@ -115,7 +102,7 @@ contains
         print '(a)', 'Arguments:'
         print '(a)', '  <file>        Path to Fortran source file'
         print '(a)', '                .f90/.F90 = Standard Fortran (no preprocessing)'
-print '(a)', '                .f/.F     = Lowercase Fortran (frontend with type inference)'
+        print '(a)', '                .f/.F     = Lowercase Fortran (frontend with type inference)'
         print '(a)', ''
         print '(a)', 'Options:'
         print '(a)', '  -h, --help        Show this help message'
@@ -125,12 +112,12 @@ print '(a)', '                .f/.F     = Lowercase Fortran (frontend with type 
         print '(a)', '  --cache-dir DIR   Use custom cache directory'
         print '(a)', '  --config-dir DIR  Use custom config directory'
         print '(a)', '  --flag FLAGS      Pass custom flags to FPM compiler'
-print '(a)', '                    (.f90: user flags only, .f: opinionated + user flags)'
+        print '(a)', '                    (.f90: user flags only, .f: opinionated + user flags)'
         print '(a)', '  --no-wait         Fail immediately if cache is locked'
-    print '(a)', '  --standardize     Output standardized content to STDOUT (.f files → F90)'
+        print '(a)', '  --standardize     Output standardized (.f files to F90) to STDOUT'
         print '(a)', '  --emit-f90        Synonym for --standardize'
         print '(a)', '  --emit-hlfir      Emit HLFIR (High-Level Fortran IR) to STDOUT'
-  print '(a)', '  --emit-fir        Emit FIR (Fortran IR, lowered from HLFIR) to STDOUT'
+        print '(a)', '  --emit-fir        Emit FIR (Fortran IR, lowered from HLFIR) to STDOUT'
         print '(a)', '  --emit-llvm       Emit LLVM IR (lowered from FIR) to STDOUT'
         print '(a)', '  --compile         Compile to object code via full MLIR pipeline'
         print '(a)', '  --enable-ad       Enable automatic differentiation with Enzyme'
@@ -146,8 +133,8 @@ print '(a)', '                    (.f90: user flags only, .f: opinionated + user
         print '(a)', ''
         print '(a)', 'JSON Pipeline Input:'
         print '(a)', '  --from-tokens     Read tokens from JSON file (skip lexing)'
-      print '(a)', '  --from-ast        Read AST from JSON file (skip lexing + parsing)'
-   print '(a)', '  --from-semantic   Read semantic AST from JSON file (skip to codegen)'
+        print '(a)', '  --from-ast        Read AST from JSON file (skip lexing + parsing)'
+        print '(a)', '  --from-semantic   Read semantic AST from JSON file (skip to codegen)'
         print '(a)', ''
         print '(a)', 'Debug Output (JSON):'
         print '(a)', '  --debug-tokens    Output tokens as JSON'
@@ -156,7 +143,7 @@ print '(a)', '                    (.f90: user flags only, .f: opinionated + user
         print '(a)', '  --debug-codegen   Output generated code as JSON'
         print '(a)', ''
         print '(a)', 'Environment:'
-   print '(a)', '  OMP_NUM_THREADS   Number of parallel build threads (FPM uses OpenMP)'
+        print '(a)', '  OMP_NUM_THREADS   Number of parallel build threads (FPM uses OpenMP)'
     end subroutine print_help
 
     subroutine handle_standardize_only(input_file)
@@ -185,8 +172,8 @@ print '(a)', '                    (.f90: user flags only, .f: opinionated + user
             ! For standard Fortran files, just copy them as-is
             block
                 use system_utils, only: escape_shell_arg
-         call execute_command_line('cp "'//trim(escape_shell_arg(input_file))//'" "'// &
-                                 trim(escape_shell_arg(temp_output))//'"', exitstat=ios)
+                call execute_command_line('cp "'//trim(escape_shell_arg(input_file))// &
+                                          '" "'//trim(escape_shell_arg(temp_output))//'"', exitstat=ios)
             end block
             if (ios /= 0) then
                 error_msg = 'Failed to copy file'
@@ -222,133 +209,11 @@ print '(a)', '                    (.f90: user flags only, .f: opinionated + user
 
     end subroutine handle_standardize_only
 
-    subroutine handle_compile_mode(input_file, output_file, debug_tokens, debug_ast, &
-                            debug_semantic, debug_standardize, debug_codegen, enable_ad)
-        character(len=*), intent(in) :: input_file
-        character(len=*), intent(in) :: output_file
-        logical, intent(in) :: debug_tokens, debug_ast, debug_semantic, debug_standardize, debug_codegen, enable_ad
+    ! Compilation functionality moved to fortc package
 
-        type(compilation_options_t) :: options
-        character(len=256) :: error_msg
-        character(len=:), allocatable :: default_output
+    ! MLIR emission functionality moved to fortc package
 
-        ! Set up compilation options
-        options%compile_mode = .true.
-        options%enable_ad = enable_ad
-        options%debug_tokens = debug_tokens
-        options%debug_ast = debug_ast
-        options%debug_semantic = debug_semantic
-        options%debug_standardize = debug_standardize
-        options%debug_codegen = debug_codegen
-
-        ! Determine output file
-        if (output_file /= '') then
-            options%output_file = output_file
-        else
-            ! Default to input file with .o extension
-            default_output = input_file
-            if (index(default_output, '.f90') > 0) then
-              default_output = default_output(1:index(default_output, '.f90') - 1)//'.o'
-            else if (index(default_output, '.f') > 0) then
-                default_output = default_output(1:index(default_output, '.f') - 1)//'.o'
-            else
-                default_output = default_output//'.o'
-            end if
-            options%output_file = default_output
-        end if
-
-        ! Compile the source file
-        call compile_source(input_file, options, error_msg)
-
-        if (len_trim(error_msg) > 0) then
-            write (*, '(a,a)') 'Error: ', trim(error_msg)
-            stop 1
-        end if
-    end subroutine handle_compile_mode
-
-subroutine handle_emission_mode(input_file, emit_hlfir, emit_fir, emit_llvm, emit_f90, &
-                                    output_file, enable_ad)
-        character(len=*), intent(in) :: input_file
-        logical, intent(in) :: emit_hlfir, emit_fir, emit_llvm, emit_f90
-        character(len=*), intent(in) :: output_file
-        logical, intent(in) :: enable_ad
-
-        type(compilation_options_t) :: options
-        character(len=256) :: error_msg
-
-        if (emit_f90) then
-            ! This is handled by standardize_only flag
-            call handle_standardize_only(input_file)
-            return
-        end if
-
-        ! Set up compilation options for emission
-        options%compile_mode = .false.
-        options%enable_ad = enable_ad
-        options%emit_hlfir = emit_hlfir
-        options%emit_fir = emit_fir
-        options%emit_llvm = emit_llvm
-
-        if (len_trim(output_file) > 0) then
-            options%output_file = trim(output_file)
-        else
-            options%output_file = ""
-        end if
-
-        ! Use frontend's compile_source
-        call compile_source(input_file, options, error_msg)
-
-        if (len_trim(error_msg) > 0) then
-            write (*, '(a,a)') 'Error: ', trim(error_msg)
-            stop 1
-        end if
-    end subroutine handle_emission_mode
-
-    subroutine handle_json_input(json_file, from_tokens, from_ast, from_semantic, &
-              debug_tokens, debug_ast, debug_semantic, debug_standardize, debug_codegen)
-        character(len=*), intent(in) :: json_file
-        logical, intent(in) :: from_tokens, from_ast, from_semantic
-        logical, intent(in) :: debug_tokens, debug_ast, debug_semantic, debug_standardize, debug_codegen
-
-        type(compilation_options_t) :: options
-        character(len=256) :: error_msg
-        character(len=256) :: output_file
-
-        ! Set up compilation options
-        options%debug_tokens = debug_tokens
-        options%debug_ast = debug_ast
-        options%debug_semantic = debug_semantic
-        options%debug_standardize = debug_standardize
-        options%debug_codegen = debug_codegen
-
-        ! Generate output filename based on input JSON
-        output_file = json_file
-        if (index(output_file, '.') > 0) then
-            output_file = output_file(1:index(output_file, '.', back=.true.) - 1)
-        end if
-        output_file = trim(output_file)//'.f90'
-        allocate (character(len=len_trim(output_file)) :: options%output_file)
-        options%output_file = output_file
-
-        ! Call appropriate compilation function
-        if (from_tokens) then
-            call compile_from_tokens_json(json_file, options, error_msg)
-        else if (from_ast) then
-            call compile_from_ast_json(json_file, options, error_msg)
-        else if (from_semantic) then
-            call compile_from_semantic_json(json_file, options, error_msg)
-        else
-            error_msg = "No JSON input type specified"
-        end if
-
-        if (len_trim(error_msg) > 0) then
-            write (*, '(a,a)') 'Error: ', trim(error_msg)
-            stop 1
-        end if
-
-        print '(a,a)', 'Generated Fortran code written to: ', trim(output_file)
-
-    end subroutine handle_json_input
+    ! JSON input functionality moved to fortfront package
 
     subroutine handle_clear_cache(custom_cache_dir, filename, verbose_level)
         character(len=*), intent(in) :: custom_cache_dir
@@ -373,7 +238,7 @@ subroutine handle_emission_mode(input_file, emit_hlfir, emit_fir, emit_llvm, emi
                 if (verbose_level > 0) then
                     print '(a)', 'Running file with cleared cache...'
                 end if
-           call run_fortran_file(filename, exit_code, verbose_level, custom_cache_dir, &
+                call run_fortran_file(filename, exit_code, verbose_level, custom_cache_dir, &
                                       '', 0, .false., '')
                 if (exit_code /= 0) then
                     stop 1
