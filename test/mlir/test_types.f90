@@ -1,6 +1,7 @@
 program test_types
     use iso_fortran_env, only: error_unit
     use mlir_backend
+    use backend_factory
     use backend_interface
     use ast_core, only: ast_arena_t, create_ast_stack, LITERAL_INTEGER, LITERAL_REAL, LITERAL_STRING
     use ast_factory
@@ -35,13 +36,22 @@ contains
     function test_integer_types() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
         integer :: decl_idx, prog_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
 
         ! Test integer(kind=4) :: x
         arena = create_ast_stack()
@@ -69,13 +79,22 @@ contains
     function test_real_types() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
         integer :: decl_idx, prog_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
 
         ! Test real :: x
         arena = create_ast_stack()
@@ -103,13 +122,22 @@ contains
     function test_array_types() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
         integer :: decl_idx, prog_idx, dim_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
 
         ! Test real, dimension(10) :: arr
         arena = create_ast_stack()
@@ -140,13 +168,22 @@ contains
     function test_character_types() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
         integer :: decl_idx, prog_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
 
         ! Test character :: str
         arena = create_ast_stack()
@@ -174,13 +211,22 @@ contains
     function test_type_conversion() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
         integer :: int_lit, real_lit, add_idx, prog_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
 
         ! Test mixed arithmetic: 42 + 3.14 (requires type conversion)
         arena = create_ast_stack()
@@ -211,13 +257,22 @@ contains
     function test_mixed_type_expressions() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
         integer :: x_decl, y_decl, x_id, y_id, add_idx, prog_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
 
         ! Test mixed type variable arithmetic
         arena = create_ast_stack()

@@ -1,6 +1,7 @@
 program test_exit_cycle_statements
     use iso_fortran_env, only: error_unit
     use mlir_backend
+    use backend_factory
     use backend_interface
     use ast_core, only: ast_arena_t, create_ast_stack, LITERAL_INTEGER
     use ast_factory
@@ -34,13 +35,23 @@ contains
     function test_exit_statement() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
         integer :: exit_idx, prog_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
+
         error_msg = ""
 
         ! Test: exit
@@ -74,13 +85,23 @@ contains
     function test_cycle_statement() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
         integer :: cycle_idx, prog_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
+
         error_msg = ""
 
         ! Test: cycle
@@ -114,7 +135,8 @@ contains
     function test_exit_in_do_loop() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
@@ -122,6 +144,15 @@ contains
         integer :: i_id, one_id, ten_id
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
+
         error_msg = ""
 
         ! Test: do i = 1, 10
@@ -166,7 +197,8 @@ contains
     function test_cycle_in_do_while() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
@@ -174,6 +206,15 @@ contains
         integer :: i_id, ten_id, lt_op_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
+
         error_msg = ""
 
         ! Test: do while (i < 10)

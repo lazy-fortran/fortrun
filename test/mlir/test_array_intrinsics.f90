@@ -1,6 +1,7 @@
 program test_array_intrinsics
     use iso_fortran_env, only: error_unit
     use mlir_backend
+    use backend_factory
     use backend_interface
     use ast_core, only: ast_arena_t, create_ast_stack, LITERAL_INTEGER
     use ast_factory
@@ -36,13 +37,23 @@ contains
     function test_size_intrinsic() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
         integer :: arr_id, size_call_idx, assign_idx, prog_idx, n_id
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
+
         error_msg = ""
 
         ! Test: n = size(arr)
@@ -84,13 +95,23 @@ contains
     function test_shape_intrinsic() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
         integer :: arr_id, shape_call_idx, assign_idx, prog_idx, s_id
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
+
         error_msg = ""
 
         ! Test: s = shape(matrix)
@@ -132,7 +153,8 @@ contains
     function test_lbound_ubound_intrinsics() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
@@ -140,6 +162,15 @@ contains
         integer :: prog_idx, lb_id, ub_id, dim_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
+
         error_msg = ""
 
         ! Test: lb = lbound(arr, 1); ub = ubound(arr, 1)
@@ -186,13 +217,23 @@ contains
     function test_sum_intrinsic() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
         integer :: arr_id, sum_call_idx, assign_idx, prog_idx, total_id
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
+
         error_msg = ""
 
         ! Test: total = sum(arr)
@@ -235,13 +276,23 @@ contains
     function test_product_intrinsic() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
         integer :: arr_id, prod_call_idx, assign_idx, prog_idx, result_id
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
+
         error_msg = ""
 
         ! Test: result = product(arr)
@@ -284,7 +335,8 @@ contains
     function test_maxval_minval_intrinsics() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
@@ -292,6 +344,15 @@ contains
         integer :: prog_idx, max_id, min_id
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
+
         error_msg = ""
 
         ! Test: max_val = maxval(arr); min_val = minval(arr)

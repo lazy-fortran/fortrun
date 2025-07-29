@@ -10,7 +10,10 @@ module ast_factory
     public :: push_if, push_do_loop, push_do_while, push_forall, push_select_case
     public :: push_case_block, push_case_range, push_case_default, push_select_case_with_default
     public :: push_use_statement, push_include_statement, push_print_statement, &
-              push_write_statement, push_read_statement
+              push_write_statement, push_read_statement, push_read_statement_with_err, &
+              push_read_statement_with_end, push_read_statement_with_all_specifiers, &
+              push_write_statement_with_iostat, push_write_statement_with_format, &
+              push_write_statement_with_runtime_format
     public :: push_function_def, push_subroutine_def, push_interface_block, push_module
     public :: push_stop, push_return
     public :: push_cycle, push_exit
@@ -18,6 +21,7 @@ module ast_factory
     public :: push_type_constructor, push_component_access
     public :: push_complex_literal
     public :: push_allocate, push_deallocate
+    public :: push_array_section
     public :: build_ast_from_nodes
 
 contains
@@ -1036,8 +1040,8 @@ contains
     end function push_complex_literal
 
     ! Extended I/O statement functions with iostat/err/end specifiers
-    function push_write_statement_with_iostat(arena, unit_spec, arg_indices, format_spec, &
-                                            iostat_var, line, column, parent_index) result(write_index)
+ function push_write_statement_with_iostat(arena, unit_spec, arg_indices, format_spec, &
+                             iostat_var, line, column, parent_index) result(write_index)
         type(ast_arena_t), intent(inout) :: arena
         character(len=*), intent(in) :: unit_spec, format_spec
         integer, intent(in) :: arg_indices(:), iostat_var
@@ -1058,7 +1062,7 @@ contains
     end function push_write_statement_with_iostat
 
     function push_read_statement_with_err(arena, unit_spec, var_indices, format_spec, &
-                                        err_label, line, column, parent_index) result(read_index)
+                               err_label, line, column, parent_index) result(read_index)
         type(ast_arena_t), intent(inout) :: arena
         character(len=*), intent(in) :: unit_spec, format_spec
         integer, intent(in) :: var_indices(:), err_label
@@ -1079,7 +1083,7 @@ contains
     end function push_read_statement_with_err
 
     function push_read_statement_with_end(arena, unit_spec, var_indices, format_spec, &
-                                        end_label, line, column, parent_index) result(read_index)
+                               end_label, line, column, parent_index) result(read_index)
         type(ast_arena_t), intent(inout) :: arena
         character(len=*), intent(in) :: unit_spec, format_spec
         integer, intent(in) :: var_indices(:), end_label
@@ -1100,8 +1104,8 @@ contains
     end function push_read_statement_with_end
 
     function push_read_statement_with_all_specifiers(arena, unit_spec, var_indices, format_spec, &
-                                                    iostat_var, err_label, end_label, &
-                                                    line, column, parent_index) result(read_index)
+                                                     iostat_var, err_label, end_label, &
+                                          line, column, parent_index) result(read_index)
         type(ast_arena_t), intent(inout) :: arena
         character(len=*), intent(in) :: unit_spec, format_spec
         integer, intent(in) :: var_indices(:), iostat_var, err_label, end_label
@@ -1124,8 +1128,8 @@ contains
     end function push_read_statement_with_all_specifiers
 
     ! Format descriptor support functions
-    function push_write_statement_with_format(arena, unit_spec, arg_indices, format_spec, &
-                                            line, column, parent_index) result(write_index)
+ function push_write_statement_with_format(arena, unit_spec, arg_indices, format_spec, &
+                                         line, column, parent_index) result(write_index)
         type(ast_arena_t), intent(inout) :: arena
         character(len=*), intent(in) :: unit_spec, format_spec
         integer, intent(in) :: arg_indices(:)
@@ -1146,7 +1150,7 @@ contains
     end function push_write_statement_with_format
 
     function push_write_statement_with_runtime_format(arena, unit_spec, arg_indices, format_var, &
-                                                    line, column, parent_index) result(write_index)
+                                         line, column, parent_index) result(write_index)
         type(ast_arena_t), intent(inout) :: arena
         character(len=*), intent(in) :: unit_spec
         integer, intent(in) :: arg_indices(:), format_var
@@ -1177,16 +1181,16 @@ contains
         character(len=20) :: start_str, end_str
 
         ! Convert indices to strings
-        write(start_str, '(I0)') start_idx
-        write(end_str, '(I0)') end_idx
-        
+        write (start_str, '(I0)') start_idx
+        write (end_str, '(I0)') end_idx
+
         ! Create start and end index literals
-        start_literal_idx = push_literal(arena, trim(start_str), LITERAL_INTEGER, line, column)
-        end_literal_idx = push_literal(arena, trim(end_str), LITERAL_INTEGER, line, column)
-        
+ start_literal_idx = push_literal(arena, trim(start_str), LITERAL_INTEGER, line, column)
+     end_literal_idx = push_literal(arena, trim(end_str), LITERAL_INTEGER, line, column)
+
         ! Create subscript node with array section range
         section%name = array_name
-        allocate(section%arg_indices(2))
+        allocate (section%arg_indices(2))
         section%arg_indices(1) = start_literal_idx
         section%arg_indices(2) = end_literal_idx
 

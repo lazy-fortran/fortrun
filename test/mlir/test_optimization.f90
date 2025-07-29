@@ -1,6 +1,7 @@
 program test_optimization
     use iso_fortran_env, only: error_unit
     use mlir_backend
+    use backend_factory
     use backend_interface
     use ast_core, only: ast_arena_t, create_ast_stack, LITERAL_INTEGER
     use ast_factory
@@ -34,13 +35,22 @@ contains
     function test_basic_optimization() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
         integer :: decl_idx, prog_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
 
         ! Create simple program with optimization enabled
         arena = create_ast_stack()
@@ -72,13 +82,22 @@ contains
     function test_optimization_levels() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options_o0, options_o1
         character(len=:), allocatable :: output_o0, output_o1
         character(len=256) :: error_msg
         integer :: decl_idx, assign_idx, x_id, val_idx, prog_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
 
         ! Create program with redundant operations: x = 1 + 1
         arena = create_ast_stack()
@@ -93,9 +112,6 @@ contains
         ! Generate with O0 (no optimization)
         options_o0%optimize = .false.
         call backend%generate_code(arena, prog_idx, options_o0, output_o0, error_msg)
-
-        ! Reset backend for second generation
-        call backend%reset_ssa_counter()
 
         ! Generate with O1 (optimization)
         options_o1%optimize = .true.
@@ -118,13 +134,22 @@ contains
     function test_constant_folding() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
         integer :: const_expr, prog_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
 
         ! Create constant expression: 2 * 3 + 1
         arena = create_ast_stack()
@@ -159,13 +184,22 @@ contains
     function test_dead_code_elimination() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
         integer :: decl_idx, unused_expr, prog_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
 
         ! Create program with unused expression
         arena = create_ast_stack()
@@ -199,13 +233,22 @@ contains
     function test_loop_optimization() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
         integer :: start_idx, end_idx, loop_idx, prog_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
 
         ! Create simple loop
         arena = create_ast_stack()

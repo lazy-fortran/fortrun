@@ -71,7 +71,7 @@ contains
                 passed = .true.
             else
                 print *, "FAIL: Simple allocate should use fir.allocmem, not malloc"
-                print *, "  Output contains 'fir.allocmem':", index(output, "fir.allocmem") > 0
+         print *, "  Output contains 'fir.allocmem':", index(output, "fir.allocmem") > 0
                 print *, "  Output contains 'malloc':", index(output, "malloc") > 0
             end if
         else
@@ -90,6 +90,15 @@ contains
         integer :: arr_idx, dim_idx, alloc_idx, prog_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
+
         error_msg = ""
 
         ! Test that array allocate uses fir.allocmem with proper shape
@@ -114,8 +123,8 @@ contains
                 passed = .true.
             else
                 print *, "FAIL: Array allocate should use fir.allocmem with !fir.array"
-                print *, "  Output contains 'fir.allocmem':", index(output, "fir.allocmem") > 0
-                print *, "  Output contains '!fir.array':", index(output, "!fir.array") > 0
+         print *, "  Output contains 'fir.allocmem':", index(output, "fir.allocmem") > 0
+             print *, "  Output contains '!fir.array':", index(output, "!fir.array") > 0
             end if
         else
             print *, "FAIL: Error generating MLIR: ", trim(error_msg)
@@ -133,6 +142,15 @@ contains
         integer :: ptr_idx, stat_idx, alloc_idx, prog_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
+
         error_msg = ""
 
         ! Test that allocate with stat parameter generates proper error handling
@@ -155,7 +173,7 @@ contains
                 print *, "PASS: Allocate with stat uses fir.allocmem and stores status"
                 passed = .true.
             else
-                print *, "FAIL: Allocate with stat should use fir.allocmem and store status"
+            print *, "FAIL: Allocate with stat should use fir.allocmem and store status"
             end if
         else
             print *, "FAIL: Error generating MLIR: ", trim(error_msg)
@@ -173,6 +191,15 @@ contains
         integer :: ptr_idx, dealloc_idx, prog_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
+
         error_msg = ""
 
         ! Test that deallocate uses fir.freemem (not free)
@@ -195,8 +222,8 @@ contains
                 passed = .true.
             else
                 print *, "FAIL: Deallocate should use fir.freemem, not free"
-                print *, "  Output contains 'fir.freemem':", index(output, "fir.freemem") > 0
-                print *, "  Output contains 'llvm.call @free':", index(output, "llvm.call @free") > 0
+           print *, "  Output contains 'fir.freemem':", index(output, "fir.freemem") > 0
+   print *, "  Output contains 'llvm.call @free':", index(output, "llvm.call @free") > 0
             end if
         else
             print *, "FAIL: Error generating MLIR: ", trim(error_msg)
@@ -214,6 +241,15 @@ contains
         integer :: ptr_idx, stat_idx, dealloc_idx, prog_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
+
         error_msg = ""
 
         ! Test that deallocate with stat parameter generates proper error handling
@@ -236,7 +272,7 @@ contains
                 print *, "PASS: Deallocate with stat uses fir.freemem and stores status"
                 passed = .true.
             else
-                print *, "FAIL: Deallocate with stat should use fir.freemem and store status"
+           print *, "FAIL: Deallocate with stat should use fir.freemem and store status"
             end if
         else
             print *, "FAIL: Error generating MLIR: ", trim(error_msg)

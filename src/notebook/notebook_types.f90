@@ -1,7 +1,7 @@
 module notebook_types
     implicit none
     private
-    
+
     ! Cell execution result
     type, public :: cell_result_t
         logical :: success = .true.
