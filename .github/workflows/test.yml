@@ -40,8 +40,8 @@ jobs:
 
     - name: Run all tests with coverage
       run: |
-        # Clean build directory
-        rm -rf build
+        # Clean build and cache directories
+        rm -rf build ~/.local/share/fpm
         # Run all tests with coverage flags
         fpm test --profile debug --flag '-fprofile-arcs -ftest-coverage -g'
 
@@ -113,8 +113,8 @@ jobs:
       shell: msys2 {0}
       run: |
         export PATH="/mingw64/bin:$PATH"
-        # Clean build directory
-        rm -rf build
+        # Clean build and cache directories
+        rm -rf build ~/AppData/Local/fpm
         # Run all tests
         fpm test
 
@@ -138,8 +138,8 @@ jobs:
     - name: Run all tests
       shell: bash -el {0}
       run: |
-        # Clean build directory
-        rm -rf build
+        # Clean build and cache directories
+        rm -rf build ~/.local/share/fpm
         
         # Workaround for FPM bug: https://github.com/fortran-lang/fpm/issues/1159
         # Find the appropriate gcc version
