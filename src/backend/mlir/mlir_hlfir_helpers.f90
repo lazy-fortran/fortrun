@@ -30,10 +30,13 @@ contains
         character(len=:), allocatable :: mlir
 
         ! Generate hlfir.designate
-        mlir = indent_str//designate_ssa//" = hlfir.designate "//memref_ssa//"["//indices//"] : (!fir.ref<!fir.array<?x"//element_type//">>, index) -> !fir.ref<"//element_type//">"//new_line('a')
+        mlir = indent_str//designate_ssa//" = hlfir.designate "//memref_ssa//"["//indices//"] : " // &
+               "(!fir.ref<!fir.array<?x"//element_type//">>, index) -> !fir.ref<"//element_type//">"//new_line('a')
         
         ! Create HLFIR expression from the load
-        mlir = mlir//indent_str//load_ssa//" = hlfir.expr { %val = fir.load "//designate_ssa//" : !fir.ref<"//element_type//">; fir.result %val : "//element_type//" } : !hlfir.expr<"//element_type//">"//new_line('a')
+        mlir = mlir//indent_str//load_ssa//" = hlfir.expr { %val = fir.load "//designate_ssa// &
+               " : !fir.ref<"//element_type//">; fir.result %val : "//element_type//" } : " // &
+               "!hlfir.expr<"//element_type//">"//new_line('a')
     end function generate_hlfir_load_code
 
     ! Helper function to generate HLFIR string literal expressions
@@ -44,7 +47,9 @@ contains
 
         str_len = len(string_value)
         mlir = indent_str//ssa_val//" = hlfir.expr { %s = fir.string_lit """//string_value// &
-               """ : !fir.char<1,"//int_to_str(str_len)//">; fir.result %s : !fir.char<1,"//int_to_str(str_len)//"> } : !hlfir.expr<!fir.char<1,"//int_to_str(str_len)//">>"//new_line('a')
+               """ : !fir.char<1,"//trim(adjustl(int_to_str(str_len)))//">; " // &
+               "fir.result %s : !fir.char<1,"//trim(adjustl(int_to_str(str_len)))//"> } : " // &
+               "!hlfir.expr<!fir.char<1,"//trim(adjustl(int_to_str(str_len)))//">>"//new_line('a')
     end function generate_hlfir_string_literal_code
 
 end module mlir_hlfir_helpers

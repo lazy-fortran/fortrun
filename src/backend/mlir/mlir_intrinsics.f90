@@ -2,7 +2,6 @@
 ! This module contains all intrinsic function handlers for MLIR code generation using HLFIR
 module mlir_intrinsics
     use ast_core
-    use string_utils, only: int_to_str, string_to_int
     use mlir_backend_types
     use mlir_hlfir_helpers
     implicit none
@@ -122,7 +121,8 @@ contains
                        " : (!hlfir.expr<?x?xi32>) -> !hlfir.expr<?x?xi32>"//new_line('a')
             else
                 mlir = mlir//indent_str//result_ssa//" = hlfir.expr { %err = fir.undefined : !fir.array<0x0xi32>; "// &
-                       "fir.result %err : !fir.array<0x0xi32> } : !hlfir.expr<!fir.array<0x0xi32>>  // ERROR: transpose() requires 2D array"//new_line('a')
+                       "fir.result %err : !fir.array<0x0xi32> } : !hlfir.expr<!fir.array<0x0xi32>>"// &
+                       "  ! ERROR: transpose() requires 2D array"//new_line('a')
             end if
             
         case ("lbound", "ubound")
@@ -274,7 +274,8 @@ contains
                         mlir = mlir//target_arg
                         target_ssa = backend%last_ssa_value
                         mlir = mlir//indent_str//result_ssa//" = hlfir.associated "//ptr_arg//", "//target_ssa// &
-                               " : (!hlfir.expr<!fir.ptr<i32>>, !hlfir.expr<!fir.ptr<i32>>) -> !hlfir.expr<!fir.logical<4>>"//new_line('a')
+                               " : (!hlfir.expr<!fir.ptr<i32>>, !hlfir.expr<!fir.ptr<i32>>) -> " // &
+                               "!hlfir.expr<!fir.logical<4>>"//new_line('a')
                     end block
                 else
                     ! associated(ptr)
@@ -283,7 +284,8 @@ contains
                 end if
             else
                 mlir = mlir//indent_str//result_ssa//" = hlfir.expr { %false = fir.constant false : !fir.logical<4>; "// &
-                       "fir.result %false : !fir.logical<4> } : !hlfir.expr<!fir.logical<4>>  // ERROR: associated() requires pointer"//new_line('a')
+                       "fir.result %false : !fir.logical<4> } : !hlfir.expr<!fir.logical<4>>"// &
+                       "  ! ERROR: associated() requires pointer"//new_line('a')
             end if
             
         case ("null")
@@ -293,7 +295,8 @@ contains
         case default
             ! Unknown pointer intrinsic
             mlir = mlir//indent_str//result_ssa//" = hlfir.expr { %false = fir.constant false : !fir.logical<4>; "// &
-                   "fir.result %false : !fir.logical<4> } : !hlfir.expr<!fir.logical<4>>  // ERROR: Unknown pointer intrinsic: "//trim(node%name)//new_line('a')
+                   "fir.result %false : !fir.logical<4> } : !hlfir.expr<!fir.logical<4>>"// &
+                   "  ! ERROR: Unknown pointer intrinsic: "//trim(node%name)//new_line('a')
         end select
     end function generate_mlir_pointer_intrinsic
 

@@ -3,7 +3,7 @@
 module mlir_control_flow
     use ast_core
     use ast_core, only: LITERAL_INTEGER, LITERAL_REAL, LITERAL_STRING, LITERAL_COMPLEX
-    use string_utils, only: int_to_str, string_to_int
+    use string_utils, only: int_to_char
     use mlir_backend_types
     use mlir_hlfir_helpers
     implicit none
@@ -52,9 +52,9 @@ contains
         end if
 
         ! Get the actual SSA values for loop bounds and convert to index type
-        start_ssa = "%"//int_to_str(backend%ssa_counter - 2)  ! start value
-        end_ssa = "%"//int_to_str(backend%ssa_counter - 1)    ! end value
-        step_ssa = "%"//int_to_str(backend%ssa_counter)       ! step value
+        start_ssa = "%"//int_to_char(backend%ssa_counter - 2)  ! start value
+        end_ssa = "%"//int_to_char(backend%ssa_counter - 1)    ! end value
+        step_ssa = "%"//int_to_char(backend%ssa_counter)       ! step value
 
         ! HLFIR Implementation: Use fir.do_loop instead of fir.do_loop
         ! Set loop context to track loop variable
@@ -81,7 +81,7 @@ contains
         ! Generate body
         if (allocated(node%body_indices)) then
             do i = 1, size(node%body_indices)
-              body_content = generate_mlir_node(backend, arena, node%body_indices(i), 4)
+              body_content = generate_mlir_statement(backend, arena, node%body_indices(i), indent_str//"  ")
                 mlir = mlir//body_content
             end do
         end if
@@ -136,7 +136,7 @@ contains
         ! Generate body statements
         if (allocated(node%body_indices)) then
             do i = 1, size(node%body_indices)
-                body_content = generate_mlir_node(backend, arena, node%body_indices(i), len(indent_str)/2 + 1)
+                body_content = generate_mlir_statement(backend, arena, node%body_indices(i), indent_str//"  ")
                 mlir = mlir//body_content
             end do
         end if
@@ -183,7 +183,7 @@ contains
                " to "//end_ssa//" : !hlfir.expr<?xi32> {"//new_line('a')
 
         ! Store current loop context
-        backend%current_loop_var = node%var_name
+        backend%current_loop_var = node%index_var
         backend%current_loop_ssa = loop_var_ssa
 
         ! Generate forall body
@@ -218,7 +218,7 @@ contains
         mlir = ""
 
         ! Generate selector expression
-        expr_mlir = generate_mlir_expression(backend, arena, node%expr_index, indent_str)
+        expr_mlir = generate_mlir_expression(backend, arena, node%selector_index, indent_str)
         mlir = mlir//expr_mlir
         expr_ssa = backend%last_ssa_value
 
@@ -263,10 +263,14 @@ contains
                         mlir = mlir//", "
                     end if
                     
-                    select type (val_node => arena%entries(case_node%value_indices(i))%node)
-                    type is (literal_node)
-                        mlir = mlir//trim(val_node%value)
-                    end select
+                    if (allocated(arena%entries(case_node%value_indices(i))%node)) then
+                        select type (val_node => arena%entries(case_node%value_indices(i))%node)
+                        type is (literal_node)
+                            mlir = mlir//trim(val_node%value)
+                        class default
+                            mlir = mlir//"???"
+                        end select
+                    end if
                 end do
                 mlir = mlir//" {"//new_line('a')
             end if
@@ -309,17 +313,9 @@ contains
 
         mlir = ""
 
-        ! Get start value
-        select type (start_node => arena%entries(node%start_index)%node)
-        type is (literal_node)
-            start_val = trim(start_node%value)
-        end select
-
-        ! Get end value
-        select type (end_node => arena%entries(node%end_index)%node)
-        type is (literal_node)
-            end_val = trim(end_node%value)
-        end select
+        ! Get start and end values - they are integer values in the node
+        start_val = trim(int_to_char(node%start_value))
+        end_val = trim(int_to_char(node%end_value))
 
         ! Generate range syntax (MLIR doesn't have native range support, so expand)
         mlir = mlir//start_val//" to "//end_val
@@ -374,9 +370,9 @@ contains
         mlir = mlir//indent_str//result_ssa//" = fir.if "//condition_ssa//" {"//new_line('a')
 
         ! Generate then block
-        if (allocated(node%then_indices)) then
-            do i = 1, size(node%then_indices)
-                then_mlir = generate_mlir_statement(backend, arena, node%then_indices(i), indent_str//"  ")
+        if (allocated(node%then_body_indices)) then
+            do i = 1, size(node%then_body_indices)
+                then_mlir = generate_mlir_statement(backend, arena, node%then_body_indices(i), indent_str//"  ")
                 mlir = mlir//then_mlir
             end do
         end if
@@ -384,11 +380,11 @@ contains
         mlir = mlir//indent_str//"  fir.result"//new_line('a')
 
         ! Generate else block if present
-        if (allocated(node%else_indices)) then
+        if (allocated(node%else_body_indices)) then
             mlir = mlir//indent_str//"} else {"//new_line('a')
             
-            do i = 1, size(node%else_indices)
-                else_mlir = generate_mlir_statement(backend, arena, node%else_indices(i), indent_str//"  ")
+            do i = 1, size(node%else_body_indices)
+                else_mlir = generate_mlir_statement(backend, arena, node%else_body_indices(i), indent_str//"  ")
                 mlir = mlir//else_mlir
             end do
             
