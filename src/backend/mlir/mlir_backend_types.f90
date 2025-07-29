@@ -23,6 +23,8 @@ module mlir_backend_types
         ! Loop context for tracking loop induction variables
         character(len=64) :: current_loop_var = ""  ! Current loop variable name
         character(len=32) :: current_loop_ssa = ""  ! Current loop SSA value
+        ! Format string counter for generating unique format constants
+        integer :: format_counter = 0
     contains
         procedure :: generate_code
         procedure :: get_name => mlir_get_name

@@ -68,7 +68,7 @@ contains
         type(write_statement_node), intent(in) :: node
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
-        character(len=:), allocatable :: unit_ssa, cookie_ssa, arg_ssa
+        character(len=:), allocatable :: unit_ssa, cookie_ssa, arg_ssa, format_ssa
         integer :: i
 
         mlir = ""
@@ -83,11 +83,28 @@ contains
             mlir = mlir//indent_str//unit_ssa//" = fir.constant 6 : i32"//new_line('a')
         end if
 
-        ! Step 2: Begin external list output for write statement
+        ! Step 2: Begin external output - check if formatted or list-directed
         cookie_ssa = backend%next_ssa_value()
-        mlir = mlir//indent_str//cookie_ssa//" = fir.call @_FortranAioBeginExternalListOutput("// &
-               unit_ssa//", fir.constant 0 : !fir.ref<!fir.char<1,0>>, "// &
-               "fir.constant 0 : i32) : (i32, !fir.ref<!fir.char<1,0>>, i32) -> !fir.llvm_ptr"//new_line('a')
+        if (node%is_formatted .and. allocated(node%format_spec)) then
+            ! Formatted output
+            mlir = mlir//generate_format_setup(backend, node%format_spec, indent_str)
+            mlir = mlir//indent_str//cookie_ssa//" = fir.call @_FortranAioBeginExternalFormattedOutput("// &
+                   unit_ssa//", "//backend%last_ssa_value//", "// &
+                   "fir.constant "//io_int_to_str(len_trim(node%format_spec))//" : i64"// &
+                   ") : (i32, !fir.ref<!fir.char<1,?>>, i64) -> !fir.llvm_ptr"//new_line('a')
+        else if (node%format_expr_index > 0) then
+            ! Runtime format expression
+            mlir = mlir//generate_mlir_expression(backend, arena, node%format_expr_index, indent_str)
+            format_ssa = backend%last_ssa_value
+            mlir = mlir//indent_str//cookie_ssa//" = fir.call @_FortranAioBeginExternalFormattedOutput("// &
+                   unit_ssa//", "//format_ssa//", "// &
+                   "fir.constant -1 : i64) : (i32, !fir.ref<!fir.char<1,?>>, i64) -> !fir.llvm_ptr"//new_line('a')
+        else
+            ! List-directed output
+            mlir = mlir//indent_str//cookie_ssa//" = fir.call @_FortranAioBeginExternalListOutput("// &
+                   unit_ssa//", fir.constant 0 : !fir.ref<!fir.char<1,0>>, "// &
+                   "fir.constant 0 : i32) : (i32, !fir.ref<!fir.char<1,0>>, i32) -> !fir.llvm_ptr"//new_line('a')
+        end if
 
         ! Step 3: Output each argument using appropriate FIR runtime call
         if (allocated(node%arg_indices)) then
@@ -96,7 +113,8 @@ contains
                 mlir = mlir//generate_mlir_expression(backend, arena, node%arg_indices(i), indent_str)
                 arg_ssa = backend%last_ssa_value
                 
-                ! Output the argument using FIR runtime call (assuming string for now)
+                ! TODO: Determine type from expression and use appropriate output function
+                ! For now, using character output as default
                 mlir = mlir//indent_str//"fir.call @_FortranAioOutputCharacter("//cookie_ssa//", "//arg_ssa// &
                        ", fir.constant 1 : i64) : (!fir.llvm_ptr, !fir.ref<!fir.char<1,?>>, i64) -> i1"//new_line('a')
             end do
@@ -253,6 +271,14 @@ contains
         mlir = mlir//indent_str//"func.func private @_FortranAioInputCharacter("// &
                "!fir.llvm_ptr, !fir.ref<!fir.char<1,?>>, i64) -> i1"//new_line('a')
         
+        ! FIR runtime function for beginning external formatted output
+        mlir = mlir//indent_str//"func.func private @_FortranAioBeginExternalFormattedOutput("// &
+               "i32, !fir.ref<!fir.char<1,?>>, i64) -> !fir.llvm_ptr"//new_line('a')
+        
+        ! FIR runtime function for setting format at runtime
+        mlir = mlir//indent_str//"func.func private @_FortranAioSetFormat("// &
+               "!fir.llvm_ptr, !fir.ref<!fir.char<1,?>>, i64) -> ()"//new_line('a')
+        
         ! Additional FIR runtime functions for integer and real I/O
         mlir = mlir//indent_str//"func.func private @_FortranAioOutputInteger32("// &
                "!fir.llvm_ptr, i32) -> i1"//new_line('a')
@@ -379,6 +405,36 @@ contains
             mlir = mlir//indent_str//"^bb_continue:"//new_line('a')
         end if
     end function generate_io_error_handling
+
+    ! Generate format string setup for HLFIR-compliant formatted I/O
+    function generate_format_setup(backend, format_spec, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        character(len=*), intent(in) :: format_spec, indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: format_global, format_ssa
+        integer :: i
+        
+        mlir = ""
+        
+        ! Create global format string constant
+        format_global = "@.str.fmt."//io_int_to_str(backend%format_counter)
+        backend%format_counter = backend%format_counter + 1
+        
+        ! Add to global declarations
+        backend%global_declarations = backend%global_declarations// &
+            "fir.global "//format_global//" constant : !fir.char<1,"// &
+            io_int_to_str(len_trim(format_spec))//"> {"//new_line('a')// &
+            "  fir.string_lit """//trim(format_spec)//""" : !fir.char<1,"// &
+            io_int_to_str(len_trim(format_spec))//">"//new_line('a')// &
+            "}"//new_line('a')
+        
+        ! Get address of format string
+        format_ssa = backend%next_ssa_value()
+        mlir = mlir//indent_str//format_ssa//" = fir.address_of("//format_global// &
+               ") : !fir.ref<!fir.char<1,"//io_int_to_str(len_trim(format_spec))//">>"//new_line('a')
+        
+        backend%last_ssa_value = format_ssa
+    end function generate_format_setup
 
     ! Forward declaration placeholder for generate_mlir_expression
     function generate_mlir_expression(backend, arena, node_index, indent_str) result(mlir)

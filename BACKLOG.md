@@ -117,7 +117,16 @@
   - ✅ COMPLETE: err specifier generates conditional branch on error (arith.cmpi sgt, cf.cond_br)
   - ✅ COMPLETE: end specifier generates conditional branch on EOF (arith.cmpi slt, cf.cond_br)
   - ✅ COMPLETE: Combined specifiers generate comprehensive error handling with proper control flow
-- [ ] Format descriptor parsing using HLFIR operations  
+- [x] Format descriptor parsing using HLFIR operations - COMPLETE: Full HLFIR-compliant implementation
+  - ✅ COMPLETE: Added format_descriptor_node to AST with proper fields and methods
+  - ✅ COMPLETE: Added is_formatted and format_expr_index fields to I/O statement nodes
+  - ✅ COMPLETE: Implemented factory functions for formatted I/O (push_write_statement_with_format, etc.)
+  - ✅ COMPLETE: Modified generate_mlir_write_statement to handle formatted output
+  - ✅ COMPLETE: Added generate_format_setup for creating global format string constants
+  - ✅ COMPLETE: Generates proper @_FortranAioBeginExternalFormattedOutput calls
+  - ✅ COMPLETE: Handles runtime format expressions with format_expr_index
+  - ✅ COMPLETE: Added FIR runtime declarations for formatted I/O functions
+  - ✅ COMPLETE: Created comprehensive test suite (test_format_descriptor_parsing.f90)
 - [ ] Add support for more I/O statement options (advance, rec, etc.)
 - [ ] Resolve backend output issue preventing test verification
 

@@ -239,6 +239,8 @@ module ast_core
         integer :: iostat_var_index = 0                 ! Optional iostat variable index
         integer :: err_label_index = 0                  ! Optional err label index
         integer :: end_label_index = 0                  ! Optional end label index
+        integer :: format_expr_index = 0                ! Optional runtime format expression
+        logical :: is_formatted = .false.               ! True if formatted I/O
     contains
         procedure :: accept => write_statement_accept
         procedure :: to_json => write_statement_to_json
@@ -252,10 +254,26 @@ module ast_core
         integer :: iostat_var_index = 0                 ! Optional iostat variable index
         integer :: err_label_index = 0                  ! Optional err label index
         integer :: end_label_index = 0                  ! Optional end label index
+        integer :: format_expr_index = 0                ! Optional runtime format expression
+        logical :: is_formatted = .false.               ! True if formatted I/O
     contains
         procedure :: accept => read_statement_accept
         procedure :: to_json => read_statement_to_json
     end type read_statement_node
+
+    ! Format descriptor node for parsed format specifications
+    type, extends(ast_node), public :: format_descriptor_node
+        character(len=:), allocatable :: descriptor_type  ! I, F, E, A, X, etc.
+        integer :: width = 0                             ! Field width
+        integer :: decimal_places = 0                     ! Decimal places (for F, E)
+        integer :: exponent_width = 0                     ! Exponent width (for E)
+        integer :: repeat_count = 1                       ! Repetition count
+        logical :: is_literal = .false.                  ! True for literal strings
+        character(len=:), allocatable :: literal_text     ! For literal format strings
+    contains
+        procedure :: accept => format_descriptor_accept
+        procedure :: to_json => format_descriptor_to_json
+    end type format_descriptor_node
 
     ! Allocate statement node
     type, extends(ast_node), public :: allocate_statement_node
@@ -1909,6 +1927,32 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
         call json%add(parent, obj)
     end subroutine read_statement_to_json
 
+    subroutine format_descriptor_to_json(this, json, parent)
+        class(format_descriptor_node), intent(in) :: this
+        type(json_core), intent(inout) :: json
+        type(json_value), pointer, intent(in) :: parent
+        type(json_value), pointer :: obj
+
+        call json%create_object(obj, "format_descriptor")
+        
+        call json%add(obj, "type", "format_descriptor")
+        if (allocated(this%descriptor_type)) then
+            call json%add(obj, "descriptor_type", this%descriptor_type)
+        end if
+        call json%add(obj, "width", this%width)
+        call json%add(obj, "decimal_places", this%decimal_places)
+        call json%add(obj, "exponent_width", this%exponent_width)
+        call json%add(obj, "repeat_count", this%repeat_count)
+        call json%add(obj, "is_literal", this%is_literal)
+        if (allocated(this%literal_text)) then
+            call json%add(obj, "literal_text", this%literal_text)
+        end if
+        call json%add(obj, "line", this%line)
+        call json%add(obj, "column", this%column)
+
+        call json%add(parent, obj)
+    end subroutine format_descriptor_to_json
+
     subroutine allocate_statement_to_json(this, json, parent)
         class(allocate_statement_node), intent(in) :: this
         type(json_core), intent(inout) :: json
@@ -2564,6 +2608,12 @@ function create_function_def(name, param_indices, return_type, body_indices, lin
         class(*), intent(inout) :: visitor
         ! Basic accept implementation - can be overridden
     end subroutine read_statement_accept
+
+    subroutine format_descriptor_accept(this, visitor)
+        class(format_descriptor_node), intent(in) :: this
+        class(*), intent(inout) :: visitor
+        ! Basic accept implementation - can be overridden
+    end subroutine format_descriptor_accept
 
     subroutine allocate_statement_accept(this, visitor)
         class(allocate_statement_node), intent(in) :: this
