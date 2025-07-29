@@ -27,8 +27,8 @@ fortrun --clear-cache               # Clear all cached files
 fortrun --clear-cache example.f90   # Clear cache and run
 fortrun --cache-info                # Show cache statistics
 
-# Compilation - now available via fortc package
-# Install: https://github.com/lazy-fortran/fortc
+# Compilation - now available via ffc package
+# Install: https://github.com/lazy-fortran/ffc
 ```
 
 ## *lowercase fortran* Showcase
@@ -83,7 +83,7 @@ end function distance
 
 📦 **Extended Ecosystem**
 - **[fortfront](https://github.com/lazy-fortran/fortfront)**: Core analysis frontend (lexer, parser, semantic analysis)
-- **[fortc](https://github.com/lazy-fortran/fortc)**: MLIR backend for compilation via HLFIR/LLVM
+- **[ffc](https://github.com/lazy-fortran/ffc)**: Fortran Fortran Compiler - MLIR backend for compilation via HLFIR/LLVM
 - **[fortbook](https://github.com/lazy-fortran/fortbook)**: Jupyter notebook interface for interactive analysis
 
 ## Examples
