@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document outlines the detailed migration plan for splitting the current monolithic `fortrun` project into six focused packages: `fortfront`, `fluff`, `fortc`, `fortad`, `fortrun`, and `fortnb`.
+This document outlines the detailed migration plan for splitting the current monolithic `fortrun` project into six focused packages: `fortfront`, `fluff`, `fortc`, `fortad`, `fortrun`, and `fortbook`.
 
 ## Package Structure
 
@@ -252,9 +252,9 @@ test/standard_fortran/
 
 ---
 
-## 6. fortnb (packages/fortnb)
+## 6. fortbook (packages/fortbook)
 
-**Purpose:** Notebook interface for Fortran
+**Purpose:** Notebook interface for Fortran (renamed from fortnb)
 
 ### Source Files to Migrate
 
@@ -292,19 +292,20 @@ test/notebook/
 - [ ] Create `packages/fortc/` with FPM structure
 - [ ] Create `packages/fortad/` with FPM structure
 - [ ] Create `packages/fortrun/` with FPM structure
-- [ ] Create `packages/fortnb/` with FPM structure
+- [ ] Create `packages/fortbook/` with FPM structure
 - [ ] Create individual `fpm.toml` files for each package with proper dependencies
 
-### Phase 2: Migrate fortfront (Foundation First)
+### Phase 2: Migrate fortfront (Foundation First) ✅ COMPLETED
 
-- [ ] Copy AST modules to `packages/fortfront/src/ast/`
-- [ ] Copy frontend modules to `packages/fortfront/src/frontend/`
-- [ ] Copy standardizer and codegen to `packages/fortfront/src/`
-- [ ] Copy frontend tests to `packages/fortfront/test/`
-- [ ] Create `packages/fortfront/app/main.f90` with CLI interface
-- [ ] Update import paths and module dependencies
-- [ ] Run tests to ensure fortfront builds independently
-- [ ] Update `packages/fortfront/fpm.toml` with correct dependencies
+- [x] Copy AST modules to `packages/fortfront/src/ast/`
+- [x] Copy frontend modules to `packages/fortfront/src/frontend/`
+- [x] Copy standardizer and codegen to `packages/fortfront/src/`
+- [x] Copy frontend tests to `packages/fortfront/test/`
+- [x] Create `packages/fortfront/app/main.f90` with CLI interface
+- [x] Update import paths and module dependencies
+- [x] Run tests to ensure fortfront builds independently (69/72 tests passing)
+- [x] Update `packages/fortfront/fpm.toml` with correct dependencies
+- [x] Publish as standalone repository: https://github.com/lazy-fortran/fortfront
 
 ### Phase 3: Migrate fortc (Compilation Backend)
 
@@ -316,21 +317,21 @@ test/notebook/
 - [ ] Run tests to ensure fortc builds with fortfront dependency
 - [ ] Update `packages/fortc/fpm.toml` with LLVM/MLIR dependencies
 
-### Phase 4: Migrate fortnb (Notebook Interface)
+### Phase 4: Migrate fortbook (Notebook Interface)
 
-- [ ] Copy notebook modules to `packages/fortnb/src/notebook/`
-- [ ] Copy figure capture to `packages/fortnb/src/figure/`
-- [ ] Copy notebook tests to `packages/fortnb/test/`
-- [ ] Create `packages/fortnb/app/main.f90` with notebook CLI
+- [ ] Copy notebook modules to `packages/fortbook/src/notebook/`
+- [ ] Copy figure capture to `packages/fortbook/src/figure/`
+- [ ] Copy notebook tests to `packages/fortbook/test/`
+- [ ] Create `packages/fortbook/app/main.f90` with notebook CLI
 - [ ] Update dependencies to use fortrun API for caching
-- [ ] Run tests to ensure fortnb builds correctly
+- [ ] Run tests to ensure fortbook builds correctly
 
 ### Phase 5: Update fortrun (Runner/Manager)
 
 - [ ] Move fortrun to `packages/fortrun/`
 - [ ] Remove migrated modules from fortrun
 - [ ] Update fortrun to depend on fortfront instead of internal modules
-- [ ] Update CLI to call fortfront, fortc, fortnb as needed
+- [ ] Update CLI to call fortfront, fortc, fortbook as needed
 - [ ] Update cache system to provide API for other packages
 - [ ] Run tests to ensure fortrun still functions correctly
 
