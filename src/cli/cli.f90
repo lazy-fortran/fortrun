@@ -3,6 +3,9 @@ module cli
     private
     public :: parse_arguments, check_stdin_available, parse_arguments_with_stdin_check
 
+    ! Module variable to work around interface issue
+    character(len=256) :: module_filename
+
 contains
 
     subroutine parse_arguments(filename, show_help, verbose_level, custom_cache_dir, &
@@ -190,7 +193,10 @@ contains
             else if (arg(1:1) /= '-') then
                 ! Not a flag, must be filename
                 if (.not. filename_found) then
-                    filename = trim(arg)
+                    ! Assign to module variable first
+                    module_filename = arg(1:len_trim(arg))
+                    ! Then copy to output parameter
+                    filename = module_filename(1:len_trim(module_filename))
                     filename_found = .true.
                 end if
             end if

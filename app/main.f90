@@ -22,6 +22,13 @@ program main
     ! type(execution_result_t) :: results
     character(len=256) :: first_arg
 
+    ! Initialize variables properly
+    filename = ''
+    custom_cache_dir = ''
+    custom_config_dir = ''
+    notebook_output = ''
+    custom_flags = ''
+
     ! Check for test command first
     if (command_argument_count() > 0) then
         call get_command_argument(1, first_arg)
