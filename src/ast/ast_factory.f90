@@ -1123,4 +1123,78 @@ contains
         read_index = arena%size
     end function push_read_statement_with_all_specifiers
 
+    ! Format descriptor support functions
+    function push_write_statement_with_format(arena, unit_spec, arg_indices, format_spec, &
+                                            line, column, parent_index) result(write_index)
+        type(ast_arena_t), intent(inout) :: arena
+        character(len=*), intent(in) :: unit_spec, format_spec
+        integer, intent(in) :: arg_indices(:)
+        integer, intent(in), optional :: line, column, parent_index
+        integer :: write_index
+        type(write_statement_node) :: write_stmt
+
+        write_stmt%unit_spec = unit_spec
+        write_stmt%format_spec = format_spec
+        write_stmt%arg_indices = arg_indices
+        write_stmt%is_formatted = .true.
+
+        if (present(line)) write_stmt%line = line
+        if (present(column)) write_stmt%column = column
+
+        call arena%push(write_stmt, "write_statement", parent_index)
+        write_index = arena%size
+    end function push_write_statement_with_format
+
+    function push_write_statement_with_runtime_format(arena, unit_spec, arg_indices, format_var, &
+                                                    line, column, parent_index) result(write_index)
+        type(ast_arena_t), intent(inout) :: arena
+        character(len=*), intent(in) :: unit_spec
+        integer, intent(in) :: arg_indices(:), format_var
+        integer, intent(in), optional :: line, column, parent_index
+        integer :: write_index
+        type(write_statement_node) :: write_stmt
+
+        write_stmt%unit_spec = unit_spec
+        write_stmt%arg_indices = arg_indices
+        write_stmt%format_expr_index = format_var
+        write_stmt%is_formatted = .true.
+
+        if (present(line)) write_stmt%line = line
+        if (present(column)) write_stmt%column = column
+
+        call arena%push(write_stmt, "write_statement", parent_index)
+        write_index = arena%size
+    end function push_write_statement_with_runtime_format
+
+    function push_array_section(arena, array_name, start_idx, end_idx, line, column, parent_index) result(section_index)
+        type(ast_arena_t), intent(inout) :: arena
+        character(len=*), intent(in) :: array_name
+        integer, intent(in) :: start_idx, end_idx
+        integer, intent(in), optional :: line, column, parent_index
+        integer :: section_index
+        type(call_or_subscript_node) :: section
+        integer :: start_literal_idx, end_literal_idx
+        character(len=20) :: start_str, end_str
+
+        ! Convert indices to strings
+        write(start_str, '(I0)') start_idx
+        write(end_str, '(I0)') end_idx
+        
+        ! Create start and end index literals
+        start_literal_idx = push_literal(arena, trim(start_str), LITERAL_INTEGER, line, column)
+        end_literal_idx = push_literal(arena, trim(end_str), LITERAL_INTEGER, line, column)
+        
+        ! Create subscript node with array section range
+        section%name = array_name
+        allocate(section%arg_indices(2))
+        section%arg_indices(1) = start_literal_idx
+        section%arg_indices(2) = end_literal_idx
+
+        if (present(line)) section%line = line
+        if (present(column)) section%column = column
+
+        call arena%push(section, "call_or_subscript", parent_index)
+        section_index = arena%size
+    end function push_array_section
+
 end module ast_factory

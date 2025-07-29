@@ -1,7 +1,7 @@
 program test_mlir_generation
     use iso_fortran_env, only: error_unit
-    use mlir_backend
     use backend_interface
+    use backend_factory
     use ast_core, only: ast_arena_t, create_ast_stack
     use ast_factory
     implicit none
@@ -34,14 +34,22 @@ contains
     function test_variable_declaration() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
-        character(len=256) :: error_msg
+        character(len=256) :: error_msg, factory_error
         integer :: decl_idx, prog_idx
 
         passed = .false.
         error_msg = ""
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
 
         ! Test that variable declarations use memref.alloca (standard MLIR)
         arena = create_ast_stack()
@@ -69,14 +77,22 @@ contains
     function test_array_declaration() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
-        character(len=256) :: error_msg
+        character(len=256) :: error_msg, factory_error
         integer :: arr_idx, expr_idx, prog_idx
 
         passed = .false.
         error_msg = ""
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
 
         ! Test that array operations use hlfir.elemental
         arena = create_ast_stack()
@@ -107,14 +123,22 @@ contains
     function test_assignment() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
-        character(len=256) :: error_msg
+        character(len=256) :: error_msg, factory_error
         integer :: x_idx, y_idx, assign_idx, prog_idx
 
         passed = .false.
         error_msg = ""
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
 
         ! Test that assignments use hlfir.assign
         arena = create_ast_stack()
@@ -148,14 +172,22 @@ contains
     function test_expr_types() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
-        character(len=256) :: error_msg
+        character(len=256) :: error_msg, factory_error
         integer :: arr_idx, prog_idx
 
         passed = .false.
         error_msg = ""
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
 
         ! Test that expressions use standard MLIR types
         arena = create_ast_stack()
@@ -182,14 +214,22 @@ contains
     function test_standard_mlir_ops() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
-        character(len=256) :: error_msg
+        character(len=256) :: error_msg, factory_error
         integer :: decl_idx, call_idx, prog_idx
 
         passed = .false.
         error_msg = ""
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
 
         ! Test that we don't generate direct FIR operations
         arena = create_ast_stack()
