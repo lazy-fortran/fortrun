@@ -63,8 +63,10 @@ jobs:
           ${{ runner.os }}-build-coverage-
 
     - name: Build all tests with coverage
-      if: steps.cache-build.outputs.cache-hit != 'true'
       run: |
+        # Clean build directory to avoid version mismatches
+        rm -rf build
+        
         # Build all tests with coverage flags
         fpm build --tests --profile debug --flag '-fprofile-arcs -ftest-coverage -g'
 
@@ -231,8 +233,10 @@ jobs:
           ${{ runner.os }}-build-coverage-
 
     - name: Build all tests with coverage
-      if: steps.cache-build.outputs.cache-hit != 'true'
       run: |
+        # Clean build directory to avoid version mismatches
+        rm -rf build
+        
         # Build all tests with coverage flags
         fpm build --tests --profile debug --flag '-fprofile-arcs -ftest-coverage -g'
 
@@ -378,8 +382,10 @@ jobs:
           ${{ runner.os }}-build-coverage-
 
     - name: Build all tests with coverage
-      if: steps.cache-build.outputs.cache-hit != 'true'
       run: |
+        # Clean build directory to avoid version mismatches
+        rm -rf build
+        
         # Build all tests with coverage flags
         fpm build --tests --profile debug --flag '-fprofile-arcs -ftest-coverage -g'
 
@@ -625,8 +631,9 @@ jobs:
           ${{ runner.os }}-build-
 
     - name: Build all tests
-      if: steps.cache-build-win.outputs.cache-hit != 'true'
       run: |
+        echo "Cleaning build directory..."
+        if exist build rmdir /s /q build
         echo "Building project and all tests..."
         fpm build --tests
       shell: cmd
@@ -709,9 +716,10 @@ jobs:
           ${{ runner.os }}-build-
 
     - name: Build all tests
-      if: steps.cache-build-mac.outputs.cache-hit != 'true'
       shell: bash -el {0}
       run: |
+        echo "Cleaning build directory..."
+        rm -rf build
         echo "Building project and all tests..."
 
         # Workaround for FPM bug: https://github.com/fortran-lang/fpm/issues/1159
