@@ -1,5 +1,5 @@
 module module_scanner
-  use stdlib_logger, only: log_error
+  use stdlib_logger, only: global_logger
   implicit none
   private
   public :: scan_modules, module_info
@@ -42,7 +42,7 @@ contains
     
     open(newunit=unit, file=filename, status='old', iostat=iostat)
     if (iostat /= 0) then
-      call log_error('Cannot open file '//trim(filename))
+      call global_logger%log_error('Cannot open file '//trim(filename))
       return
     end if
     
