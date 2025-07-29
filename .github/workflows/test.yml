@@ -111,42 +111,27 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    - name: Setup Fortran
-      uses: mamba-org/setup-micromamba@v2
-      with:
-        environment-name: test-env
-        create-args: >-
-          -c conda-forge
-          fpm
-          gfortran
-        init-shell: bash
-        cache-environment: false
+    - name: Install dependencies
+      run: |
+        brew install gcc@15 fpm
+        brew link --overwrite gcc@15
 
     - name: Run all tests
-      shell: bash -el {0}
       run: |
         # Clear build directory to avoid module version conflicts
         rm -rf build
         
-        # Find the appropriate gcc version
-        if command -v gcc-15 &> /dev/null; then
-          export FPM_CC=gcc-15
-        elif command -v gcc-14 &> /dev/null; then
-          export FPM_CC=gcc-14
-        elif command -v gcc-13 &> /dev/null; then
-          export FPM_CC=gcc-13
-        elif command -v gcc-12 &> /dev/null; then
-          export FPM_CC=gcc-12
-        elif command -v gcc-11 &> /dev/null; then
-          export FPM_CC=gcc-11
-        else
-          echo "No suitable gcc version found"
-          exit 1
-        fi
+        # Set up environment for GCC 15
+        export CC=gcc-15
+        export CXX=g++-15
+        export FC=gfortran-15
+        export FPM_CC=gcc-15
+        export FPM_FC=gfortran-15
         
-        echo "Using FPM_CC=$FPM_CC"
-        $FPM_CC --version
-        gfortran --version
+        # Verify versions
+        echo "Using:"
+        gcc-15 --version
+        gfortran-15 --version
         fpm --version
         
         # Run all tests
