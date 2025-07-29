@@ -1,9 +1,9 @@
-![fortran](media/logo.png)
+![fortrun](media/logo.png)
 
-[![codecov](https://codecov.io/gh/krystophny/fortran/branch/main/graph/badge.svg)](https://codecov.io/gh/krystophny/fortran)
-[![Documentation](https://img.shields.io/badge/docs-FORD-blue.svg)](https://krystophny.github.io/fortran/)
+[![codecov](https://codecov.io/gh/lazy-fortran/fortrun/branch/main/graph/badge.svg)](https://codecov.io/gh/lazy-fortran/fortrun)
+[![Documentation](https://img.shields.io/badge/docs-FORD-blue.svg)](https://lazy-fortran.github.io/fortrun/)
 
-**Make Python Fortran again.** - A command-line tool that enables running Fortran programs without manual compilation, automatically resolving dependencies and applying modern defaults.
+**fortrun** - A Fortran runner with automatic dependency resolution, intelligent caching, and frontend analysis support.
 
 Our experimental *lowercase fortran* dialect pushes beyond all alternative scientific computing languages to combine Fortran's performance with modern expressiveness!
 
@@ -11,25 +11,24 @@ Our experimental *lowercase fortran* dialect pushes beyond all alternative scien
 
 ```bash
 # Run any Fortran program instantly
-fortran hello.f90
+fortrun hello.f90
 
 # *lowercase fortran* .f files (no boilerplate needed!)
-fortran script.f
+fortrun script.f
 
-# Notebook mode (figure capture WIP)
-fortran --notebook analysis.f
+# Notebook mode - now available via fortbook package
+# Install: https://github.com/lazy-fortran/fortbook
 
 # Verbose mode for debugging
-fortran -v myprogram.f90
+fortrun -v myprogram.f90
 
 # Cache management
-fortran --clear-cache               # Clear all cached files
-fortran --clear-cache example.f90   # Clear cache and run
-fortran --cache-info                # Show cache statistics
+fortrun --clear-cache               # Clear all cached files
+fortrun --clear-cache example.f90   # Clear cache and run
+fortrun --cache-info                # Show cache statistics
 
-# Compile to object/executable (via MLIR/LLVM)
-fortran --compile program.f90       # Generate program.o
-fortran --compile -o program prog.f90  # Generate executable
+# Compilation - now available via fortc package
+# Install: https://github.com/lazy-fortran/fortc
 ```
 
 ## *lowercase fortran* Showcase
@@ -51,7 +50,7 @@ real function distance(a, b)
 end function distance
 ```
 
-**Runs as:** `fortran calculate.f`
+**Runs as:** `fortrun calculate.f`
 
 **Automatically transforms to:**
 - ✅ Wrapped in `program` statement
@@ -71,7 +70,6 @@ end function distance
 🎯 **Two Execution Modes**  
 - **Standard Fortran** (`.f90` files): Modern Fortran with no opinionated changes
 - ***lowercase fortran*** (`.f` files): Compiler frontend with automatic type inference, no boilerplate, `real(8)` defaults
-- **Notebook Mode**: Interactive analysis with figure capture (`.f` files only, figure capture WIP)
 
 📦 **Smart Dependencies**
 - Local modules: Auto-includes Fortran files from same directory
@@ -79,11 +77,14 @@ end function distance
 - FPM integration: Leverages existing Fortran ecosystem
 
 🚀 **Advanced Features**
-- **Type Inference**: Automatic variable declarations in `.f` files
-- **Notebook Mode**: Jupytext-style notebooks with figure capture (figure capture WIP)
+- **Type Inference**: Automatic variable declarations in `.f` files (via [fortfront](https://github.com/lazy-fortran/fortfront))
 - **Incremental Compilation**: Only rebuilds changed files
 - **Cache Management**: CLI commands to clear cache and view statistics
-- **MLIR Compilation**: `--compile` flag for object/executable generation via MLIR/LLVM (CPU target)
+
+📦 **Extended Ecosystem**
+- **[fortfront](https://github.com/lazy-fortran/fortfront)**: Core analysis frontend (lexer, parser, semantic analysis)
+- **[fortc](https://github.com/lazy-fortran/fortc)**: MLIR backend for compilation via HLFIR/LLVM
+- **[fortbook](https://github.com/lazy-fortran/fortbook)**: Jupyter notebook interface for interactive analysis
 
 ## Examples
 
@@ -114,42 +115,42 @@ cd fortran
 
 ```bash
 # Two execution modes
-fortran program.f90           # Standard Fortran mode
-fortran script.f              # lowercase fortran mode (compiler frontend)
+fortrun program.f90           # Standard Fortran mode
+fortrun script.f              # lowercase fortran mode (compiler frontend)
 
-# Notebook mode (lowercase fortran .f files only)
-fortran --notebook analysis.f # Interactive analysis (figure capture WIP)
+# Notebook mode - moved to fortbook package
+# fortbook analysis.f # Interactive analysis (figure capture)
 
 # Options
-fortran -v file.f90           # Verbose output
-fortran --cache-dir DIR file  # Custom cache directory
-fortran --flag "-O3" file.f90 # Pass custom flags to FPM compiler
+fortrun -v file.f90           # Verbose output
+fortrun --cache-dir DIR file  # Custom cache directory
+fortrun --flag "-O3" file.f90 # Pass custom flags to FPM compiler
 
 # Help
-fortran --help                # Show all options
+fortrun --help                # Show all options
 ```
 
 ## Cache Management
 
-The `fortran` tool uses an intelligent caching system to speed up repeated builds. When developing or testing, you may need to manage the cache:
+The `fortrun` tool uses an intelligent caching system to speed up repeated builds. When developing or testing, you may need to manage the cache:
 
 ```bash
 # View cache information
-fortran --cache-info
+fortrun --cache-info
 # Output:
 # Fortran Cache Information:
-#   Cache directory: /home/user/.cache/fortran
+#   Cache directory: /home/user/.cache/fortrun
 #   Number of files: 487 files
 #   Total size: 3.9M
 
 # Clear entire cache
-fortran --clear-cache
+fortrun --clear-cache
 
 # Clear cache and run a file (useful for testing)
-fortran --clear-cache example.f90
+fortrun --clear-cache example.f90
 
 # Use custom cache directory
-fortran --cache-dir /tmp/fortran-cache example.f90
+fortrun --cache-dir /tmp/fortrun-cache example.f90
 ```
 
 **Important for Development**: Always clear the cache when testing new frontend features or compiler flags to ensure you're not using outdated cached files.

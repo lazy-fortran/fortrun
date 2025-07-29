@@ -46,7 +46,7 @@ program main
     end if
 
     if (show_version) then
-        print '(a)', 'fortran version 2025.07.git'
+        print '(a)', 'fortrun version 2025.07.git'
         stop 0
     end if
 
@@ -95,7 +95,7 @@ program main
 contains
 
     subroutine print_help()
-        print '(a)', 'Usage: fortran [options] <file>'
+        print '(a)', 'Usage: fortrun [options] <file>'
         print '(a)', ''
         print '(a)', 'Run a Fortran program file with automatic dependency resolution.'
         print '(a)', ''
