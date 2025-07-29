@@ -29,16 +29,16 @@ contains
         character(len=*), intent(in) :: test_name, option, filename
         integer, intent(out) :: exitstat
         character(len=:), allocatable :: command
-        
+
         if (get_os_type() == OS_WINDOWS) then
             ! On Windows, we need to handle quoting carefully
             command = 'cmd /c "set XDG_CACHE_HOME=' // trim(create_test_cache_dir(test_name)) // &
-                      ' && fpm run fortran -- ' // trim(option) // ' ""' // trim(filename) // '"""'
+                      ' && fpm run fortrun -- ' // trim(option) // ' ""' // trim(filename) // '"""'
         else
             command = trim(fortran_with_isolated_cache(test_name)) // ' ' // trim(option) // ' "' // &
                       trim(filename) // '"'
         end if
-        
+
         call execute_command_line(command, wait=.true., exitstat=exitstat)
     end subroutine run_fortran_with_args
 
