@@ -84,13 +84,10 @@ jobs:
     - name: Install FPM
       shell: pwsh
       run: |
-        $url = "https://github.com/fortran-lang/fpm/releases/download/v0.12.0/fpm-0.12.0-windows-x86_64-gcc.zip"
-        $output = "fpm.zip"
+        $url = "https://github.com/fortran-lang/fpm/releases/download/v0.12.0/fpm-0.12.0-windows-x86_64-gcc-12.exe"
+        $output = "fpm.exe"
         Invoke-WebRequest -Uri $url -OutFile $output
-        Expand-Archive -Path $output -DestinationPath .
-        Move-Item -Path "fpm-0.12.0-windows-x86_64-gcc\fpm.exe" -Destination "C:\msys64\mingw64\bin\"
-        Remove-Item -Path $output
-        Remove-Item -Path "fpm-0.12.0-windows-x86_64-gcc" -Recurse
+        Move-Item -Path "fpm.exe" -Destination "C:\msys64\mingw64\bin\"
 
     - name: Run all tests
       shell: msys2 {0}
