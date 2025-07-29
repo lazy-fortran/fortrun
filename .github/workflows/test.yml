@@ -13,25 +13,16 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    - name: Cache FPM binary
-      id: cache-fpm
-      uses: actions/cache@v4
-      with:
-        path: /usr/local/bin/fpm
-        key: ${{ runner.os }}-fpm-0.12.0-v2
-
     - name: Setup FPM
-      if: steps.cache-fpm.outputs.cache-hit != 'true'
       run: |
         wget https://github.com/fortran-lang/fpm/releases/download/v0.12.0/fpm-0.12.0-linux-x86_64-gcc-12
         chmod +x fpm-0.12.0-linux-x86_64-gcc-12
         sudo mv fpm-0.12.0-linux-x86_64-gcc-12 /usr/local/bin/fpm
 
-    - name: Cache apt packages
-      uses: awalsh128/cache-apt-pkgs-action@v1
-      with:
-        packages: gfortran gcovr
-        version: apt-${{ runner.os }}-v2
+    - name: Install packages
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y gfortran gcovr
 
     - name: Show compiler versions
       run: |
@@ -90,15 +81,7 @@ jobs:
           make
           git
 
-    - name: Cache FPM binary (Windows)
-      id: cache-fpm-win
-      uses: actions/cache@v4
-      with:
-        path: C:\msys64\mingw64\bin\fpm.exe
-        key: ${{ runner.os }}-fpm-0.12.0-v2
-
     - name: Install FPM
-      if: steps.cache-fpm-win.outputs.cache-hit != 'true'
       shell: pwsh
       run: |
         $url = "https://github.com/fortran-lang/fpm/releases/download/v0.12.0/fpm-0.12.0-windows-x86_64-gcc.zip"
@@ -132,7 +115,7 @@ jobs:
           fpm
           gfortran
         init-shell: bash
-        cache-environment: true
+        cache-environment: false
         channels: conda-forge
 
     - name: Run all tests
@@ -141,7 +124,7 @@ jobs:
         # Clear build directory to avoid module version conflicts
         rm -rf build
         
-        # Find the appropriate gcc version (from main branch approach)
+        # Find the appropriate gcc version
         if command -v gcc-15 &> /dev/null; then
           export FPM_CC=gcc-15
         elif command -v gcc-14 &> /dev/null; then
