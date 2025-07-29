@@ -18,11 +18,13 @@ The *lazy fortran* toolchain splits work across several packages: fortfront, flu
 
 - Untyped AST
 - Typed AST
+- Standard Fortran (F90) code emission
+- JSON export of tokens, ASTs
 
 **API & CLI:**
 
 - Programmatic API for lexing, parsing, and semantic analysis
-- API and minimal CLI (`fortfront`) with subcommands to dump tokens, AST, or typed AST in JSON
+- API and minimal CLI (`fortfront`) with subcommands to dump tokens, AST, typed AST in JSON, or emit Standard Fortran
 
 **Dependencies:** None
 
@@ -34,12 +36,12 @@ The *lazy fortran* toolchain splits work across several packages: fortfront, flu
 
 **Features:**
 
-- AST-based formatter for *lazy fortran*
-- Standardize command to emit Standard Fortran from the typed AST for both Lazy and Standard Fortran
-- Advanced lints inspired by Rust
-- Optional JSON export of ASTs for integration
+- Source code formatter for *lazy fortran* and Standard Fortran
+- Advanced linting with diagnostics (inspired by Rust analyzer)
+- Static analysis checks and code quality enforcement
+- Code transformations and refactoring suggestions
 
-**Interfaces:** Provides CLI subcommands for formatting, standardization, and linting — all with optional JSON output.
+**Interfaces:** Provides CLI subcommands for formatting, linting, and static analysis.
 
 **Dependencies:**
 
@@ -55,6 +57,7 @@ The *lazy fortran* toolchain splits work across several packages: fortfront, flu
 
 - Lower typed AST to HLFIR (an MLIR dialect)
 - Continue lowering to LLVM IR and produce object code
+- Includes the MLIR backend implementation
 
 **Interfaces:** Offers a compiler CLI to produce object code.
 
@@ -73,7 +76,7 @@ The *lazy fortran* toolchain splits work across several packages: fortfront, flu
 
 - Supports `!$ad` annotations to mark functions/subroutines for differentiation
 - Integrates with Enzyme at the IR level during compilation
-- Transparently passes AD metadata through fortc or Flang toolchain
+- Works with any Enzyme-enabled compiler (fortc, Flang, etc.)
 - Details of IR integration to be defined
 
 **Interfaces:** Exposes compiler flags or annotations to enable AD on marked routines.
@@ -81,7 +84,7 @@ The *lazy fortran* toolchain splits work across several packages: fortfront, flu
 **Dependencies:**
 
 - fortfront for AST and semantic info
-- fortc or Flang with Enzyme support
+- Any Enzyme-enabled Fortran compiler (fortc, Flang, etc.)
 
 ---
 
@@ -91,16 +94,16 @@ The *lazy fortran* toolchain splits work across several packages: fortfront, flu
 
 **Features:**
 
-- Depends on fluff and FPM (Fortran Package Manager)
 - Executes *lazy fortran* or Standard Fortran applications
 - Global source and object cache for rapid incremental builds and runs
 - Manages dependencies, project layout, and environments (inspired by Go, Rust, Julia, Python)
+- Provides caching API for other packages
 
-**Interfaces:** Provides high-level run and build commands for development workflows.
+**Interfaces:** Provides high-level run and build commands for development workflows, plus API for cache management.
 
 **Dependencies:**
 
-- fluff for parsing, analysis, formatting, and standardization
+- fortfront for parsing and analysis
 - FPM for package resolution and build metadata
 - Any supported Fortran compiler
 
@@ -120,5 +123,5 @@ The *lazy fortran* toolchain splits work across several packages: fortfront, flu
 
 **Dependencies:**
 
-- fluff for parsing, analysis, formatting, and standardization
-- fortrun for running notebooks and managing cache
+- fortrun for running notebook cells and managing cache
+- fluff CLI for formatting and standardization (optional)
