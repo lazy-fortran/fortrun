@@ -1,0 +1,20 @@
+module {
+  llvm.func @printf(!llvm.ptr, ...) -> i32
+
+
+  llvm.mlir.global private constant @str_11(dense<[83, 117, 109, 58, 10, 0]> : tensor<6xi8>) : !llvm.array<6 x i8>
+    llvm.func @main() -> i32 {
+      %1 = memref.alloca() : memref<1xi32>
+      %2 = memref.alloca() : memref<1xi32>
+      %3 = arith.constant 10 : i32
+      %6 = arith.constant 0 : index
+      memref.store %3, %2[%6] : memref<1xi32>
+      %7 = arith.constant 20 : i32
+      %10 = arith.constant 0 : index
+      memref.store %7, %1[%10] : memref<1xi32>
+      %12 = llvm.mlir.addressof @str_11 : !llvm.ptr
+      %13 = llvm.call @printf(%12) vararg(!llvm.func<i32 (!llvm.ptr, ...)>) : (!llvm.ptr) -> i32
+      %exit_code = llvm.mlir.constant(0 : i32) : i32
+      llvm.return %exit_code : i32
+    }
+}
