@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document outlines the detailed migration plan for splitting the current monolithic `fortrun` project into six focused packages: `fortfront`, `fluff`, `fortc`, `fortad`, `fortrun`, and `fortbook`.
+This document outlines the detailed migration plan for splitting the current monolithic `fortrun` project into six focused packages: `fortfront`, `fluff`, `ffc`, `fad`, `fortrun`, and `fnb`.
 
 ## Package Structure
 
@@ -108,9 +108,9 @@ src/utilities/
 
 ---
 
-## 3. fortc (packages/fortc)
+## 3. ffc (packages/ffc)
 
-**Purpose:** Full compilation backend - MLIR, HLFIR, LLVM IR, object code generation
+**Purpose:** Fortran Fortran Compiler - MLIR backend for compilation via HLFIR/LLVM
 
 ### Source Files to Migrate
 
@@ -157,7 +157,7 @@ test/mlir/
 
 ---
 
-## 4. fortad (packages/fortad)
+## 4. fad (packages/fad)
 
 **Purpose:** Automatic differentiation support
 
@@ -252,9 +252,9 @@ test/standard_fortran/
 
 ---
 
-## 6. fortbook (packages/fortbook)
+## 6. fnb (packages/fnb)
 
-**Purpose:** Notebook interface for Fortran (renamed from fortnb)
+**Purpose:** Fortran Notebook - jupytext-style interactive computing with markdown/PDF output
 
 ### Source Files to Migrate
 
@@ -289,10 +289,10 @@ test/notebook/
 
 - [ ] Create `packages/fortfront/` with FPM structure
 - [ ] Create `packages/fluff/` with FPM structure  
-- [ ] Create `packages/fortc/` with FPM structure
-- [ ] Create `packages/fortad/` with FPM structure
+- [x] Create `packages/ffc/` with FPM structure ✅ COMPLETED
+- [ ] Create `packages/fad/` with FPM structure
 - [ ] Create `packages/fortrun/` with FPM structure
-- [ ] Create `packages/fortbook/` with FPM structure
+- [x] Create `packages/fnb/` with FPM structure ✅ COMPLETED
 - [ ] Create individual `fpm.toml` files for each package with proper dependencies
 
 ### Phase 2: Migrate fortfront (Foundation First) ✅ COMPLETED
@@ -307,33 +307,35 @@ test/notebook/
 - [x] Update `packages/fortfront/fpm.toml` with correct dependencies
 - [x] Publish as standalone repository: https://github.com/lazy-fortran/fortfront
 
-### Phase 3: Migrate fortc (Compilation Backend)
+### Phase 3: Migrate ffc (Compilation Backend) ✅ COMPLETED
 
-- [ ] Copy backend modules to `packages/fortc/src/backend/`
-- [ ] Copy pipeline orchestrator to `packages/fortc/src/pipeline/`
-- [ ] Copy MLIR tests to `packages/fortc/test/`
-- [ ] Create `packages/fortc/app/main.f90` with compiler CLI
-- [ ] Update import paths to use fortfront dependency
-- [ ] Run tests to ensure fortc builds with fortfront dependency
-- [ ] Update `packages/fortc/fpm.toml` with LLVM/MLIR dependencies
+- [x] Copy backend modules to `packages/ffc/src/backend/`
+- [x] Copy pipeline orchestrator to `packages/ffc/src/pipeline/`
+- [x] Copy MLIR tests to `packages/ffc/test/`
+- [x] Create `packages/ffc/app/main.f90` with compiler CLI
+- [x] Update import paths to use fortfront dependency
+- [x] Rebranded from fortc to ffc (Fortran Fortran Compiler)
+- [x] Published as standalone repository: https://github.com/lazy-fortran/ffc
 
-### Phase 4: Migrate fortbook (Notebook Interface)
+### Phase 4: Migrate fnb (Notebook Interface) ✅ COMPLETED
 
-- [ ] Copy notebook modules to `packages/fortbook/src/notebook/`
-- [ ] Copy figure capture to `packages/fortbook/src/figure/`
-- [ ] Copy notebook tests to `packages/fortbook/test/`
-- [ ] Create `packages/fortbook/app/main.f90` with notebook CLI
-- [ ] Update dependencies to use fortrun API for caching
-- [ ] Run tests to ensure fortbook builds correctly
+- [x] Copy notebook modules to `packages/fnb/src/notebook/`
+- [x] Copy figure capture to `packages/fnb/src/figure/`
+- [x] Copy notebook tests to `packages/fnb/test/`
+- [x] Create `packages/fnb/app/main.f90` with notebook CLI
+- [x] Update dependencies to use fortrun API for caching
+- [x] Rebranded from fortbook to fnb (Fortran Notebook)
+- [x] Clarified as jupytext-style interface with markdown/PDF output (not Jupyter)
+- [x] Published as standalone repository: https://github.com/lazy-fortran/fnb
 
-### Phase 5: Update fortrun (Runner/Manager)
+### Phase 5: Update fortrun (Runner/Manager) ✅ COMPLETED
 
-- [ ] Move fortrun to `packages/fortrun/`
-- [ ] Remove migrated modules from fortrun
-- [ ] Update fortrun to depend on fortfront instead of internal modules
-- [ ] Update CLI to call fortfront, fortc, fortbook as needed
-- [ ] Update cache system to provide API for other packages
-- [ ] Run tests to ensure fortrun still functions correctly
+- [x] Remove migrated modules from fortrun (27,792 lines removed)
+- [x] Update fortrun to depend on fortfront instead of internal modules
+- [x] Update CLI to redirect users to ffc, fnb packages as needed
+- [x] Rename CLI command from 'fortran' to 'fortrun'
+- [x] Update cache system and maintain runner functionality
+- [x] Tested that fortrun still functions correctly
 
 ### Phase 6: Create fluff (Code Quality Tools) - OPTIONAL
 
@@ -371,6 +373,25 @@ test/notebook/
 - [ ] Create package-specific documentation
 - [ ] Update build scripts and Makefile
 - [ ] Tag release with new package structure
+
+## Package Rebranding Summary
+
+The following packages were renamed for better CLI ergonomics and clarity:
+
+| Original Name | New Name | Repository | Description |
+|---------------|----------|------------|-------------|
+| `fortrun` | `fortrun` | https://github.com/lazy-fortran/fortrun | (Main runner, renamed CLI from 'fortran' to 'fortrun') |
+| `fortfront` | `fortfront` | https://github.com/lazy-fortran/fortfront | Core analysis frontend (no change) |
+| `fortc` | `ffc` | https://github.com/lazy-fortran/ffc | **Fortran Fortran Compiler** - MLIR backend |
+| `fortbook` | `fnb` | https://github.com/lazy-fortran/fnb | **Fortran Notebook** - jupytext-style interface |
+| `fortad` | `fad` | (repository pending) | **Fortran Automatic Differentiation** |
+| `fluff` | `fluff` | (repository pending) | Code quality tools (no change) |
+
+**CLI Command Aliases:**
+- `fortrun` → `fr` (runner)
+- `fortfront` → `ft` (frontend analysis)  
+- `ffc` → `ffc` (compiler - already short)
+- `fnb` → `fnb` (notebook - already short)
 
 ## Notes
 

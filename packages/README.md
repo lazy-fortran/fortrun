@@ -1,6 +1,6 @@
 ## Architecture Overview
 
-The *lazy fortran* toolchain splits work across several packages: fortfront, fluff, fortc, fortad, fortrun, and fortnb — each focused on a clear purpose. This keeps code organized, dependencies minimal, and interfaces straightforward.
+The *lazy fortran* toolchain splits work across several packages: fortfront, fluff, ffc, fad, fortrun, and fnb — each focused on a clear purpose. This keeps code organized, dependencies minimal, and interfaces straightforward.
 
 ---
 
@@ -49,9 +49,9 @@ The *lazy fortran* toolchain splits work across several packages: fortfront, flu
 
 ---
 
-### 3. fortc
+### 3. ffc
 
-**Purpose:** Full compilation backend.
+**Purpose:** Fortran Fortran Compiler - MLIR compilation backend.
 
 **Features:**
 
@@ -59,7 +59,7 @@ The *lazy fortran* toolchain splits work across several packages: fortfront, flu
 - Continue lowering to LLVM IR and produce object code
 - Includes the MLIR backend implementation
 
-**Interfaces:** Offers a compiler CLI to produce object code.
+**Interfaces:** Offers a compiler CLI (`ffc`) to produce object code.
 
 **Dependencies:**
 
@@ -68,7 +68,7 @@ The *lazy fortran* toolchain splits work across several packages: fortfront, flu
 
 ---
 
-### 4. fortad
+### 4. fad
 
 **Purpose:** Automatic differentiation.
 
@@ -84,7 +84,7 @@ The *lazy fortran* toolchain splits work across several packages: fortfront, flu
 **Dependencies:**
 
 - fortfront for AST and semantic info
-- Any Enzyme-enabled Fortran compiler (fortc, Flang, etc.)
+- Any Enzyme-enabled Fortran compiler (ffc, Flang, etc.)
 
 ---
 
@@ -109,9 +109,9 @@ The *lazy fortran* toolchain splits work across several packages: fortfront, flu
 
 ---
 
-### 6. fortnb
+### 6. fnb
 
-**Purpose:** Notebook interface for Standard Fortran and *lazy fortran*.
+**Purpose:** Fortran Notebook - jupytext-style interactive computing.
 
 **Features:**
 
@@ -119,7 +119,7 @@ The *lazy fortran* toolchain splits work across several packages: fortfront, flu
 - Supports both Standard Fortran and *lazy fortran* syntax
 - Provides export to Markdown and PDF
 
-**Interfaces:** Offers API and CLI to convert notebooks to Markdown or PDF
+**Interfaces:** Offers API and CLI (`fnb`) to convert notebooks to Markdown or PDF
 
 **Dependencies:**
 
