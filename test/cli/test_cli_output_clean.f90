@@ -26,7 +26,7 @@ program test_cli_output_clean
     if (get_os_type() == OS_WINDOWS) then
         find_command = 'dir /s /b build\*.exe 2>nul | findstr "app\\fortrun.exe" | findstr /v "test" > "' // exe_path_file // '"'
     else
-        find_command = 'find build -name fortrun -type f -perm +111 | grep -v test | head -1 > "' // exe_path_file // '"'
+        find_command = 'find build -name fortrun -type f | grep -v test | head -1 > "' // exe_path_file // '"'
     end if
 
     call execute_command_line(trim(find_command), wait=.true.)
