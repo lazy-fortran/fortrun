@@ -36,7 +36,7 @@ module mlir_backend_types
 
 contains
 
-    ! Stub generate_code - will be overridden in mlir_backend module
+    ! Stub implementation - the real one should be in a backend extension
     subroutine generate_code(this, arena, prog_index, options, output, error_msg)
         class(mlir_backend_t), intent(inout) :: this
         type(ast_arena_t), intent(in) :: arena
@@ -45,8 +45,8 @@ contains
         character(len=:), allocatable, intent(out) :: output
         character(len=*), intent(out) :: error_msg
         
-        ! This should never be called - the real implementation is in mlir_backend
-        error_msg = "INTERNAL ERROR: generate_code stub called instead of real implementation"
+        ! This is a stub - real implementation should be provided elsewhere
+        error_msg = "MLIR backend not properly initialized"
         output = ""
     end subroutine generate_code
 

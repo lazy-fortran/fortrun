@@ -53,8 +53,8 @@ program test_assignment_overload_green
 
     prog_idx = push_program(arena, "test_assignment", [interface_idx, decl1_idx, decl2_idx, assign_idx])
 
-    ! Configure backend for compile mode
-    backend_opts%compile_mode = .true.
+    ! Configure backend for MLIR generation (not compile mode)
+    backend_opts%compile_mode = .false.
 
     ! Create MLIR backend
     call create_backend("mlir", backend, error_msg)
@@ -67,20 +67,48 @@ program test_assignment_overload_green
     call backend%generate_code(arena, prog_idx, backend_opts, mlir_code, &
                                error_msg)
 
+    ! Check for errors first
+    if (len_trim(error_msg) > 0) then
+        print *, "ERROR in generate_code:", trim(error_msg)
+        stop 1
+    end if
+
+    ! DEBUG: Show full MLIR output for analysis
+    print *, "=== FULL MLIR OUTPUT ==="
+    if (allocated(mlir_code)) then
+        print *, "MLIR code allocated, length:", len(mlir_code)
+        if (len(mlir_code) > 0) then
+            print *, mlir_code
+        else
+            print *, "(MLIR code is empty string)"
+        end if
+    else
+        print *, "(MLIR code not allocated)"
+    end if
+    print *, "=== END MLIR OUTPUT ==="
+    
     ! Check if assignment operator overload resolves to subroutine call
     if (index(mlir_code, "call @vector_assign") > 0) then
         print *, "PASS: Assignment operator overload works!"
         print *, "  = operator resolved to vector_assign subroutine"
+        
+        ! Check if it uses HLFIR operations
+        if (index(mlir_code, "hlfir.assign") > 0) then
+            print *, "  Uses HLFIR hlfir.assign: YES"
+        else
+            print *, "  Uses HLFIR hlfir.assign: NO (using fir.call instead)"
+        end if
+        
+        if (index(mlir_code, "!fir.ref") > 0) then
+            print *, "  Uses proper !fir.* types: YES"
+        else
+            print *, "  Uses proper !fir.* types: NO"
+        end if
+        
         passed = .true.
     else
         print *, "FAIL: Assignment operator overload still not working"
         print *, "  Expected: call @vector_assign for = operator"
-        if (len_trim(mlir_code) < 500) then
-            print *, "  Got: ", trim(mlir_code)
-        else
-            print *, "  Got long MLIR output (showing relevant part):"
-            print *, "  ", mlir_code(max(1, len(mlir_code) - 400):)
-        end if
         passed = .false.
     end if
 

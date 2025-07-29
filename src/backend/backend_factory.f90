@@ -2,7 +2,7 @@ module backend_factory
     use backend_interface
     use backend_constants
     use fortran_backend
-    use mlir_backend
+    use mlir_backend_impl
     implicit none
     private
 
@@ -38,7 +38,7 @@ contains
             allocate (fortran_backend_t :: backend_instance)
 
         case ("mlir")
-            allocate (mlir_backend_t :: backend_instance)
+            allocate (mlir_backend_impl_t :: backend_instance)
             print *, "DEBUG: Created MLIR backend"
 
         case ("c")

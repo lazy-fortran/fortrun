@@ -3,7 +3,7 @@
 module mlir_expressions
     use ast_core
     use ast_core, only: LITERAL_INTEGER, LITERAL_REAL, LITERAL_STRING, LITERAL_COMPLEX
-    use string_utils, only: int_to_str, string_to_int
+    use string_utils, only: int_to_char
     use mlir_backend_types
     use mlir_hlfir_helpers
     implicit none
@@ -61,7 +61,8 @@ contains
                     
                     ! HLFIR declare for variable
                     mlir = indent_str//declare_ssa//":2 = hlfir.declare "//trim(memref_ssa)// &
-                           " {var_name="""//trim(node%name)//"""} : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)"//new_line('a')
+                           " {var_name="""//trim(node%name)//"""} : (!fir.ref<i32>) -> "// &
+                           "(!fir.ref<i32>, !fir.ref<i32>)"//new_line('a')
                     
                     ! Create HLFIR expression from variable
                     mlir = mlir//indent_str//expr_ssa//" = hlfir.expr { %val = fir.load "//declare_ssa//"#0 : !fir.ref<i32>; "// &
@@ -71,7 +72,8 @@ contains
                     call backend%add_error("Undefined variable: "//trim(node%name))
                     backend%last_ssa_value = backend%next_ssa_value()
                     mlir = indent_str//backend%last_ssa_value//" = hlfir.expr { %err = fir.undefined : i32; "// &
-                           "fir.result %err : i32 } : !hlfir.expr<i32>  // ERROR: Undefined variable '"//trim(node%name)//"'"//new_line('a')
+                           "fir.result %err : i32 } : !hlfir.expr<i32>  // ERROR: Undefined variable '"// &
+                           trim(node%name)//"'"//new_line('a')
                 end if
             end block
         end if
@@ -137,6 +139,7 @@ contains
         character(len=:), allocatable :: mlir
         character(len=:), allocatable :: left_ref, right_ref, ssa_val, op_name
         character(len=:), allocatable :: left_ssa, right_ssa
+        character(len=:), allocatable :: left_val, right_val, result_val
 
         mlir = ""
 
@@ -162,75 +165,117 @@ contains
             return
         end if
 
-        ! Generate pure HLFIR binary operation
+        ! Generate arithmetic operations using arith dialect (HLFIR doesn't have arithmetic)
+        ! First extract values from HLFIR expressions
+        left_val = backend%next_ssa_value()
+        right_val = backend%next_ssa_value()
+        mlir = mlir//indent_str//left_val//" = hlfir.extract_expr "//left_ssa//" : (!hlfir.expr<i32>) -> i32"//new_line('a')
+        mlir = mlir//indent_str//right_val//" = hlfir.extract_expr "//right_ssa//" : (!hlfir.expr<i32>) -> i32"//new_line('a')
+        
         select case (trim(node%operator))
         case ("+")
+            result_val = backend%next_ssa_value()
+            mlir = mlir//indent_str//result_val//" = arith.addi "//left_val//", "//right_val//" : i32"//new_line('a')
             ssa_val = backend%next_ssa_value()
             backend%last_ssa_value = ssa_val
-            mlir = mlir//indent_str//ssa_val//" = hlfir.add "//left_ssa//", "//right_ssa//" : (!hlfir.expr<i32>, !hlfir.expr<i32>) -> !hlfir.expr<i32>"//new_line('a')
+            mlir = mlir//indent_str//ssa_val//" = hlfir.expr { fir.result "//result_val// &
+                   " : i32 } : !hlfir.expr<i32>"//new_line('a')
             return
         case ("-")
+            result_val = backend%next_ssa_value()
+            mlir = mlir//indent_str//result_val//" = arith.subi "//left_val//", "//right_val//" : i32"//new_line('a')
             ssa_val = backend%next_ssa_value()
             backend%last_ssa_value = ssa_val
-            mlir = mlir//indent_str//ssa_val//" = hlfir.sub "//left_ssa//", "//right_ssa//" : (!hlfir.expr<i32>, !hlfir.expr<i32>) -> !hlfir.expr<i32>"//new_line('a')
+            mlir = mlir//indent_str//ssa_val//" = hlfir.expr { fir.result "//result_val// &
+                   " : i32 } : !hlfir.expr<i32>"//new_line('a')
             return
         case ("*")
+            result_val = backend%next_ssa_value()
+            mlir = mlir//indent_str//result_val//" = arith.muli "//left_val//", "//right_val//" : i32"//new_line('a')
             ssa_val = backend%next_ssa_value()
             backend%last_ssa_value = ssa_val
-            mlir = mlir//indent_str//ssa_val//" = hlfir.mul "//left_ssa//", "//right_ssa//" : (!hlfir.expr<i32>, !hlfir.expr<i32>) -> !hlfir.expr<i32>"//new_line('a')
+            mlir = mlir//indent_str//ssa_val//" = hlfir.expr { fir.result "//result_val// &
+                   " : i32 } : !hlfir.expr<i32>"//new_line('a')
             return
         case ("/")
+            result_val = backend%next_ssa_value()
+            mlir = mlir//indent_str//result_val//" = arith.divsi "//left_val//", "//right_val//" : i32"//new_line('a')
             ssa_val = backend%next_ssa_value()
             backend%last_ssa_value = ssa_val
-            mlir = mlir//indent_str//ssa_val//" = hlfir.div "//left_ssa//", "//right_ssa//" : (!hlfir.expr<i32>, !hlfir.expr<i32>) -> !hlfir.expr<i32>"//new_line('a')
+            mlir = mlir//indent_str//ssa_val//" = hlfir.expr { fir.result "//result_val// &
+                   " : i32 } : !hlfir.expr<i32>"//new_line('a')
             return
         case ("==", ".eq.")
+            result_val = backend%next_ssa_value()
+            mlir = mlir//indent_str//result_val//" = arith.cmpi eq, "//left_val//", "//right_val//" : i32"//new_line('a')
             ssa_val = backend%next_ssa_value()
             backend%last_ssa_value = ssa_val
-            mlir = mlir//indent_str//ssa_val//" = hlfir.eq "//left_ssa//", "//right_ssa//" : (!hlfir.expr<i32>, !hlfir.expr<i32>) -> !hlfir.expr<i1>"//new_line('a')
+            mlir = mlir//indent_str//ssa_val//" = hlfir.expr { fir.result "//result_val// &
+                   " : i1 } : !hlfir.expr<i1>"//new_line('a')
             return
         case ("/=", ".ne.")
+            result_val = backend%next_ssa_value()
+            mlir = mlir//indent_str//result_val//" = arith.cmpi ne, "//left_val//", "//right_val//" : i32"//new_line('a')
             ssa_val = backend%next_ssa_value()
             backend%last_ssa_value = ssa_val
-            mlir = mlir//indent_str//ssa_val//" = hlfir.ne "//left_ssa//", "//right_ssa//" : (!hlfir.expr<i32>, !hlfir.expr<i32>) -> !hlfir.expr<i1>"//new_line('a')
+            mlir = mlir//indent_str//ssa_val//" = hlfir.expr { fir.result "//result_val// &
+                   " : i1 } : !hlfir.expr<i1>"//new_line('a')
             return
         case ("<", ".lt.")
+            result_val = backend%next_ssa_value()
+            mlir = mlir//indent_str//result_val//" = arith.cmpi slt, "//left_val//", "//right_val//" : i32"//new_line('a')
             ssa_val = backend%next_ssa_value()
             backend%last_ssa_value = ssa_val
-            mlir = mlir//indent_str//ssa_val//" = hlfir.lt "//left_ssa//", "//right_ssa//" : (!hlfir.expr<i32>, !hlfir.expr<i32>) -> !hlfir.expr<i1>"//new_line('a')
+            mlir = mlir//indent_str//ssa_val//" = hlfir.expr { fir.result "//result_val// &
+                   " : i1 } : !hlfir.expr<i1>"//new_line('a')
             return
         case ("<=", ".le.")
+            result_val = backend%next_ssa_value()
+            mlir = mlir//indent_str//result_val//" = arith.cmpi sle, "//left_val//", "//right_val//" : i32"//new_line('a')
             ssa_val = backend%next_ssa_value()
             backend%last_ssa_value = ssa_val
-            mlir = mlir//indent_str//ssa_val//" = hlfir.le "//left_ssa//", "//right_ssa//" : (!hlfir.expr<i32>, !hlfir.expr<i32>) -> !hlfir.expr<i1>"//new_line('a')
+            mlir = mlir//indent_str//ssa_val//" = hlfir.expr { fir.result "//result_val// &
+                   " : i1 } : !hlfir.expr<i1>"//new_line('a')
             return
         case (">", ".gt.")
+            result_val = backend%next_ssa_value()
+            mlir = mlir//indent_str//result_val//" = arith.cmpi sgt, "//left_val//", "//right_val//" : i32"//new_line('a')
             ssa_val = backend%next_ssa_value()
             backend%last_ssa_value = ssa_val
-            mlir = mlir//indent_str//ssa_val//" = hlfir.gt "//left_ssa//", "//right_ssa//" : (!hlfir.expr<i32>, !hlfir.expr<i32>) -> !hlfir.expr<i1>"//new_line('a')
+            mlir = mlir//indent_str//ssa_val//" = hlfir.expr { fir.result "//result_val// &
+                   " : i1 } : !hlfir.expr<i1>"//new_line('a')
             return
         case (">=", ".ge.")
+            result_val = backend%next_ssa_value()
+            mlir = mlir//indent_str//result_val//" = arith.cmpi sge, "//left_val//", "//right_val//" : i32"//new_line('a')
             ssa_val = backend%next_ssa_value()
             backend%last_ssa_value = ssa_val
-            mlir = mlir//indent_str//ssa_val//" = hlfir.ge "//left_ssa//", "//right_ssa//" : (!hlfir.expr<i32>, !hlfir.expr<i32>) -> !hlfir.expr<i1>"//new_line('a')
+            mlir = mlir//indent_str//ssa_val//" = hlfir.expr { fir.result "//result_val// &
+                   " : i1 } : !hlfir.expr<i1>"//new_line('a')
             return
         case ("%")
             ! Component access using hlfir.designate
             ssa_val = backend%next_ssa_value()
             backend%last_ssa_value = ssa_val
-            mlir = mlir//indent_str//ssa_val//" = hlfir.designate "//left_ssa//"[0] : (!hlfir.expr<!fir.type<T{f0:i32}>>) -> !hlfir.expr<i32>"//new_line('a')
+            mlir = mlir//indent_str//ssa_val//" = hlfir.designate "//left_ssa//"[0] : "// &
+                   "(!hlfir.expr<!fir.type<T{f0:i32}>>) -> !hlfir.expr<i32>"//new_line('a')
             return
         case ("//")
             ! String concatenation using hlfir.concat
             ssa_val = backend%next_ssa_value()
             backend%last_ssa_value = ssa_val
-            mlir = mlir//indent_str//ssa_val//" = hlfir.concat "//left_ssa//", "//right_ssa//" len ? : (!hlfir.expr<!fir.char<1,?>>, !hlfir.expr<!fir.char<1,?>>) -> !hlfir.expr<!fir.char<1,?>>"//new_line('a')
+            mlir = mlir//indent_str//ssa_val//" = hlfir.concat "//left_ssa//", "//right_ssa// &
+                   " len ? : (!hlfir.expr<!fir.char<1,?>>, !hlfir.expr<!fir.char<1,?>>) -> "// &
+                   "!hlfir.expr<!fir.char<1,?>>"//new_line('a')
             return
         case default
             ! Default to addition for unknown operators
+            result_val = backend%next_ssa_value()
+            mlir = mlir//indent_str//result_val//" = arith.addi "//left_val//", "//right_val//" : i32"//new_line('a')
             ssa_val = backend%next_ssa_value()
             backend%last_ssa_value = ssa_val
-            mlir = mlir//indent_str//ssa_val//" = hlfir.add "//left_ssa//", "//right_ssa//" : (!hlfir.expr<i32>, !hlfir.expr<i32>) -> !hlfir.expr<i32>"//new_line('a')
+            mlir = mlir//indent_str//ssa_val//" = hlfir.expr { fir.result "//result_val// &
+                   " : i32 } : !hlfir.expr<i32>"//new_line('a')
         end select
     end function generate_mlir_binary_op
 
@@ -251,13 +296,13 @@ contains
             array_size = size(node%element_indices)
             
             ! HLFIR: Create array using hlfir.array_ctor
-            mlir = mlir//generate_hlfir_constant_code(backend%next_ssa_value(), int_to_str(array_size), "index", indent_str)
+            mlir = mlir//generate_hlfir_constant_code(backend%next_ssa_value(), int_to_char(array_size), "index", indent_str)
             size_ssa = backend%last_ssa_value
             
             ! Allocate array storage
             alloc_ssa = backend%next_ssa_value()
-            mlir = mlir//indent_str//alloc_ssa//" = hlfir.allocate !fir.array<"//int_to_str(array_size)//"xi32>"// &
-                   " : !fir.heap<!fir.array<"//int_to_str(array_size)//"xi32>>"//new_line('a')
+            mlir = mlir//indent_str//alloc_ssa//" = hlfir.allocate !fir.array<"//int_to_char(array_size)//"xi32>"// &
+                   " : !fir.heap<!fir.array<"//int_to_char(array_size)//"xi32>>"//new_line('a')
             
             ! HLFIR: Use hlfir.array_ctor for array construction
             store_ssa = backend%next_ssa_value()
@@ -271,7 +316,7 @@ contains
                 mlir = mlir//trim(backend%last_ssa_value)
             end do
             
-            mlir = mlir//") : !hlfir.expr<!fir.array<"//int_to_str(array_size)//"xi32>>"//new_line('a')
+            mlir = mlir//") : !hlfir.expr<!fir.array<"//int_to_char(array_size)//"xi32>>"//new_line('a')
             
             backend%last_ssa_value = store_ssa
         else
@@ -348,15 +393,16 @@ contains
                         end do
                     end if
                     
-                    ! Generate HLFIR function call
-                    mlir = mlir//indent_str//result_ssa//" = hlfir.call @"//trim(node%name)//"() : () -> !hlfir.expr<i32>"//new_line('a')
+                    ! Generate FIR function call (HLFIR doesn't have call operations)
+                    mlir = mlir//indent_str//result_ssa//" = fir.call @"//trim(node%name)// &
+                           "() : () -> i32"//new_line('a')
                 end if
             end block
         else
-            ! HLFIR function call with no arguments
+            ! FIR function call with no arguments (HLFIR doesn't have call operations)
             result_ssa = backend%next_ssa_value()
             backend%last_ssa_value = result_ssa
-            mlir = indent_str//result_ssa//" = hlfir.call @"//trim(node%name)//"() : () -> !hlfir.expr<i32>"//new_line('a')
+            mlir = indent_str//result_ssa//" = fir.call @"//trim(node%name)//"() : () -> i32"//new_line('a')
         end if
     end function generate_mlir_call_or_subscript
 
