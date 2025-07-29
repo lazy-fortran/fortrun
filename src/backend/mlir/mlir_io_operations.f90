@@ -102,9 +102,8 @@ contains
             end do
         end if
 
-        ! Step 4: End external list output
-        mlir = mlir//indent_str//"fir.call @_FortranAioEndIoStatement("//cookie_ssa// &
-               ") : (!fir.llvm_ptr) -> i32"//new_line('a')
+        ! Step 4: End external list output and handle error specifiers
+        mlir = mlir//generate_io_error_handling(backend, arena, node, cookie_ssa, indent_str)
     end function generate_mlir_write_statement
 
     ! Generate MLIR for read statement - HLFIR-compliant with FIR runtime calls
@@ -148,9 +147,8 @@ contains
             end do
         end if
 
-        ! Step 4: End external list input
-        mlir = mlir//indent_str//"fir.call @_FortranAioEndIoStatement("//cookie_ssa// &
-               ") : (!fir.llvm_ptr) -> i32"//new_line('a')
+        ! Step 4: End external list input and handle error specifiers
+        mlir = mlir//generate_io_error_handling(backend, arena, node, cookie_ssa, indent_str)
     end function generate_mlir_read_statement
 
     ! Generate I/O error checking - Pure HLFIR
@@ -313,6 +311,74 @@ contains
         ! Delegate to HLFIR read implementation
         mlir = generate_mlir_read_statement(backend, arena, node, indent_str)
     end function generate_read_runtime_calls
+
+    ! Generate HLFIR-compliant I/O error handling for iostat/err/end specifiers
+    function generate_io_error_handling(backend, arena, io_node, cookie_ssa, indent_str) result(mlir)
+        class(mlir_backend_t), intent(inout) :: backend
+        type(ast_arena_t), intent(in) :: arena
+        class(*), intent(in) :: io_node  ! Can be read_statement_node or write_statement_node
+        character(len=*), intent(in) :: cookie_ssa, indent_str
+        character(len=:), allocatable :: mlir
+        character(len=:), allocatable :: status_ssa, iostat_ssa, err_cond_ssa, end_cond_ssa
+        integer :: iostat_var_index, err_label_index, end_label_index
+
+        mlir = ""
+        iostat_var_index = 0
+        err_label_index = 0 
+        end_label_index = 0
+
+        ! Extract error handling fields from the I/O node
+        select type (io_node)
+        type is (read_statement_node)
+            iostat_var_index = io_node%iostat_var_index
+            err_label_index = io_node%err_label_index
+            end_label_index = io_node%end_label_index
+        type is (write_statement_node)
+            iostat_var_index = io_node%iostat_var_index
+            err_label_index = io_node%err_label_index
+            end_label_index = io_node%end_label_index
+        end select
+
+        ! Step 1: End I/O statement and get status
+        status_ssa = backend%next_ssa_value()
+        mlir = mlir//indent_str//status_ssa//" = fir.call @_FortranAioEndIoStatement("//cookie_ssa// &
+               ") : (!fir.llvm_ptr) -> i32"//new_line('a')
+
+        ! Step 2: Handle iostat specifier (assign status to variable)
+        if (iostat_var_index > 0) then
+            mlir = mlir//generate_mlir_expression(backend, arena, iostat_var_index, indent_str)
+            iostat_ssa = backend%last_ssa_value
+            mlir = mlir//indent_str//"fir.store "//status_ssa//" to "//iostat_ssa// &
+                   " : !fir.ref<i32>"//new_line('a')
+        end if
+
+        ! Step 3: Handle err specifier (branch on any error)
+        if (err_label_index > 0) then
+            err_cond_ssa = backend%next_ssa_value()
+            mlir = mlir//indent_str//err_cond_ssa//" = arith.cmpi sgt, "//status_ssa//", "// &
+                   "fir.constant 0 : i32 : i32, i32"//new_line('a')
+            
+            ! Generate label from node index
+            mlir = mlir//indent_str//"cf.cond_br "//err_cond_ssa//", ^bb"// &
+                   io_int_to_str(err_label_index)//", ^bb_continue"//new_line('a')
+        end if
+
+        ! Step 4: Handle end specifier (branch on EOF - status < 0)
+        if (end_label_index > 0) then
+            end_cond_ssa = backend%next_ssa_value()
+            mlir = mlir//indent_str//end_cond_ssa//" = arith.cmpi slt, "//status_ssa//", "// &
+                   "fir.constant 0 : i32 : i32, i32"//new_line('a')
+            
+            ! Generate label from node index  
+            mlir = mlir//indent_str//"cf.cond_br "//end_cond_ssa//", ^bb"// &
+                   io_int_to_str(end_label_index)//", ^bb_continue"//new_line('a')
+        end if
+
+        ! Step 5: Continue label for normal execution
+        if (err_label_index > 0 .or. end_label_index > 0) then
+            mlir = mlir//indent_str//"^bb_continue:"//new_line('a')
+        end if
+    end function generate_io_error_handling
 
     ! Forward declaration placeholder for generate_mlir_expression
     function generate_mlir_expression(backend, arena, node_index, indent_str) result(mlir)

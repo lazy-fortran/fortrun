@@ -109,7 +109,14 @@
   - ✅ COMPLETE: Added func.func private declarations for all essential FIR runtime functions
   - ✅ COMPLETE: Using proper !fir.llvm_ptr, !fir.ref<!fir.char<1,0>>, and other !fir.* types
   - ✅ COMPLETE: Covers @_FortranAioBeginExternalListOutput, @_FortranAioEndIoStatement, @_FortranAioOutputCharacter/Integer/Real, and input functions
-- [ ] iostat, err, end specifiers using HLFIR error handling
+- [x] iostat, err, end specifiers using HLFIR error handling - COMPLETE: Full HLFIR-compliant error handling
+  - ✅ COMPLETE: Added iostat_var_index, err_label_index, end_label_index fields to I/O AST nodes
+  - ✅ COMPLETE: Added factory functions for creating I/O statements with error specifiers
+  - ✅ COMPLETE: Implemented generate_io_error_handling for HLFIR-compliant error processing
+  - ✅ COMPLETE: iostat specifier assigns FIR runtime status to variable (fir.store)
+  - ✅ COMPLETE: err specifier generates conditional branch on error (arith.cmpi sgt, cf.cond_br)
+  - ✅ COMPLETE: end specifier generates conditional branch on EOF (arith.cmpi slt, cf.cond_br)
+  - ✅ COMPLETE: Combined specifiers generate comprehensive error handling with proper control flow
 - [ ] Format descriptor parsing using HLFIR operations  
 - [ ] Add support for more I/O statement options (advance, rec, etc.)
 - [ ] Resolve backend output issue preventing test verification
