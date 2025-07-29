@@ -53,20 +53,20 @@ contains
 
         ! Create AST arena for: write(*,'(I5,F10.2,A20)') n, x, name
         arena = create_ast_stack()
-        
+
         ! Create variables to write
         int_idx = push_identifier(arena, "n", 1, 1)
         real_idx = push_identifier(arena, "x", 1, 1)
         str_idx = push_identifier(arena, "name", 1, 1)
-        
+
         ! Create write statement with format descriptor
-        write_idx = push_write_statement_with_format(arena, "*", [int_idx, real_idx, str_idx], &
-                                                   "(I5,F10.2,A20)", 1, 1)
-        
+write_idx = push_write_statement_with_format(arena, "*", [int_idx, real_idx, str_idx], &
+                                                     "(I5,F10.2,A20)", 1, 1)
+
         ! Create program
         prog_idx = push_program(arena, "test_prog", [write_idx], 1, 1)
 
-        ! Set backend options  
+        ! Set backend options
         options%compile_mode = .false.
         options%debug_info = .false.
 
@@ -80,7 +80,7 @@ contains
 
         ! Check for HLFIR-compliant format descriptor handling
         ! Should generate format parsing operations and typed I/O calls
-        if (index(output, "fir.call @_FortranAioBeginExternalFormattedOutput") > 0 .and. &
+      if (index(output, "fir.call @_FortranAioBeginExternalFormattedOutput") > 0 .and. &
             index(output, "fir.call @_FortranAioOutputInteger") > 0 .and. &
             index(output, "fir.call @_FortranAioOutputReal") > 0 .and. &
             index(output, "fir.call @_FortranAioOutputCharacter") > 0) then
@@ -117,18 +117,18 @@ contains
 
         ! Create AST arena for: write(*,'(3(I5,1X))') arr(1:3)
         arena = create_ast_stack()
-        
+
         ! Create array subscript expression
         arr_idx = push_array_section(arena, "arr", 1, 3, 1, 1)
-        
+
         ! Create write statement with repeated format descriptor
         write_idx = push_write_statement_with_format(arena, "*", [arr_idx], &
-                                                   "(3(I5,1X))", 1, 1)
-        
+                                                     "(3(I5,1X))", 1, 1)
+
         ! Create program
         prog_idx = push_program(arena, "test_prog", [write_idx], 1, 1)
 
-        ! Set backend options  
+        ! Set backend options
         options%compile_mode = .false.
         options%debug_info = .false.
 
@@ -176,18 +176,18 @@ contains
 
         ! Create AST arena for: write(*,'(E15.7E3)') scientific_val
         arena = create_ast_stack()
-        
+
         ! Create variable
         val_idx = push_identifier(arena, "scientific_val", 1, 1)
-        
+
         ! Create write statement with scientific format
         write_idx = push_write_statement_with_format(arena, "*", [val_idx], &
-                                                   "(E15.7E3)", 1, 1)
-        
+                                                     "(E15.7E3)", 1, 1)
+
         ! Create program
         prog_idx = push_program(arena, "test_prog", [write_idx], 1, 1)
 
-        ! Set backend options  
+        ! Set backend options
         options%compile_mode = .false.
         options%debug_info = .false.
 
@@ -235,19 +235,19 @@ contains
 
         ! Create AST arena for: write(*,fmt) value
         arena = create_ast_stack()
-        
+
         ! Create variables
         val_idx = push_identifier(arena, "value", 1, 1)
         fmt_idx = push_identifier(arena, "fmt", 1, 1)
-        
+
         ! Create write statement with runtime format
         write_idx = push_write_statement_with_runtime_format(arena, "*", [val_idx], &
-                                                           fmt_idx, 1, 1)
-        
+                                                             fmt_idx, 1, 1)
+
         ! Create program
         prog_idx = push_program(arena, "test_prog", [write_idx], 1, 1)
 
-        ! Set backend options  
+        ! Set backend options
         options%compile_mode = .false.
         options%debug_info = .false.
 
@@ -271,37 +271,6 @@ contains
         end if
     end function test_runtime_format_expressions
 
-    ! Helper functions that need to be implemented (RED phase placeholders)
-    function push_write_statement_with_format(arena, unit_spec, arg_indices, format_spec, line, column) result(write_index)
-        type(ast_arena_t), intent(inout) :: arena
-        character(len=*), intent(in) :: unit_spec, format_spec
-        integer, intent(in) :: arg_indices(:)
-        integer, intent(in) :: line, column
-        integer :: write_index
-        
-        ! Placeholder - should create write statement with parsed format
-        write_index = 0
-    end function push_write_statement_with_format
-
-    function push_array_section(arena, array_name, start_idx, end_idx, line, column) result(section_index)
-        type(ast_arena_t), intent(inout) :: arena
-        character(len=*), intent(in) :: array_name
-        integer, intent(in) :: start_idx, end_idx, line, column
-        integer :: section_index
-        
-        ! Placeholder - should create array section expression
-        section_index = 0
-    end function push_array_section
-
-    function push_write_statement_with_runtime_format(arena, unit_spec, arg_indices, format_var, line, column) result(write_index)
-        type(ast_arena_t), intent(inout) :: arena
-        character(len=*), intent(in) :: unit_spec
-        integer, intent(in) :: arg_indices(:), format_var
-        integer, intent(in) :: line, column
-        integer :: write_index
-        
-        ! Placeholder - should create write statement with runtime format
-        write_index = 0
-    end function push_write_statement_with_runtime_format
+    ! Helper functions removed - now provided by ast_factory module
 
 end program test_format_descriptor_parsing

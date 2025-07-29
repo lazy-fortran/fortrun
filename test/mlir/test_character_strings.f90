@@ -1,6 +1,7 @@
 program test_character_strings
     use iso_fortran_env, only: error_unit
     use mlir_backend
+    use backend_factory
     use backend_interface
     use ast_core, only: ast_arena_t, create_ast_stack, LITERAL_STRING, LITERAL_INTEGER
     use ast_factory
@@ -35,13 +36,23 @@ contains
     function test_character_declaration() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
         integer :: decl_idx, prog_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
+
         error_msg = ""
 
         ! Test: character(len=20) :: name
@@ -77,13 +88,23 @@ contains
     function test_character_assignment() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
         integer :: decl_idx, literal_idx, assign_idx, prog_idx, var_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
+
         error_msg = ""
 
         ! Test: character(len=20) :: name
@@ -128,13 +149,23 @@ contains
     function test_string_concatenation() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
         integer :: concat_idx, prog_idx, str1_idx, str2_idx, result_idx, assign_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
+
         error_msg = ""
 
         ! Test: character(len=20) :: result
@@ -180,7 +211,8 @@ contains
     function test_substring_operations() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
@@ -188,6 +220,15 @@ contains
         integer :: result_idx, assign_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
+
         error_msg = ""
 
         ! Test: character(len=20) :: str, result
@@ -237,13 +278,23 @@ contains
     function test_character_intrinsics() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
         integer :: len_call_idx, prog_idx, str_idx, result_idx, assign_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
+
         error_msg = ""
 
         ! Test: character(len=20) :: str

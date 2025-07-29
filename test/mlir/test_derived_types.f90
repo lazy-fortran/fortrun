@@ -1,6 +1,7 @@
 program test_derived_types
     use iso_fortran_env, only: error_unit
     use mlir_backend
+    use backend_factory
     use backend_interface
     use ast_core, only: ast_arena_t, create_ast_stack, LITERAL_INTEGER, LITERAL_REAL, LITERAL_STRING
     use ast_factory
@@ -35,7 +36,8 @@ contains
     function test_simple_type_definition() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
@@ -43,6 +45,15 @@ contains
         integer :: x_decl_idx, y_decl_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
+
         error_msg = ""
 
         ! Test: type :: point_t
@@ -85,7 +96,8 @@ contains
     function test_type_with_multiple_components() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
@@ -93,6 +105,15 @@ contains
         integer :: x_decl_idx, y_decl_idx, z_decl_idx, name_decl_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
+
         error_msg = ""
 
         ! Test: type :: person_t
@@ -137,7 +158,8 @@ contains
     function test_type_constructor() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
@@ -146,6 +168,15 @@ contains
         integer :: x_decl_idx, y_decl_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
+
         error_msg = ""
 
         ! Test: type :: point_t
@@ -199,7 +230,8 @@ contains
     function test_component_access() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
@@ -207,6 +239,15 @@ contains
         integer :: point_var_idx, x_var_idx, x_decl_idx, y_decl_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
+
         error_msg = ""
 
         ! Test: type :: point_t
@@ -258,7 +299,8 @@ contains
     function test_nested_types() result(passed)
         logical :: passed
         type(ast_arena_t) :: arena
-        type(mlir_backend_t) :: backend
+        class(backend_t), allocatable :: backend
+        character(len=256) :: factory_error
         type(backend_options_t) :: options
         character(len=:), allocatable :: output
         character(len=256) :: error_msg
@@ -266,6 +308,15 @@ contains
         integer :: x_decl_idx, y_decl_idx, center_decl_idx, radius_decl_idx
 
         passed = .false.
+        factory_error = ""
+
+        ! Create MLIR backend
+        call create_backend("mlir", backend, factory_error)
+        if (len_trim(factory_error) > 0) then
+            print *, "FAIL: Could not create MLIR backend: ", trim(factory_error)
+            return
+        end if
+
         error_msg = ""
 
         ! Test: type :: point_t

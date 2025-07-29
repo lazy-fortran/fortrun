@@ -30,7 +30,6 @@ module notebook_executor
 
 contains
 
-
     subroutine execute_notebook(notebook, results, custom_cache_dir, verbose_level)
         type(notebook_t), intent(inout) :: notebook
         type(execution_result_t), intent(out) :: results
@@ -76,22 +75,22 @@ contains
             end if
 
             ! Acquire cache lock with NO WAIT to prevent hanging
-call debug_print('notebook_executor - attempting to acquire cache lock (NO WAIT)')
-            call debug_print('cache_dir = ' // trim(cache_dir))
-            call debug_print('lock_name = notebook_' // trim(cache_key))
-            call debug_print('thread ID = ' // int_to_char(get_process_id()))
+      call debug_print('notebook_executor - attempting to acquire cache lock (NO WAIT)')
+            call debug_print('cache_dir = '//trim(cache_dir))
+            call debug_print('lock_name = notebook_'//trim(cache_key))
+            call debug_print('thread ID = '//int_to_char(get_process_id()))
             call flush (6)
 
             ! Use no-wait mode to prevent hanging in CI
           lock_acquired = acquire_lock(cache_dir, 'notebook_'//trim(cache_key), .false.)
 
-            call debug_print('lock_acquired = ' // logical_to_char(lock_acquired))
+            call debug_print('lock_acquired = '//logical_to_char(lock_acquired))
             call flush (6)
 
             if (.not. lock_acquired) then
                 results%success = .false.
                 results%error_message = "Could not acquire cache lock"
-   call debug_print('notebook_executor - failed to acquire lock, returning error')
+         call debug_print('notebook_executor - failed to acquire lock, returning error')
                 call flush (6)
                 return
             end if
@@ -163,7 +162,7 @@ call debug_print('notebook_executor - attempting to acquire cache lock (NO WAIT)
 
         ! Generate main program
         call generate_main_program(notebook, join_path(cache_dir, 'notebook_' // trim(cache_key) // '_outputs.txt'), main_content)
-        open (newunit=unit, file=join_path(project_dir, 'app/main.f90'), status='replace')
+      open (newunit=unit, file=join_path(project_dir, 'app/main.f90'), status='replace')
         write (unit, '(a)') main_content
         close (unit)
 
@@ -270,12 +269,12 @@ call debug_print('notebook_executor - attempting to acquire cache lock (NO WAIT)
         character(len=:), allocatable, intent(out) :: module_content
 
         ! Minimal module content to avoid compiler corruption
-        module_content = 'module notebook_execution' // achar(10) // &
-                        'implicit none' // achar(10) // &
-                        'contains' // achar(10) // &
-                        'subroutine cell_1()' // achar(10) // &
-                        'end subroutine' // achar(10) // &
-                        'end module'
+        module_content = 'module notebook_execution'//achar(10)// &
+                         'implicit none'//achar(10)// &
+                         'contains'//achar(10)// &
+                         'subroutine cell_1()'//achar(10)// &
+                         'end subroutine'//achar(10)// &
+                         'end module'
 
     end subroutine generate_notebook_module
 
@@ -521,15 +520,15 @@ call debug_print('notebook_executor - attempting to acquire cache lock (NO WAIT)
             command = 'cd '//trim(project_dir)//' && timeout 30 fpm run'
         end if
         call debug_print('About to execute notebook command:')
-        call debug_print('command = ' // trim(command))
-        call debug_print('project_dir = ' // trim(project_dir))
-        call debug_print('thread ID = ' // int_to_char(get_process_id()))
+        call debug_print('command = '//trim(command))
+        call debug_print('project_dir = '//trim(project_dir))
+        call debug_print('thread ID = '//int_to_char(get_process_id()))
         call flush (6)
 
         call execute_and_capture(command, output, exit_code)
 
-        call debug_print('Execution completed with exit_code = ' // int_to_char(exit_code))
-        call debug_print('thread ID = ' // int_to_char(get_process_id()))
+       call debug_print('Execution completed with exit_code = '//int_to_char(exit_code))
+        call debug_print('thread ID = '//int_to_char(get_process_id()))
         call flush (6)
 
         ! Read actual output from notebook_output module
@@ -723,20 +722,20 @@ call debug_print('notebook_executor - attempting to acquire cache lock (NO WAIT)
 
         ! Use PID in temp file to avoid conflicts
         write (pid_str, '(i0)') get_process_id()
-        temp_file = create_temp_file('fortran_exec_'//trim(pid_str)//'_fortran_exec', '.out')
+   temp_file = create_temp_file('fortran_exec_'//trim(pid_str)//'_fortran_exec', '.out')
 
         full_command = trim(command)//' > '//trim(escape_shell_arg(temp_file))//' 2>&1'
 
         call debug_print('execute_and_capture starting')
-        call debug_print('full_command = ' // trim(full_command))
-        call debug_print('thread ID = ' // int_to_char(get_process_id()))
-        call debug_print('temp_file = ' // trim(temp_file))
+        call debug_print('full_command = '//trim(full_command))
+        call debug_print('thread ID = '//int_to_char(get_process_id()))
+        call debug_print('temp_file = '//trim(temp_file))
         call flush (6)
 
         call execute_command_line(full_command, exitstat=exit_code)
 
  call debug_print('execute_command_line returned with exit_code = ' // int_to_char(exit_code))
-        call debug_print('thread ID = ' // int_to_char(get_process_id()))
+        call debug_print('thread ID = '//int_to_char(get_process_id()))
         call flush (6)
 
         inquire (file=temp_file, size=file_size)
@@ -776,22 +775,22 @@ call debug_print('notebook_executor - attempting to acquire cache lock (NO WAIT)
 
     end function get_process_id
 
-    subroutine build_module_content(variables_section, procedures_section, module_content)
+  subroutine build_module_content(variables_section, procedures_section, module_content)
         character(len=*), intent(in) :: variables_section, procedures_section
         character(len=:), allocatable, intent(out) :: module_content
-        
+
         ! Minimal content to avoid module file corruption
-        module_content = 'module notebook_execution' // achar(10) // &
-                        'use notebook_output' // achar(10) // &
-                        'implicit none' // achar(10) // &
-                        trim(variables_section) // achar(10) // &
-                        'contains' // achar(10) // &
-                        trim(procedures_section) // achar(10) // &
-                        'subroutine fortplot_show_interceptor()' // achar(10) // &
-                        'call notebook_print("(Plot shown)")' // achar(10) // &
-                        'end subroutine' // achar(10) // &
-                        'end module notebook_execution'
-        
+        module_content = 'module notebook_execution'//achar(10)// &
+                         'use notebook_output'//achar(10)// &
+                         'implicit none'//achar(10)// &
+                         trim(variables_section)//achar(10)// &
+                         'contains'//achar(10)// &
+                         trim(procedures_section)//achar(10)// &
+                         'subroutine fortplot_show_interceptor()'//achar(10)// &
+                         'call notebook_print("(Plot shown)")'//achar(10)// &
+                         'end subroutine'//achar(10)// &
+                         'end module notebook_execution'
+
     end subroutine build_module_content
 
 end module notebook_executor
