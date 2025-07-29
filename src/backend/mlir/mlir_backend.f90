@@ -106,6 +106,7 @@ contains
 
         ! HLFIR: Use built-in HLFIR I/O operations (no external declarations needed)
         mlir = mlir//generate_hlfir_io_runtime_decls(backend, "  ")
+        print *, "DEBUG: After FIR runtime decls, mlir length:", len_trim(mlir)
         mlir = mlir//new_line('a')
 
         ! Add optimization attributes if enabled (only when not compiling)

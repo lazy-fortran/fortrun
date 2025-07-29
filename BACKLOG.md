@@ -105,7 +105,10 @@
   - ✅ Now follows HLFIR specification: "No I/O operations (use FIR runtime calls: fir.call @_FortranAio*)"
 
 **Remaining Work**:
-- [ ] Runtime library declarations using proper !fir.* types
+- [x] Runtime library declarations using proper !fir.* types - COMPLETE: Added FIR runtime function declarations
+  - ✅ COMPLETE: Added func.func private declarations for all essential FIR runtime functions
+  - ✅ COMPLETE: Using proper !fir.llvm_ptr, !fir.ref<!fir.char<1,0>>, and other !fir.* types
+  - ✅ COMPLETE: Covers @_FortranAioBeginExternalListOutput, @_FortranAioEndIoStatement, @_FortranAioOutputCharacter/Integer/Real, and input functions
 - [ ] iostat, err, end specifiers using HLFIR error handling
 - [ ] Format descriptor parsing using HLFIR operations  
 - [ ] Add support for more I/O statement options (advance, rec, etc.)
