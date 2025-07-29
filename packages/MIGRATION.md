@@ -177,11 +177,11 @@ test/mlir/
 
 ---
 
-## 5. fortrun (packages/fortrun)
+## 5. fortrun (root repository)
 
-**Purpose:** Code runner, package manager, caching system
+**Purpose:** Code runner, package manager, caching system - REMAINS AS ROOT REPOSITORY
 
-### Source Files to Keep
+### Source Files (Root Repository Structure)
 
 ```
 src/cache/
@@ -227,7 +227,7 @@ app/
 └── main.f90
 ```
 
-### Test Files to Keep
+### Test Files (Root Repository)
 
 ```
 test/cache/
@@ -247,8 +247,10 @@ test/standard_fortran/
 
 ### Dependencies
 - fortfront (for parsing and analysis)
-- FPM (for package resolution and build metadata)
+- FPM (for package resolution and build metadata)  
 - Any supported Fortran compiler
+
+**Note:** fortrun remains as the main repository and orchestrator. No packages/fortrun/ directory needed.
 
 ---
 
