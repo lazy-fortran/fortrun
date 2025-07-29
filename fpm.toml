@@ -1,10 +1,10 @@
-name = "fortran"
+name = "fortrun"
 version = "0.1.0"
 license = "license"
 author = "Christopher Albert"
 maintainer = "albert@tugraz.at"
 copyright = "Copyright 2025, Christopher Albert"
-description = "Make Python Fortran again - Run Fortran programs directly without manual compilation"
+description = "Fortran runner with dependency resolution, caching, and frontend analysis"
 [build]
 auto-executables = true
 auto-tests = true
