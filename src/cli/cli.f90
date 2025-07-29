@@ -103,7 +103,7 @@ contains
             else if (expecting_jobs) then
                 read (arg, *, iostat=iostat) parallel_jobs
                 if (iostat /= 0 .or. parallel_jobs < 1) then
-                    print '(a)', 'Error: Invalid number of jobs. Must be a positive integer.'
+               print '(a)', 'Error: Invalid number of jobs. Must be a positive integer.'
                     stop 1
                 end if
                 expecting_jobs = .false.
@@ -177,7 +177,7 @@ contains
                 from_ast = .true.
             else if (arg == '--from-semantic') then
                 from_semantic = .true.
-            ! MLIR compilation modes moved to fortc package
+                ! MLIR compilation modes moved to fortc package
             else if (arg == '-o' .or. arg == '--output') then
                 expecting_output = .true.
             else if (arg == '--flag') then
@@ -255,7 +255,7 @@ contains
                                                 parallel_jobs, no_wait, notebook_mode, &
                                                 notebook_output, standardize_only, &
                                                 clear_cache, cache_info, debug_tokens, &
-                                                debug_ast, debug_semantic, debug_standardize, debug_codegen, &
+                          debug_ast, debug_semantic, debug_standardize, debug_codegen, &
                                                 from_tokens, from_ast, from_semantic, &
                                                 has_stdin, nargs_override)
         character(len=*), intent(out) :: filename

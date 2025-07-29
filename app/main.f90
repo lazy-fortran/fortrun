@@ -112,12 +112,12 @@ contains
         print '(a)', '  --cache-dir DIR   Use custom cache directory'
         print '(a)', '  --config-dir DIR  Use custom config directory'
         print '(a)', '  --flag FLAGS      Pass custom flags to FPM compiler'
-        print '(a)', '                    (.f90: user flags only, .f: opinionated + user flags)'
+print '(a)', '                    (.f90: user flags only, .f: opinionated + user flags)'
         print '(a)', '  --no-wait         Fail immediately if cache is locked'
-        print '(a)', '  --standardize     Output standardized (.f files to F90) to STDOUT'
+      print '(a)', '  --standardize     Output standardized (.f files to F90) to STDOUT'
         print '(a)', '  --emit-f90        Synonym for --standardize'
         print '(a)', '  --emit-hlfir      Emit HLFIR (High-Level Fortran IR) to STDOUT'
-        print '(a)', '  --emit-fir        Emit FIR (Fortran IR, lowered from HLFIR) to STDOUT'
+  print '(a)', '  --emit-fir        Emit FIR (Fortran IR, lowered from HLFIR) to STDOUT'
         print '(a)', '  --emit-llvm       Emit LLVM IR (lowered from FIR) to STDOUT'
         print '(a)', '  --compile         Compile to object code via full MLIR pipeline'
         print '(a)', '  --enable-ad       Enable automatic differentiation with Enzyme'
@@ -133,8 +133,8 @@ contains
         print '(a)', ''
         print '(a)', 'JSON Pipeline Input:'
         print '(a)', '  --from-tokens     Read tokens from JSON file (skip lexing)'
-        print '(a)', '  --from-ast        Read AST from JSON file (skip lexing + parsing)'
-        print '(a)', '  --from-semantic   Read semantic AST from JSON file (skip to codegen)'
+      print '(a)', '  --from-ast        Read AST from JSON file (skip lexing + parsing)'
+   print '(a)', '  --from-semantic   Read semantic AST from JSON file (skip to codegen)'
         print '(a)', ''
         print '(a)', 'Debug Output (JSON):'
         print '(a)', '  --debug-tokens    Output tokens as JSON'
@@ -143,7 +143,7 @@ contains
         print '(a)', '  --debug-codegen   Output generated code as JSON'
         print '(a)', ''
         print '(a)', 'Environment:'
-        print '(a)', '  OMP_NUM_THREADS   Number of parallel build threads (FPM uses OpenMP)'
+   print '(a)', '  OMP_NUM_THREADS   Number of parallel build threads (FPM uses OpenMP)'
     end subroutine print_help
 
     subroutine handle_standardize_only(input_file)
@@ -173,7 +173,7 @@ contains
             block
                 use system_utils, only: escape_shell_arg
                 call execute_command_line('cp "'//trim(escape_shell_arg(input_file))// &
-                                          '" "'//trim(escape_shell_arg(temp_output))//'"', exitstat=ios)
+                          '" "'//trim(escape_shell_arg(temp_output))//'"', exitstat=ios)
             end block
             if (ios /= 0) then
                 error_msg = 'Failed to copy file'
@@ -238,7 +238,7 @@ contains
                 if (verbose_level > 0) then
                     print '(a)', 'Running file with cleared cache...'
                 end if
-                call run_fortran_file(filename, exit_code, verbose_level, custom_cache_dir, &
+           call run_fortran_file(filename, exit_code, verbose_level, custom_cache_dir, &
                                       '', 0, .false., '')
                 if (exit_code /= 0) then
                     stop 1
