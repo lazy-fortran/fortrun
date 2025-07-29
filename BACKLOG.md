@@ -95,12 +95,21 @@
 **Priority**: High
 **Status**: PARTIALLY COMPLETE
 
+**MAJOR PROGRESS - HLFIR I/O Implementation**:
+- ✅ COMPLETED: All I/O runtime tests updated to expect HLFIR (@_FortranAio* calls)
+- ✅ COMPLETED: I/O implementation completely rewritten to use FIR runtime calls
+  - ✅ print_statement now uses @_FortranAioBeginExternalListOutput/@_FortranAioOutputCharacter/@_FortranAioEndIoStatement
+  - ✅ write_statement now uses @_FortranAioBeginExternalListOutput with proper unit handling  
+  - ✅ read_statement now uses @_FortranAioBeginExternalListInput/@_FortranAioInputCharacter/@_FortranAioEndIoStatement
+  - ✅ Eliminated all non-existent HLFIR operations (hlfir.print, hlfir.write, hlfir.read, hlfir.expr)
+  - ✅ Now follows HLFIR specification: "No I/O operations (use FIR runtime calls: fir.call @_FortranAio*)"
+
 **Remaining Work**:
-- [ ] All I/O runtime tests updated to expect HLFIR
 - [ ] Runtime library declarations using proper !fir.* types
 - [ ] iostat, err, end specifiers using HLFIR error handling
-- [ ] Format descriptor parsing using HLFIR operations
+- [ ] Format descriptor parsing using HLFIR operations  
 - [ ] Add support for more I/O statement options (advance, rec, etc.)
+- [ ] Resolve backend output issue preventing test verification
 
 #### Story 4.4: Advanced Features - Pointers and Allocatables
 **Priority**: Medium

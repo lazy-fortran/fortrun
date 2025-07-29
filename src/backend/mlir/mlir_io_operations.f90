@@ -21,164 +21,136 @@ contains
         str = trim(adjustl(str))
     end function io_int_to_str
 
-    ! Generate MLIR for print statement - Pure HLFIR
+    ! Generate MLIR for print statement - HLFIR-compliant with FIR runtime calls
     function generate_mlir_print_statement(backend, arena, node, indent_str) result(mlir)
         class(mlir_backend_t), intent(inout) :: backend
         type(ast_arena_t), intent(in) :: arena
         type(print_statement_node), intent(in) :: node
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
-        character(len=:), allocatable :: format_expr, arg_expr, print_ssa
+        character(len=:), allocatable :: cookie_ssa, format_ssa, arg_ssa
         integer :: i
 
         mlir = ""
+        
+        ! DEBUG: Verify this function is being called
+        print *, "DEBUG: generate_mlir_print_statement called - using FIR runtime calls"
 
-        ! HLFIR: Use hlfir.print for formatted or list-directed output
-        if (allocated(node%format_spec) .and. len_trim(node%format_spec) > 0) then
-            ! Formatted print - first generate format expression
-            format_expr = backend%next_ssa_value()
-            mlir = mlir//indent_str//format_expr//" = hlfir.expr { %fmt = fir.string_lit """//trim(node%format_spec)// &
-                   """ : !fir.char<1,"//trim(io_int_to_str(len_trim(node%format_spec)))//">; fir.result %fmt : !fir.char<1,"// &
-                   trim(io_int_to_str(len_trim(node%format_spec)))//"> } : !hlfir.expr<!fir.char<1,"// &
-                   trim(io_int_to_str(len_trim(node%format_spec)))//">>"//new_line('a')
-        end if
+        ! HLFIR-compliant I/O: Use FIR runtime calls @_FortranAio* (not hlfir.print)
+        ! Step 1: Begin external list output for print statement
+        cookie_ssa = backend%next_ssa_value()
+        mlir = mlir//indent_str//cookie_ssa//" = fir.call @_FortranAioBeginExternalListOutput("// &
+               "fir.constant 6 : i32, fir.constant 0 : !fir.ref<!fir.char<1,0>>, "// &
+               "fir.constant 0 : i32) : (i32, !fir.ref<!fir.char<1,0>>, i32) -> !fir.llvm_ptr"//new_line('a')
 
-        ! Generate print operations for all arguments
+        ! Step 2: Output each argument using appropriate FIR runtime call
         if (allocated(node%arg_indices)) then
             do i = 1, size(node%arg_indices)
                 ! Generate expression for each argument
-                arg_expr = generate_mlir_expression(backend, arena, node%arg_indices(i), indent_str)
-                mlir = mlir//arg_expr
+                mlir = mlir//generate_mlir_expression(backend, arena, node%arg_indices(i), indent_str)
+                arg_ssa = backend%last_ssa_value
                 
-                ! Generate HLFIR print operation
-                print_ssa = backend%next_ssa_value()
-                if (allocated(node%format_spec) .and. len_trim(node%format_spec) > 0) then
-                    ! Formatted print
-                    mlir = mlir//indent_str//print_ssa//" = hlfir.print "//backend%last_ssa_value//" format "//format_expr// &
-                           " : (!hlfir.expr<*>, !hlfir.expr<!fir.char<1,?>>) -> ()"//new_line('a')
-                else
-                    ! List-directed print
-                    mlir = mlir//indent_str//print_ssa//" = hlfir.print "//backend%last_ssa_value// &
-                           " : (!hlfir.expr<*>) -> ()"//new_line('a')
-                end if
+                ! Output the argument using FIR runtime call (assuming string for now)
+                mlir = mlir//indent_str//"fir.call @_FortranAioOutputCharacter("//cookie_ssa//", "//arg_ssa// &
+                       ", fir.constant 1 : i64) : (!fir.llvm_ptr, !fir.ref<!fir.char<1,?>>, i64) -> i1"//new_line('a')
             end do
-        else
-            ! Print with no arguments - just newline
-            print_ssa = backend%next_ssa_value()
-            mlir = mlir//indent_str//print_ssa//" = hlfir.print : () -> ()"//new_line('a')
         end if
+
+        ! Step 3: End external list output
+        mlir = mlir//indent_str//"fir.call @_FortranAioEndIoStatement("//cookie_ssa// &
+               ") : (!fir.llvm_ptr) -> i32"//new_line('a')
     end function generate_mlir_print_statement
 
-    ! Generate MLIR for write statement - Pure HLFIR
+    ! Generate MLIR for write statement - HLFIR-compliant with FIR runtime calls
     function generate_mlir_write_statement(backend, arena, node, indent_str) result(mlir)
         class(mlir_backend_t), intent(inout) :: backend
         type(ast_arena_t), intent(in) :: arena
         type(write_statement_node), intent(in) :: node
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
-        character(len=:), allocatable :: unit_expr, format_expr, arg_expr, write_ssa
+        character(len=:), allocatable :: unit_ssa, cookie_ssa, arg_ssa
         integer :: i
 
         mlir = ""
 
-        ! Generate unit expression (default to standard output if not specified)
+        ! HLFIR-compliant I/O: Use FIR runtime calls @_FortranAio* (not hlfir.write)
+        ! Step 1: Create unit SSA value
+        unit_ssa = backend%next_ssa_value()
         if (allocated(node%unit_spec) .and. len_trim(node%unit_spec) > 0) then
-            unit_expr = backend%next_ssa_value()
-            mlir = mlir//indent_str//unit_expr//" = hlfir.expr { %unit = fir.constant "//trim(node%unit_spec)// &
-                   " : i32; fir.result %unit : i32 } : !hlfir.expr<i32>"//new_line('a')
+            mlir = mlir//indent_str//unit_ssa//" = fir.constant "//trim(node%unit_spec)//" : i32"//new_line('a')
         else
             ! Default to unit 6 (standard output)
-            unit_expr = backend%next_ssa_value()
-            mlir = mlir//indent_str//unit_expr//" = hlfir.expr { %unit = fir.constant 6 : i32; "// &
-                   "fir.result %unit : i32 } : !hlfir.expr<i32>"//new_line('a')
+            mlir = mlir//indent_str//unit_ssa//" = fir.constant 6 : i32"//new_line('a')
         end if
 
-        ! Generate format expression if specified
-        if (allocated(node%format_spec) .and. len_trim(node%format_spec) > 0) then
-            format_expr = backend%next_ssa_value()
-            mlir = mlir//indent_str//format_expr//" = hlfir.expr { %fmt = fir.string_lit """//trim(node%format_spec)// &
-                   """ : !fir.char<1,"//trim(io_int_to_str(len_trim(node%format_spec)))//">; fir.result %fmt : !fir.char<1,"// &
-                   trim(io_int_to_str(len_trim(node%format_spec)))//"> } : !hlfir.expr<!fir.char<1,"// &
-                   trim(io_int_to_str(len_trim(node%format_spec)))//">>"//new_line('a')
-        end if
+        ! Step 2: Begin external list output for write statement
+        cookie_ssa = backend%next_ssa_value()
+        mlir = mlir//indent_str//cookie_ssa//" = fir.call @_FortranAioBeginExternalListOutput("// &
+               unit_ssa//", fir.constant 0 : !fir.ref<!fir.char<1,0>>, "// &
+               "fir.constant 0 : i32) : (i32, !fir.ref<!fir.char<1,0>>, i32) -> !fir.llvm_ptr"//new_line('a')
 
-        ! Generate write operations for all arguments
+        ! Step 3: Output each argument using appropriate FIR runtime call
         if (allocated(node%arg_indices)) then
             do i = 1, size(node%arg_indices)
                 ! Generate expression for each argument
-                arg_expr = generate_mlir_expression(backend, arena, node%arg_indices(i), indent_str)
-                mlir = mlir//arg_expr
+                mlir = mlir//generate_mlir_expression(backend, arena, node%arg_indices(i), indent_str)
+                arg_ssa = backend%last_ssa_value
                 
-                ! Generate HLFIR write operation
-                write_ssa = backend%next_ssa_value()
-                if (allocated(node%format_spec) .and. len_trim(node%format_spec) > 0) then
-                    ! Formatted write
-                    mlir = mlir//indent_str//write_ssa//" = hlfir.write "//backend%last_ssa_value//" to "//unit_expr// &
-                           " format "//format_expr//" : (!hlfir.expr<*>, !hlfir.expr<i32>, "// &
-                           "!hlfir.expr<!fir.char<1,?>>) -> ()"//new_line('a')
-                else
-                    ! List-directed write
-                    mlir = mlir//indent_str//write_ssa//" = hlfir.write "//backend%last_ssa_value//" to "//unit_expr// &
-                           " : (!hlfir.expr<*>, !hlfir.expr<i32>) -> ()"//new_line('a')
-                end if
+                ! Output the argument using FIR runtime call (assuming string for now)
+                mlir = mlir//indent_str//"fir.call @_FortranAioOutputCharacter("//cookie_ssa//", "//arg_ssa// &
+                       ", fir.constant 1 : i64) : (!fir.llvm_ptr, !fir.ref<!fir.char<1,?>>, i64) -> i1"//new_line('a')
             end do
         end if
+
+        ! Step 4: End external list output
+        mlir = mlir//indent_str//"fir.call @_FortranAioEndIoStatement("//cookie_ssa// &
+               ") : (!fir.llvm_ptr) -> i32"//new_line('a')
     end function generate_mlir_write_statement
 
-    ! Generate MLIR for read statement - Pure HLFIR
+    ! Generate MLIR for read statement - HLFIR-compliant with FIR runtime calls
     function generate_mlir_read_statement(backend, arena, node, indent_str) result(mlir)
         class(mlir_backend_t), intent(inout) :: backend
         type(ast_arena_t), intent(in) :: arena
         type(read_statement_node), intent(in) :: node
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
-        character(len=:), allocatable :: unit_expr, format_expr, var_expr, read_ssa
+        character(len=:), allocatable :: unit_ssa, cookie_ssa, var_ssa
         integer :: i
 
         mlir = ""
 
-        ! Generate unit expression (default to standard input if not specified)
+        ! HLFIR-compliant I/O: Use FIR runtime calls @_FortranAio* (not hlfir.read)
+        ! Step 1: Create unit SSA value
+        unit_ssa = backend%next_ssa_value()
         if (allocated(node%unit_spec) .and. len_trim(node%unit_spec) > 0) then
-            unit_expr = backend%next_ssa_value()
-            mlir = mlir//indent_str//unit_expr//" = hlfir.expr { %unit = fir.constant "//trim(node%unit_spec)// &
-                   " : i32; fir.result %unit : i32 } : !hlfir.expr<i32>"//new_line('a')
+            mlir = mlir//indent_str//unit_ssa//" = fir.constant "//trim(node%unit_spec)//" : i32"//new_line('a')
         else
             ! Default to unit 5 (standard input)
-            unit_expr = backend%next_ssa_value()
-            mlir = mlir//indent_str//unit_expr//" = hlfir.expr { %unit = fir.constant 5 : i32; "// &
-                   "fir.result %unit : i32 } : !hlfir.expr<i32>"//new_line('a')
+            mlir = mlir//indent_str//unit_ssa//" = fir.constant 5 : i32"//new_line('a')
         end if
 
-        ! Generate format expression if specified
-        if (allocated(node%format_spec) .and. len_trim(node%format_spec) > 0) then
-            format_expr = backend%next_ssa_value()
-            mlir = mlir//indent_str//format_expr//" = hlfir.expr { %fmt = fir.string_lit """//trim(node%format_spec)// &
-                   """ : !fir.char<1,"//trim(io_int_to_str(len_trim(node%format_spec)))//">; fir.result %fmt : !fir.char<1,"// &
-                   trim(io_int_to_str(len_trim(node%format_spec)))//"> } : !hlfir.expr<!fir.char<1,"// &
-                   trim(io_int_to_str(len_trim(node%format_spec)))//">>"//new_line('a')
-        end if
+        ! Step 2: Begin external list input for read statement
+        cookie_ssa = backend%next_ssa_value()
+        mlir = mlir//indent_str//cookie_ssa//" = fir.call @_FortranAioBeginExternalListInput("// &
+               unit_ssa//", fir.constant 0 : !fir.ref<!fir.char<1,0>>, "// &
+               "fir.constant 0 : i32) : (i32, !fir.ref<!fir.char<1,0>>, i32) -> !fir.llvm_ptr"//new_line('a')
 
-        ! Generate read operations for all variables
+        ! Step 3: Input each variable using appropriate FIR runtime call
         if (allocated(node%var_indices)) then
             do i = 1, size(node%var_indices)
                 ! Generate variable reference
-                var_expr = generate_mlir_expression(backend, arena, node%var_indices(i), indent_str)
-                mlir = mlir//var_expr
+                mlir = mlir//generate_mlir_expression(backend, arena, node%var_indices(i), indent_str)
+                var_ssa = backend%last_ssa_value
                 
-                ! Generate HLFIR read operation
-                read_ssa = backend%next_ssa_value()
-                if (allocated(node%format_spec) .and. len_trim(node%format_spec) > 0) then
-                    ! Formatted read
-                    mlir = mlir//indent_str//read_ssa//" = hlfir.read from "//unit_expr//" into "//backend%last_ssa_value// &
-                           " format "//format_expr//" : (!hlfir.expr<i32>, !hlfir.expr<*>, "// &
-                           "!hlfir.expr<!fir.char<1,?>>) -> ()"//new_line('a')
-                else
-                    ! List-directed read
-                    mlir = mlir//indent_str//read_ssa//" = hlfir.read from "//unit_expr//" into "//backend%last_ssa_value// &
-                           " : (!hlfir.expr<i32>, !hlfir.expr<*>) -> ()"//new_line('a')
-                end if
+                ! Input the variable using FIR runtime call (assuming string for now)
+                mlir = mlir//indent_str//"fir.call @_FortranAioInputCharacter("//cookie_ssa//", "//var_ssa// &
+                       ", fir.constant 1 : i64) : (!fir.llvm_ptr, !fir.ref<!fir.char<1,?>>, i64) -> i1"//new_line('a')
             end do
         end if
+
+        ! Step 4: End external list input
+        mlir = mlir//indent_str//"fir.call @_FortranAioEndIoStatement("//cookie_ssa// &
+               ") : (!fir.llvm_ptr) -> i32"//new_line('a')
     end function generate_mlir_read_statement
 
     ! Generate I/O error checking - Pure HLFIR
