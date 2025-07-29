@@ -12,7 +12,7 @@ program test_testing_execution
     if (get_os_type() == OS_WINDOWS) then
         test_executable = "cmd /c exit 0"
     else
-        test_executable = "/usr/bin/true"
+        test_executable = "true"  ! Use PATH lookup instead of absolute path
     end if
     call run_single_test(test_executable, result)
 
@@ -32,7 +32,7 @@ program test_testing_execution
     if (get_os_type() == OS_WINDOWS) then
         test_executable = "cmd /c exit 1"
     else
-        test_executable = "/usr/bin/false"
+        test_executable = "false"  ! Use PATH lookup instead of absolute path
     end if
     call run_single_test(test_executable, result)
 
