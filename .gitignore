@@ -2,6 +2,10 @@ debug
 build
 packages/*/
 
+# Module files - NEVER commit these!
+*.mod
+*.smod
+
 # Compiled/generated Fortran and JSON files in project root
 /*.f90
 /*.f
