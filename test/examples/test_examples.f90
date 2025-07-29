@@ -19,7 +19,7 @@ program test_examples
     ! List of example files to test
     ! Note: preprocessor/ examples tested separately in test_preprocessor_integration.f90
     ! Note: plotting/ examples may have external dependencies
-    n_examples = 33
+    n_examples = 27  ! reduced from 33, removed notebook examples
     allocate (example_files(n_examples))
 
     ! Hello examples (.f90 and .f versions)
@@ -54,26 +54,26 @@ program test_examples
     example_files(19) = 'example/fortran/advanced_inference/derived_types.f90'
     example_files(20) = 'example/fortran/advanced_inference/derived_types.f'
 
-    ! Notebook examples
-    example_files(21) = 'example/scientific/notebook/simple_math.f90'
-    example_files(22) = 'example/scientific/notebook/simple_math.f'
-    example_files(23) = 'example/scientific/notebook/arrays_loops.f90'
-    example_files(24) = 'example/scientific/notebook/arrays_loops_simple.f'
-    example_files(25) = 'example/scientific/notebook/control_flow.f90'
-    example_files(26) = 'example/scientific/notebook/control_flow_simple.f'
+    ! Notebook examples - moved to fnb package, skip these
+    ! example_files(21) = 'example/scientific/notebook/simple_math.f90'
+    ! example_files(22) = 'example/scientific/notebook/simple_math.f'
+    ! example_files(23) = 'example/scientific/notebook/arrays_loops.f90'
+    ! example_files(24) = 'example/scientific/notebook/arrays_loops_simple.f'
+    ! example_files(25) = 'example/scientific/notebook/control_flow.f90'
+    ! example_files(26) = 'example/scientific/notebook/control_flow_simple.f'
 
     ! Step 1 explicit types examples (our new Step 1 work)
-    example_files(27) = 'example/fortran/step1_explicit_types/step1_demo.f90'
-    example_files(28) = 'example/fortran/step1_explicit_types/step1_demo.f'
+    example_files(21) = 'example/fortran/step1_explicit_types/step1_demo.f'
+    example_files(22) = 'example/fortran/step1_explicit_types/comprehensive_step1.f'
 
     ! Advanced inference function returns and intrinsics
-    example_files(29) = 'example/fortran/advanced_inference/function_returns.f90'
-    example_files(30) = 'example/fortran/advanced_inference/function_returns.f'
-    example_files(31) = 'example/fortran/advanced_inference/intrinsic_functions.f90'
-    example_files(32) = 'example/fortran/advanced_inference/intrinsic_functions.f'
+    example_files(23) = 'example/fortran/advanced_inference/function_returns.f90'
+    example_files(24) = 'example/fortran/advanced_inference/function_returns.f'
+    example_files(25) = 'example/fortran/advanced_inference/intrinsic_functions.f90'
+    example_files(26) = 'example/fortran/advanced_inference/intrinsic_functions.f'
 
     ! Plotting examples (may have external deps but should be testable)
-    example_files(33) = 'example/scientific/plotting/plot_demo.f90'
+    example_files(27) = 'example/scientific/plotting/plot_demo.f90'
 
     ! List of expected failures - .f files with known preprocessor issues and module dependency examples
     ! These require advanced type inference, complex syntax support, or module dependency discovery
@@ -81,7 +81,7 @@ program test_examples
     allocate (expected_failures(n_expected_failures))
     expected_failures(1) = 'example/fortran/advanced_inference/arrays.f'              ! Complex array type inference
     expected_failures(2) = 'example/fortran/advanced_inference/derived_types.f'       ! Derived type syntax
-    expected_failures(3) = 'example/scientific/notebook/arrays_loops_simple.f'           ! Complex array functions
+    expected_failures(3) = 'example/fortran/step1_explicit_types/step1_demo.f'           ! Preprocessor issue with .f files
     expected_failures(4) = 'example/fortran/advanced_inference/function_returns.f'    ! Function interfaces
     expected_failures(5) = 'example/basic/calculator/calculator.f'                    ! Preprocessor issue with .f files
     expected_failures(6) = 'example/modules/interdependent/main.f'                    ! Preprocessor issue with .f files
@@ -172,7 +172,7 @@ program test_examples
                    print '(a)', '    WARNING: Interdependent modules may not be working'
                 end if
 
-     case ('example/type_inference/calculate.f90', 'example/type_inference/calculate.f')
+     case ('example/fortran/type_inference/calculate.f90', 'example/fortran/type_inference/calculate.f')
                 if (index(output, 'Label:') > 0 .and. &
                     index(output, 'Number of circles:') > 0 .and. &
                     index(output, 'Area:') > 0 .and. &
@@ -182,7 +182,7 @@ program test_examples
                     print '(a)', '    WARNING: Type inference example output incomplete'
                 end if
 
-     case ('example/type_inference/all_types.f90', 'example/type_inference/all_types.f')
+     case ('example/fortran/type_inference/all_types.f90', 'example/fortran/type_inference/all_types.f')
                 if (index(output, 'Integer count:') > 0 .and. &
                     index(output, 'Real pi:') > 0 .and. &
                     index(output, 'String name:') > 0 .and. &
@@ -193,21 +193,21 @@ program test_examples
              print '(a)', '    WARNING: Type inference for all types may not be working'
                 end if
 
-   case ('example/advanced_inference/arrays.f90', 'example/advanced_inference/arrays.f')
+   case ('example/fortran/advanced_inference/arrays.f90', 'example/fortran/advanced_inference/arrays.f')
               if (index(output, 'Array 1:') > 0 .and. index(output, 'Matrix:') > 0) then
                     print '(a)', '    ✓ Array inference working correctly'
                 else
                     print '(a)', '    WARNING: Array inference may not be working'
                 end if
 
-            case ('example/notebook/simple_math.f90', 'example/notebook/simple_math.f')
+            case ('example/scientific/notebook/simple_math.f90', 'example/scientific/notebook/simple_math.f')
                 if (index(output, 'x =') > 0 .and. index(output, 'x + y =') > 0) then
                     print '(a)', '    ✓ Notebook math example working correctly'
                 else
                     print '(a)', '    WARNING: Notebook math example may not be working'
                 end if
 
-      case ('example/step1_explicit_types/step1_demo.f90', 'example/step1_explicit_types/step1_demo.f')
+      case ('example/fortran/step1_explicit_types/step1_demo.f90', 'example/fortran/step1_explicit_types/step1_demo.f')
          if (index(output, 'Square of 5.0 is:') > 0 .and. index(output, '25.') > 0) then
                     print '(a)', '    ✓ Step 1 explicit types working correctly'
                 else

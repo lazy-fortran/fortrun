@@ -106,7 +106,7 @@ contains
         output_file = temp_mgr%get_file_path('cli_test_output.txt')
         exit_file = temp_mgr%get_file_path('cli_test_exit.txt')
 
-  command = fortran_with_isolated_cache('no_args')
+        command = fortran_with_isolated_cache('no_args')
         call sys_run_command_with_exit_code(command, output_file, exit_file)
 
         call check_help_output(output_file, test_passed)
@@ -131,7 +131,7 @@ contains
         output_file = temp_mgr%get_file_path('cli_test_output.txt')
         exit_file = temp_mgr%get_file_path('cli_test_exit.txt')
 
-    command = fortran_with_isolated_cache('help') // ' --help'
+        command = fortran_with_isolated_cache('help')//' --help'
         call sys_run_command_with_exit_code(command, output_file, exit_file)
 
         call check_help_output(output_file, test_passed)
@@ -156,7 +156,7 @@ contains
         output_file = temp_mgr%get_file_path('cli_test_output.txt')
         exit_file = temp_mgr%get_file_path('cli_test_exit.txt')
 
-    command = fortran_with_isolated_cache('h_flag') // ' -h'
+        command = fortran_with_isolated_cache('h_flag')//' -h'
         call sys_run_command_with_exit_code(command, output_file, exit_file)
 
         call check_help_output(output_file, test_passed)
@@ -181,7 +181,7 @@ contains
         output_file = temp_mgr%get_file_path('cli_test_output.txt')
         exit_file = temp_mgr%get_file_path('cli_test_exit.txt')
 
-        command = fortran_with_isolated_cache('basic_exec') // ' "'//trim(test_file)//'"'
+        command = fortran_with_isolated_cache('basic_exec')//' "'//trim(test_file)//'"'
         print *, 'Executing command: ', trim(command)
         call sys_run_command_with_exit_code(command, output_file, exit_file)
 
@@ -229,10 +229,10 @@ contains
 
         call temp_mgr%create('test_v_flag')
 
-        command = fortran_with_isolated_cache('v_flag') // ' -v '//trim(test_file)
+        command = fortran_with_isolated_cache('v_flag')//' -v '//trim(test_file)
         call sys_run_command_with_exit_code(command, &
-                  temp_mgr%get_file_path('cli_test_output_cold.txt'), &
-                  temp_mgr%get_file_path('cli_test_exit.txt'))
+                                   temp_mgr%get_file_path('cli_test_output_cold.txt'), &
+                                            temp_mgr%get_file_path('cli_test_exit.txt'))
 
     call check_program_output(temp_mgr%get_file_path('cli_test_output_cold.txt'), 'CLI System Test Output', test_passed)
     call check_cold_cache_verbose(temp_mgr%get_file_path('cli_test_output_cold.txt'), test_passed)
@@ -246,10 +246,10 @@ contains
 
         ! Test 5b: Warm cache (should use existing build)
         print *, '  Test 5b: Warm cache behavior'
-        command = fortran_with_isolated_cache('v_flag') // ' -v '//trim(test_file)
+        command = fortran_with_isolated_cache('v_flag')//' -v '//trim(test_file)
         call sys_run_command_with_exit_code(command, &
-                  temp_mgr%get_file_path('cli_test_output_warm.txt'), &
-                  temp_mgr%get_file_path('cli_test_exit.txt'))
+                                   temp_mgr%get_file_path('cli_test_output_warm.txt'), &
+                                            temp_mgr%get_file_path('cli_test_exit.txt'))
 
     call check_program_output(temp_mgr%get_file_path('cli_test_output_warm.txt'), 'CLI System Test Output', test_passed)
     call check_warm_cache_verbose(temp_mgr%get_file_path('cli_test_output_warm.txt'), test_passed)
@@ -275,7 +275,7 @@ contains
         output_file = temp_mgr%get_file_path('cli_test_output.txt')
         exit_file = temp_mgr%get_file_path('cli_test_exit.txt')
 
-        command = fortran_with_isolated_cache('vv_flag') // ' -vv '//trim(test_file)
+        command = fortran_with_isolated_cache('vv_flag')//' -vv '//trim(test_file)
         call sys_run_command_with_exit_code(command, output_file, exit_file)
 
         call check_program_output(output_file, 'CLI System Test Output', test_passed)
@@ -301,7 +301,7 @@ contains
         output_file = temp_mgr%get_file_path('cli_test_output.txt')
         exit_file = temp_mgr%get_file_path('cli_test_exit.txt')
 
-        command = fortran_with_isolated_cache('verbose') // ' --verbose '//trim(test_file)
+        command = fortran_with_isolated_cache('verbose')//' --verbose '//trim(test_file)
         call sys_run_command_with_exit_code(command, output_file, exit_file)
 
         call check_program_output(output_file, 'CLI System Test Output', test_passed)
@@ -327,7 +327,7 @@ contains
         output_file = temp_mgr%get_file_path('cli_test_output.txt')
         exit_file = temp_mgr%get_file_path('cli_test_exit.txt')
 
-        command = fortran_with_isolated_cache('verbose1') // ' --verbose 1 '//trim(test_file)
+     command = fortran_with_isolated_cache('verbose1')//' --verbose 1 '//trim(test_file)
         call sys_run_command_with_exit_code(command, output_file, exit_file)
 
         call check_program_output(output_file, 'CLI System Test Output', test_passed)
@@ -353,7 +353,7 @@ contains
         output_file = temp_mgr%get_file_path('cli_test_output.txt')
         exit_file = temp_mgr%get_file_path('cli_test_exit.txt')
 
-        command = fortran_with_isolated_cache('verbose2') // ' --verbose 2 '//trim(test_file)
+     command = fortran_with_isolated_cache('verbose2')//' --verbose 2 '//trim(test_file)
         call sys_run_command_with_exit_code(command, output_file, exit_file)
 
         call check_program_output(output_file, 'CLI System Test Output', test_passed)
@@ -441,7 +441,7 @@ contains
         exit_file = temp_mgr%get_file_path('cli_test_exit.txt')
 
         ! Test missing cache directory argument
-        command = fortran_with_isolated_cache('invalid_args') // ' --cache-dir'
+        command = fortran_with_isolated_cache('invalid_args')//' --cache-dir'
         call sys_run_command_with_exit_code(command, output_file, exit_file)
 
         call check_help_output(output_file, test_passed)
@@ -476,7 +476,7 @@ contains
             read (unit, '(a)', iostat=iostat) line
             if (iostat /= 0) exit
 
-            if (index(line, 'Usage: fortran') > 0) then
+            if (index(line, 'Usage: fortrun') > 0) then
                 found_usage = .true.
                 exit
             end if
@@ -737,7 +737,7 @@ contains
         write (unit, '(a)') "print *, 'Hello from .f file'"
         close (unit)
 
-        command = fortran_with_isolated_cache('f_file') // ' "'//trim(test_f_file)//'"'
+        command = fortran_with_isolated_cache('f_file')//' "'//trim(test_f_file)//'"'
         call sys_run_command_with_exit_code(command, output_file, exit_file)
 
         call check_exit_code(exit_file, 0, exit_ok)
@@ -772,7 +772,7 @@ contains
         write (unit, '(a)') "This is not a Fortran file"
         close (unit)
 
-        command = fortran_with_isolated_cache('invalid_ext') // ' "'//trim(test_txt_file)//'"'
+    command = fortran_with_isolated_cache('invalid_ext')//' "'//trim(test_txt_file)//'"'
         call sys_run_command_with_exit_code(command, output_file, exit_file)
 
         call check_exit_code(exit_file, 1, exit_ok)
@@ -861,7 +861,7 @@ contains
         character(len=1024) :: line
         integer :: unit, iostat
 
-        call debug_print('Contents of output file: ' // trim(output_file))
+        call debug_print('Contents of output file: '//trim(output_file))
         open (newunit=unit, file=output_file, status='old', iostat=iostat)
         if (iostat /= 0) then
             call debug_print('Could not open output file')
