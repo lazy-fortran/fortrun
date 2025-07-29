@@ -1,24 +1,24 @@
 program test_cli_debug
     implicit none
-    
+
     ! Test infrastructure variables
     character(len=256), dimension(10) :: test_args
     integer :: test_arg_count
-    
+
     logical :: all_passed
-    
+
     all_passed = .true.
-    
+
     print *, '=== CLI Debug Arguments Tests ==='
     print *
-    
+
     ! Run tests
     if (.not. test_debug_tokens()) all_passed = .false.
     if (.not. test_debug_ast()) all_passed = .false.
     if (.not. test_debug_codegen()) all_passed = .false.
     if (.not. test_multiple_debug_flags()) all_passed = .false.
     if (.not. test_json_input_flags()) all_passed = .false.
-    
+
     ! Report results
     print *
     if (all_passed) then
@@ -28,7 +28,7 @@ program test_cli_debug
         print *, 'Some CLI debug tests failed!'
         stop 1
     end if
-    
+
 contains
 
     logical function test_debug_tokens()
@@ -40,22 +40,22 @@ contains
         logical :: from_tokens, from_ast, from_semantic
         integer :: verbose_level, parallel_jobs
         character(len=256), dimension(3) :: args
-        
+
         test_debug_tokens = .true.
         print *, 'Testing --debug-tokens flag...'
-        
+
         ! Simulate command line: fortran --debug-tokens test.f
         args(1) = "fortran"
         args(2) = "--debug-tokens"
         args(3) = "test.f"
         call set_test_args(args, 3)
-        
+
         call parse_arguments(filename, show_help, verbose_level, custom_cache_dir, &
                             custom_config_dir, parallel_jobs, no_wait, notebook_mode, &
                             notebook_output, preprocess_only, custom_flags, &
                             clear_cache, cache_info, debug_tokens, debug_ast, debug_semantic, debug_codegen, &
                             from_tokens, from_ast, from_semantic)
-        
+
         ! This will fail until we implement the CLI parsing
         if (.not. debug_tokens) then
             print *, 'FAIL: --debug-tokens flag not recognized'
@@ -66,7 +66,7 @@ contains
         else
             print *, 'PASS: --debug-tokens flag works'
         end if
-        
+
     end function test_debug_tokens
 
     logical function test_debug_ast()
@@ -78,22 +78,22 @@ contains
         logical :: from_tokens, from_ast, from_semantic
         integer :: verbose_level, parallel_jobs
         character(len=256), dimension(3) :: args
-        
+
         test_debug_ast = .true.
         print *, 'Testing --debug-ast flag...'
-        
+
         ! Simulate command line: fortran --debug-ast test.f
         args(1) = "fortran"
         args(2) = "--debug-ast"
         args(3) = "test.f"
         call set_test_args(args, 3)
-        
+
         call parse_arguments(filename, show_help, verbose_level, custom_cache_dir, &
                             custom_config_dir, parallel_jobs, no_wait, notebook_mode, &
                             notebook_output, preprocess_only, custom_flags, &
                             clear_cache, cache_info, debug_tokens, debug_ast, debug_semantic, debug_codegen, &
                             from_tokens, from_ast, from_semantic)
-        
+
         if (.not. debug_ast) then
             print *, 'FAIL: --debug-ast flag not recognized'
             test_debug_ast = .false.
@@ -103,7 +103,7 @@ contains
         else
             print *, 'PASS: --debug-ast flag works'
         end if
-        
+
     end function test_debug_ast
 
     logical function test_debug_codegen()
@@ -115,22 +115,22 @@ contains
         logical :: from_tokens, from_ast, from_semantic
         integer :: verbose_level, parallel_jobs
         character(len=256), dimension(3) :: args
-        
+
         test_debug_codegen = .true.
         print *, 'Testing --debug-codegen flag...'
-        
+
         ! Simulate command line: fortran --debug-codegen test.f
         args(1) = "fortran"
         args(2) = "--debug-codegen"
         args(3) = "test.f"
         call set_test_args(args, 3)
-        
+
         call parse_arguments(filename, show_help, verbose_level, custom_cache_dir, &
                             custom_config_dir, parallel_jobs, no_wait, notebook_mode, &
                             notebook_output, preprocess_only, custom_flags, &
                             clear_cache, cache_info, debug_tokens, debug_ast, debug_semantic, debug_codegen, &
                             from_tokens, from_ast, from_semantic)
-        
+
         if (.not. debug_codegen) then
             print *, 'FAIL: --debug-codegen flag not recognized'
             test_debug_codegen = .false.
@@ -140,7 +140,7 @@ contains
         else
             print *, 'PASS: --debug-codegen flag works'
         end if
-        
+
     end function test_debug_codegen
 
     logical function test_multiple_debug_flags()
@@ -152,10 +152,10 @@ contains
         logical :: from_tokens, from_ast, from_semantic
         integer :: verbose_level, parallel_jobs
         character(len=256), dimension(6) :: args
-        
+
         test_multiple_debug_flags = .true.
         print *, 'Testing multiple debug flags...'
-        
+
         ! Simulate command line: fortran --debug-tokens --debug-ast --debug-semantic --debug-codegen test.f
         args(1) = "fortran"
         args(2) = "--debug-tokens"
@@ -164,20 +164,20 @@ contains
         args(5) = "--debug-codegen"
         args(6) = "test.f"
         call set_test_args(args, 6)
-        
+
         call parse_arguments(filename, show_help, verbose_level, custom_cache_dir, &
                             custom_config_dir, parallel_jobs, no_wait, notebook_mode, &
                             notebook_output, preprocess_only, custom_flags, &
                             clear_cache, cache_info, debug_tokens, debug_ast, debug_semantic, debug_codegen, &
                             from_tokens, from_ast, from_semantic)
-        
+
         if (.not. (debug_tokens .and. debug_ast .and. debug_semantic .and. debug_codegen)) then
             print *, 'FAIL: Not all debug flags recognized'
             test_multiple_debug_flags = .false.
         else
             print *, 'PASS: Multiple debug flags work'
         end if
-        
+
     end function test_multiple_debug_flags
 
     logical function test_json_input_flags()
@@ -189,81 +189,81 @@ contains
         logical :: from_tokens, from_ast, from_semantic
         integer :: verbose_level, parallel_jobs
         character(len=256), dimension(3) :: args
-        
+
         test_json_input_flags = .true.
         print *, 'Testing JSON input flags...'
-        
+
         ! Test --from-tokens
         args(1) = "fortran"
         args(2) = "--from-tokens"
         args(3) = "test.json"
         call set_test_args(args, 3)
-        
+
         call parse_arguments(filename, show_help, verbose_level, custom_cache_dir, &
                             custom_config_dir, parallel_jobs, no_wait, notebook_mode, &
                             notebook_output, preprocess_only, custom_flags, &
                             clear_cache, cache_info, debug_tokens, debug_ast, debug_semantic, debug_codegen, &
                             from_tokens, from_ast, from_semantic)
-        
+
         if (.not. from_tokens .or. from_ast .or. from_semantic) then
             print *, 'FAIL: --from-tokens flag not working correctly'
             test_json_input_flags = .false.
             return
         end if
-        
+
         ! Test --from-ast
         args(1) = "fortran"
         args(2) = "--from-ast"
         args(3) = "test.json"
         call set_test_args(args, 3)
-        
+
         call parse_arguments(filename, show_help, verbose_level, custom_cache_dir, &
                             custom_config_dir, parallel_jobs, no_wait, notebook_mode, &
                             notebook_output, preprocess_only, custom_flags, &
                             clear_cache, cache_info, debug_tokens, debug_ast, debug_semantic, debug_codegen, &
                             from_tokens, from_ast, from_semantic)
-        
+
         if (from_tokens .or. .not. from_ast .or. from_semantic) then
             print *, 'FAIL: --from-ast flag not working correctly'
             test_json_input_flags = .false.
             return
         end if
-        
+
         ! Test --from-semantic
         args(1) = "fortran"
         args(2) = "--from-semantic"
         args(3) = "test.json"
         call set_test_args(args, 3)
-        
+
         call parse_arguments(filename, show_help, verbose_level, custom_cache_dir, &
                             custom_config_dir, parallel_jobs, no_wait, notebook_mode, &
                             notebook_output, preprocess_only, custom_flags, &
                             clear_cache, cache_info, debug_tokens, debug_ast, debug_semantic, debug_codegen, &
                             from_tokens, from_ast, from_semantic)
-        
+
         if (from_tokens .or. from_ast .or. .not. from_semantic) then
             print *, 'FAIL: --from-semantic flag not working correctly'
             test_json_input_flags = .false.
             return
         end if
-        
+
         print *, 'PASS: All JSON input flags work correctly'
-        
+
     end function test_json_input_flags
 
     ! Helper subroutine to mock command line arguments
     subroutine set_test_args(args, nargs)
         character(len=*), intent(in) :: args(:)
         integer, intent(in) :: nargs
-        
+
         ! Store test arguments in module variables for parse_arguments to use
         test_arg_count = nargs
         test_args(1:nargs) = args(1:nargs)
-        
+
         print '(a,i0,a)', "(Testing with ", nargs, " arguments)"
-        
+
     end subroutine set_test_args
-    
+
     ! Mock parse_arguments that uses test_args instead of command line
     subroutine parse_arguments(filename, show_help, verbose_level, custom_cache_dir, &
                               custom_config_dir, parallel_jobs, no_wait, notebook_mode, &
@@ -290,11 +290,11 @@ contains
         logical, intent(out) :: from_tokens
         logical, intent(out) :: from_ast
         logical, intent(out) :: from_semantic
-        
+
         integer :: i
         character(len=256) :: arg
         logical :: filename_found
-        
+
         ! Initialize all outputs
         filename = ''
         show_help = .false.
@@ -317,11 +317,11 @@ contains
         from_semantic = .false.
         if (present(custom_flags)) custom_flags = ''
         filename_found = .false.
-        
+
         ! Parse test arguments
         do i = 2, test_arg_count  ! Skip program name
             arg = test_args(i)
-            
+
             if (arg == '--debug-tokens') then
                 debug_tokens = .true.
             else if (arg == '--debug-ast') then
@@ -343,7 +343,7 @@ contains
                 end if
             end if
         end do
-        
+
     end subroutine parse_arguments
 
 end program test_cli_debug

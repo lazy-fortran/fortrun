@@ -10,7 +10,7 @@ module temp_utils
     private
     public :: create_temp_dir, create_temp_file, cleanup_temp_dir, get_temp_file_path, temp_dir_manager, &
               get_system_temp_dir, get_current_directory, get_project_root, path_join, &
-              mkdir, create_test_cache_dir, fortran_with_isolated_cache, fortran_with_cache_dir
+       mkdir, create_test_cache_dir, fortran_with_isolated_cache, fortran_with_cache_dir
 
     ! Interface for getpid
     interface
@@ -40,7 +40,7 @@ contains
         character(len=:), allocatable :: escaped
         integer :: i, n, len_str
         character(len=1) :: ch
-        
+
         len_str = len_trim(str)
         ! Count characters needed
         n = 0
@@ -52,9 +52,9 @@ contains
                 n = n + 1
             end if
         end do
-        
+
         ! Allocate and build escaped string
-        allocate(character(len=n) :: escaped)
+        allocate (character(len=n) :: escaped)
         n = 0
         do i = 1, len_str
             ch = str(i:i)
@@ -142,7 +142,7 @@ contains
 
         ! Create unique temp file path directly in temp directory
         temp_file = join_path(trim(base_temp_dir), &
-                             trim(prefix)//'_'//trim(random_suffix)//ext)
+                              trim(prefix)//'_'//trim(random_suffix)//ext)
 
     end function create_temp_file
 
@@ -153,11 +153,11 @@ contains
         if (len_trim(temp_dir) > 0) then
             if (get_os_type() == OS_WINDOWS) then
                 ! Windows system - use rmdir command
-                call execute_command_line('rmdir /s /q "'//trim(escape_quotes(temp_dir))// &
+            call execute_command_line('rmdir /s /q "'//trim(escape_quotes(temp_dir))// &
                                           '" 2>nul', exitstat=ios)
             else
                 ! Unix/Linux system - use rm command
-                call execute_command_line('rm -rf "'//trim(escape_quotes(temp_dir))//'"', exitstat=ios)
+ call execute_command_line('rm -rf "'//trim(escape_quotes(temp_dir))//'"', exitstat=ios)
             end if
             ! Don't error on cleanup failure - just warn
             if (ios /= 0) then
@@ -477,17 +477,17 @@ contains
                 logical :: is_dir, path_exists
                 integer :: ios
                 ! Use inquire with directory attribute for reliable detection
-                inquire(file=trim(dir_path), exist=path_exists, iostat=ios)
+                inquire (file=trim(dir_path), exist=path_exists, iostat=ios)
                 if (ios == 0 .and. path_exists) then
                     ! Check if it's a directory by trying to list it
                     if (get_os_type() == OS_WINDOWS) then
                         call execute_command_line('dir "'//trim(escape_quotes(dir_path))//'" >nul 2>&1', exitstat=ios)
                     else
-                        call execute_command_line('test -d "'//trim(escape_quotes(dir_path))//'"', exitstat=ios)
+call execute_command_line('test -d "'//trim(escape_quotes(dir_path))//'"', exitstat=ios)
                     end if
                     is_dir = (ios == 0)
                     if (.not. is_dir) then
-                        print '(a,a,a)', 'ERROR: Path exists as file, not directory: ', trim(dir_path)
+          print '(a,a,a)', 'ERROR: Path exists as file, not directory: ', trim(dir_path)
                         ! Try to remove the file and create directory
                         if (get_os_type() == OS_WINDOWS) then
                             ! Use attrib to remove any attributes that might prevent deletion
@@ -518,11 +518,11 @@ contains
 
         ! Use runtime OS detection instead of preprocessor
         if (get_os_type() == OS_WINDOWS) then
-            ! Force removal of any existing file at this path first 
+            ! Force removal of any existing file at this path first
             call execute_command_line('if exist "'//trim(escape_quotes(dir_path))//'" attrib -R -H -S "'// &
-                                     trim(escape_quotes(dir_path))//'" 2>nul', exitstat=exitstat)
+                            trim(escape_quotes(dir_path))//'" 2>nul', exitstat=exitstat)
             call execute_command_line('if exist "'//trim(escape_quotes(dir_path))//'" del /f /q "'// &
-                                     trim(escape_quotes(dir_path))//'" 2>nul', exitstat=exitstat)
+                            trim(escape_quotes(dir_path))//'" 2>nul', exitstat=exitstat)
             ! Now create directory
             command = 'mkdir "'//trim(escape_quotes(dir_path))//'" 2>nul'
         else
@@ -549,40 +549,40 @@ contains
 
     end function create_test_cache_dir
 
-    !> Create a command that runs fortran with isolated cache
+    !> Create a command that runs fortrun with isolated cache
     function fortran_with_isolated_cache(test_name) result(command_prefix)
         character(len=*), intent(in) :: test_name
         character(len=:), allocatable :: command_prefix
         character(len=:), allocatable :: cache_dir
-        
+
         ! Create isolated cache directory for this test
         cache_dir = create_test_cache_dir(test_name)
-        
+
         ! Build command with XDG_CACHE_HOME set
         if (get_os_type() == OS_WINDOWS) then
             ! Windows: use set command inline
-            command_prefix = 'cmd /c "set XDG_CACHE_HOME=' // trim(cache_dir) // ' && fpm run fortran --'
+            command_prefix = 'cmd /c "set XDG_CACHE_HOME=' // trim(cache_dir) // ' && fpm run fortrun --'
         else
             ! Unix: use environment variable prefix
-            command_prefix = 'XDG_CACHE_HOME="' // trim(cache_dir) // '" fpm run fortran --'
+            command_prefix = 'XDG_CACHE_HOME="'//trim(cache_dir)//'" fpm run fortrun --'
         end if
-        
+
     end function fortran_with_isolated_cache
 
-    !> Create a command that runs fortran with specified cache directory
+    !> Create a command that runs fortrun with specified cache directory
     function fortran_with_cache_dir(cache_dir) result(command_prefix)
         character(len=*), intent(in) :: cache_dir
         character(len=:), allocatable :: command_prefix
-        
+
         ! Build command with XDG_CACHE_HOME set
         if (get_os_type() == OS_WINDOWS) then
             ! Windows: use set command inline
-            command_prefix = 'cmd /c "set XDG_CACHE_HOME=' // trim(cache_dir) // ' && fpm run fortran --'
+            command_prefix = 'cmd /c "set XDG_CACHE_HOME=' // trim(cache_dir) // ' && fpm run fortrun --'
         else
             ! Unix: use environment variable prefix
-            command_prefix = 'XDG_CACHE_HOME="' // trim(cache_dir) // '" fpm run fortran --'
+            command_prefix = 'XDG_CACHE_HOME="'//trim(cache_dir)//'" fpm run fortrun --'
         end if
-        
+
     end function fortran_with_cache_dir
 
 end module temp_utils

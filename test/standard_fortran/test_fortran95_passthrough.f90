@@ -256,10 +256,10 @@ contains
         character(len=1024) :: command
 
         if (get_os_type() == OS_WINDOWS) then
-            command = 'fpm run fortran -- "'//trim(input_file)//'"'// &
+            command = 'fpm run fortrun -- "'//trim(input_file)//'"'// &
                       ' --standardize > "'//trim(output_file)//'" 2>nul'
         else
-            command = 'fpm run fortran -- "'//trim(input_file)//'"'// &
+            command = 'fpm run fortrun -- "'//trim(input_file)//'"'// &
                       ' --standardize > "'//trim(output_file)//'" 2>/dev/null'
         end if
 

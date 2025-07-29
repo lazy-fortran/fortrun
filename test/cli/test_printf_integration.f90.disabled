@@ -61,7 +61,7 @@ contains
         close (unit)
 
         ! Run fortran --compile to generate MLIR
-        command = 'fpm run fortran -- --compile '//test_file
+        command = 'fpm run fortrun -- --compile '//test_file
         call execute_command_line(command, exitstat=exit_stat)
 
         ! Check debug_mlir.txt for proper printf declaration
@@ -116,7 +116,7 @@ contains
         close (unit)
 
         ! Run fortran --compile to generate MLIR
-        command = 'fpm run fortran -- --compile '//test_file
+        command = 'fpm run fortrun -- --compile '//test_file
         call execute_command_line(command, exitstat=exit_stat)
 
         ! Check debug_mlir.txt for proper printf call
@@ -175,7 +175,7 @@ contains
         close (unit)
 
         ! Run fortran --compile to generate MLIR
-        command = 'fpm run fortran -- --compile '//test_file
+        command = 'fpm run fortrun -- --compile '//test_file
         call execute_command_line(command, exitstat=exit_stat)
 
         ! Check that compilation succeeds (exit status 0)

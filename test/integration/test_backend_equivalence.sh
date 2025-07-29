@@ -6,7 +6,7 @@ set -e
 
 # Test configuration
 TEST_DIR=$(mktemp -d)
-FORTRAN_CMD="fpm run fortran --"
+FORTRAN_CMD="fpm run fortrun --"
 RESULTS_DIR="$TEST_DIR/results"
 mkdir -p "$RESULTS_DIR"
 

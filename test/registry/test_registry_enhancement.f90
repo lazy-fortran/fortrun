@@ -56,9 +56,9 @@ contains
                 character(len=:), allocatable :: project_root
                 project_root = get_project_root()
                 command = 'cd "'//project_root//'" && '// &
-              'fpm run fortran -- --config-dir "'//trim(test_dir)//'" --cache-dir "'// &
+              'fpm run fortrun -- --config-dir "'//trim(test_dir)//'" --cache-dir "'// &
                           trim(cache_dir)//'" -v "'// &
-            trim(test_file)//'"'
+                          trim(test_file)//'"'
             end block
             call sys_run_command_with_exit_code(command, output_file, exit_file)
 
@@ -149,11 +149,11 @@ contains
 
         ! Debug: list cache directory contents
      print *, 'Debug: Searching for fpm.toml in cache directory: ', trim(test_cache_dir)
-     block
+        block
             character(len=512) :: dummy_output
             integer :: dummy_exit_code
-            call sys_run_command('find "'//trim(test_cache_dir)//'" -name "fpm.toml" '// &
-                                      '2>/dev/null | head -1 > '//fpm_path_file, dummy_output, dummy_exit_code)
+          call sys_run_command('find "'//trim(test_cache_dir)//'" -name "fpm.toml" '// &
+               '2>/dev/null | head -1 > '//fpm_path_file, dummy_output, dummy_exit_code)
         end block
 
         open (newunit=unit, file=fpm_path_file, status='old', iostat=iostat)

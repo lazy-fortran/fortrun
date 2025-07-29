@@ -95,19 +95,19 @@ program test_examples
     print '(a)', '='//repeat('=', 60)
     print '(a)', 'Running Fortran CLI Example Tests'
     print '(a)', '='//repeat('=', 60)
-    
+
     ! On Windows CI, test only a few critical examples
     if (get_os_type() == OS_WINDOWS .and. len_trim(get_env('CI', '')) > 0) then
         print '(a)', 'Windows CI detected - testing reduced example set'
         ! Test only hello.f90, precision_test.f90, and calculate.f90
         n_examples = 3
-        deallocate(example_files)
-        allocate(example_files(n_examples))
+        deallocate (example_files)
+        allocate (example_files(n_examples))
         example_files(1) = 'example/basic/hello/hello.f90'
         example_files(2) = 'example/scientific/precision/precision_test.f90'
         example_files(3) = 'example/fortran/type_inference/calculate.f90'
     end if
-    
+
     print '(a,i0,a)', 'Testing ', n_examples, ' example files...'
     print *
 
@@ -321,7 +321,7 @@ contains
                 character(len=:), allocatable :: project_root
                 project_root = get_project_root()
                 command = 'cd "'//trim(escape_shell_arg(project_root))//'" && '// &
-                      'fpm run fortran -- --cache-dir "'//trim(escape_shell_arg(temp_cache_dir))//'" "'// &
+   'fpm run fortrun -- --cache-dir "'//trim(escape_shell_arg(temp_cache_dir))//'" "'// &
                           trim(escape_shell_arg(filename))//'" > "'//trim(escape_shell_arg(temp_output_file))//'" 2>&1'
             end block
             call execute_command_line(trim(command), exitstat=exit_code)
@@ -380,7 +380,7 @@ contains
         ! Skip on Windows CI due to persistent cache lock issues
         if (get_os_type() == OS_WINDOWS .and. len_trim(get_env('CI', '')) > 0) then
             print '(a)', 'SKIP: Incremental compilation test on Windows CI'
-            print '(a)', '      (known issue with cache locking under single-threaded execution)'
+   print '(a)', '      (known issue with cache locking under single-threaded execution)'
             return
         end if
 
@@ -461,7 +461,7 @@ contains
 
         ! Run with verbose flag and custom cache directory
         command = 'cd "'//trim(escape_shell_arg(get_project_root()))//'" && '// &
-                  'fpm run fortran -- -v --cache-dir "'//trim(escape_shell_arg(cache_dir))//'" '// &
+      'fpm run fortrun -- -v --cache-dir "'//trim(escape_shell_arg(cache_dir))//'" '// &
                   trim(escape_shell_arg(filename))//' > "'//trim(escape_shell_arg(temp_output_file))//'" 2>&1'
         call execute_command_line(trim(command), exitstat=exit_code)
 
@@ -484,7 +484,7 @@ contains
         end if
 
         ! Clean up
-        call execute_command_line('rm -f "'//trim(escape_shell_arg(temp_output_file))//'"')
+     call execute_command_line('rm -f "'//trim(escape_shell_arg(temp_output_file))//'"')
 
     end subroutine run_example_with_cache
 
@@ -522,21 +522,21 @@ contains
             if (len_trim(ci_env) > 0) then
                 ! On Windows CI, skip output capture due to "specified path is invalid" errors
                 command = 'cd /d "'//trim(get_project_root())//'" && '// &
-                          'fpm run fortran -- --cache-dir "'//trim(cache_dir)//'" "'// &
+                          'fpm run fortrun -- --cache-dir "'//trim(cache_dir)//'" "'// &
                           trim(filename)//'" 2>nul'
                 ! Create empty output file so the rest of the code works
-                open(newunit=unit, file=trim(temp_output_file), status='replace')
-                close(unit)
+                open (newunit=unit, file=trim(temp_output_file), status='replace')
+                close (unit)
             else
                 ! Local Windows can use output redirection
                 command = 'cd /d "'//trim(get_project_root())//'" && '// &
-                          'fpm run fortran -- --cache-dir "'//trim(cache_dir)//'" "'// &
+                          'fpm run fortrun -- --cache-dir "'//trim(cache_dir)//'" "'// &
                           trim(filename)//'" > "'//trim(temp_output_file)//'" 2>nul'
             end if
         else
             ! Unix version
             command = 'cd "'//trim(escape_shell_arg(get_project_root()))//'" && '// &
-                      'fpm run fortran -- --cache-dir "'//trim(escape_shell_arg(cache_dir))//'" '// &
+         'fpm run fortrun -- --cache-dir "'//trim(escape_shell_arg(cache_dir))//'" '// &
                       trim(escape_shell_arg(filename))//' > "'//trim(escape_shell_arg(temp_output_file))//'" 2>/dev/null'
         end if
 
@@ -551,12 +551,12 @@ contains
             print '(a)', '  Checking if files exist:'
             block
                 logical :: file_exists
-                inquire(file=trim(filename), exist=file_exists)
+                inquire (file=trim(filename), exist=file_exists)
                 print '(a,a,l1)', '    ', trim(filename), file_exists
-                inquire(file=trim(cache_dir), exist=file_exists)
+                inquire (file=trim(cache_dir), exist=file_exists)
                 print '(a,a,l1)', '    cache_dir: ', trim(cache_dir), file_exists
-                inquire(file=trim(temp_output_file), exist=file_exists)
-                print '(a,a,l1)', '    temp_output_file: ', trim(temp_output_file), file_exists
+                inquire (file=trim(temp_output_file), exist=file_exists)
+         print '(a,a,l1)', '    temp_output_file: ', trim(temp_output_file), file_exists
             end block
         end if
 
@@ -582,7 +582,7 @@ contains
         if (get_os_type() == OS_WINDOWS) then
             call execute_command_line('del /f /q "'//trim(temp_output_file)//'" 2>nul')
         else
-            call execute_command_line('rm -f "'//trim(escape_shell_arg(temp_output_file))//'"')
+     call execute_command_line('rm -f "'//trim(escape_shell_arg(temp_output_file))//'"')
         end if
 
     end subroutine run_example_for_comparison
@@ -603,7 +603,7 @@ contains
         integer, intent(inout) :: n_passed, n_failed
         character(len=1024) :: output1, output2, output3
         integer :: exit_code1, exit_code2, exit_code3
-        character(len=*), parameter :: test_file = 'example/modules/interdependent/main.f90'
+    character(len=*), parameter :: test_file = 'example/modules/interdependent/main.f90'
         character(len=256) :: temp_cache_dir, temp_source_file, temp_source_dir
         character(len=512) :: cleanup_command, copy_command
         integer :: unit, iostat
@@ -621,7 +621,7 @@ contains
 
         ! Create temporary directories and files
         temp_cache_dir = create_test_cache_dir('example_source_mod')
-        
+
         ! Debug: Check what happens with create_temp_dir
         block
             character(len=256) :: ci_env
@@ -629,34 +629,34 @@ contains
             if (get_os_type() == OS_WINDOWS .and. len_trim(ci_env) > 0) then
                 call debug_print('About to call create_temp_dir')
                 temp_source_dir = create_temp_dir('fortran_test_source_mod_examples')
-                call debug_print('create_temp_dir returned: ' // trim(temp_source_dir))
-                
+                call debug_print('create_temp_dir returned: '//trim(temp_source_dir))
+
                 ! Check what actually exists
                 block
                     logical :: file_exists, is_file
                     character(len=512) :: check_cmd
                     character(len=256) :: debug_msg
                     integer :: check_exit
-                    
-                    inquire(file=trim(temp_source_dir), exist=file_exists)
+
+                    inquire (file=trim(temp_source_dir), exist=file_exists)
                     if (file_exists) then
                         call debug_print('Path exists: T')
                     else
                         call debug_print('Path exists: F')
                     end if
-                    
+
                     if (file_exists) then
                         ! Check if it's a file or directory
                         check_cmd = 'dir "'//trim(temp_source_dir)//'" >nul 2>&1'
                         call execute_command_line(trim(check_cmd), exitstat=check_exit)
-                        write(debug_msg, '(a,i0)') 'dir command exit code: ', check_exit
+                       write (debug_msg, '(a,i0)') 'dir command exit code: ', check_exit
                         call debug_print(trim(debug_msg))
                         if (check_exit == 0) then
                             call debug_print('Is directory: T')
                         else
                             call debug_print('Is directory: F')
                         end if
-                        
+
                         ! Also try attrib to see file attributes
                         check_cmd = 'attrib "'//trim(temp_source_dir)//'"'
                         call execute_command_line(trim(check_cmd))
@@ -666,7 +666,7 @@ contains
                 temp_source_dir = create_temp_dir('fortran_test_source_mod_examples')
             end if
         end block
-        
+
         temp_source_file = path_join(temp_source_dir, 'main.f90')
 
         print '(a,a)', 'Using temporary cache: ', trim(temp_cache_dir)
@@ -678,8 +678,8 @@ contains
             logical :: copy_success
             character(len=256) :: error_msg
             integer :: iostat
-            
-            source_path = path_join(get_project_root(), 'example/modules/interdependent')
+
+           source_path = path_join(get_project_root(), 'example/modules/interdependent')
             ! On Windows, xcopy needs the destination to exist and copy contents
             if (get_os_type() == OS_WINDOWS) then
                 ! Use xcopy to copy directory contents
@@ -687,23 +687,23 @@ contains
                     character(len=512) :: xcopy_cmd
                     character(len=256) :: ci_env
                     call get_environment_variable('CI', ci_env)
-                    
+
                     ! Debug the xcopy command on Windows CI
                     if (len_trim(ci_env) > 0) then
                         call debug_print('xcopy command details:')
                         print '(a,a)', '  source_path: ', trim(source_path)
                         print '(a,a)', '  temp_source_dir: ', trim(temp_source_dir)
                     end if
-                    
+
                     ! Use simpler xcopy syntax - copy all files from source to destination
-                    xcopy_cmd = 'xcopy "'//trim(source_path)//'" "'//trim(temp_source_dir)//'" /E /I /Y'
-                    
+    xcopy_cmd = 'xcopy "'//trim(source_path)//'" "'//trim(temp_source_dir)//'" /E /I /Y'
+
                     if (len_trim(ci_env) > 0) then
                         print '(a,a)', '  xcopy_cmd: ', trim(xcopy_cmd)
                     end if
-                    
+
                     call execute_command_line(trim(xcopy_cmd), exitstat=iostat)
-                    
+
                     if (len_trim(ci_env) > 0) then
                         print '(a,i0)', '  xcopy exit code: ', iostat
                     end if
@@ -713,9 +713,9 @@ contains
             else
                 call sys_copy_dir(trim(source_path)//'/.', trim(temp_source_dir), copy_success, error_msg)
             end if
-            
+
             if (.not. copy_success) then
-                print '(a)', '  ✗ FAIL: Could not copy interdependent directory: '//trim(error_msg)
+     print '(a)', '  ✗ FAIL: Could not copy interdependent directory: '//trim(error_msg)
                 n_failed = n_failed + 1
                 goto 999  ! cleanup and return
             end if
@@ -726,7 +726,7 @@ contains
       call run_example_with_cache(temp_source_file, temp_cache_dir, output1, exit_code1)
 
         if (exit_code1 /= 0) then
-            print '(a)', '  ⚠ EXPECTED: Module dependency not auto-discovered (known limitation)'
+   print '(a)', '  ⚠ EXPECTED: Module dependency not auto-discovered (known limitation)'
             print '(a)', '  NOTE: Automatic module discovery not yet implemented'
             n_passed = n_passed + 1  ! Count as pass since it's expected behavior
             goto 999  ! cleanup and return
@@ -858,7 +858,7 @@ contains
                                     temp_cache_dir, output1, exit_code1)
 
         if (exit_code1 /= 0) then
-            print '(a)', '  ⚠ EXPECTED: Module dependency not auto-discovered (known limitation)'
+   print '(a)', '  ⚠ EXPECTED: Module dependency not auto-discovered (known limitation)'
             print '(a)', '  NOTE: Automatic module discovery not yet implemented'
             n_passed = n_passed + 1  ! Count as pass since it's expected behavior
             goto 999
@@ -1013,7 +1013,7 @@ contains
         print '(a)', 'Testing .f to .f90 Preprocessor Output Correctness'
         print '(a)', '='//repeat('=', 60)
         print *
-        
+
         ! Skip on Windows CI due to output redirection issues
         call get_environment_variable('CI', ci_env)
         if (get_os_type() == OS_WINDOWS .and. len_trim(ci_env) > 0) then
