@@ -76,8 +76,8 @@ program main
     ! Compilation mode now handled by fortc package
 
     if (notebook_mode) then
-        print '(a)', 'ERROR: Notebook mode moved to fortbook package'
-        print '(a)', 'Install fortbook: https://github.com/lazy-fortran/fortbook'
+        print '(a)', 'ERROR: Notebook mode moved to fnb package'
+        print '(a)', 'Install fnb: https://github.com/lazy-fortran/fnb'
         stop 1
     else
         ! Normal execution mode

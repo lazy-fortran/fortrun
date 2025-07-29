@@ -84,7 +84,7 @@ end function distance
 📦 **Extended Ecosystem**
 - **[fortfront](https://github.com/lazy-fortran/fortfront)**: Core analysis frontend (lexer, parser, semantic analysis)
 - **[ffc](https://github.com/lazy-fortran/ffc)**: Fortran Fortran Compiler - MLIR backend for compilation via HLFIR/LLVM
-- **[fortbook](https://github.com/lazy-fortran/fortbook)**: Jupyter notebook interface for interactive analysis
+- **[fnb](https://github.com/lazy-fortran/fnb)**: Fortran notebook interface - jupytext-style interactive computing with markdown/PDF output
 
 ## Examples
 
@@ -118,8 +118,8 @@ cd fortran
 fortrun program.f90           # Standard Fortran mode
 fortrun script.f              # lowercase fortran mode (compiler frontend)
 
-# Notebook mode - moved to fortbook package
-# fortbook analysis.f # Interactive analysis (figure capture)
+# Notebook mode - moved to fnb package
+# fnb analysis.f # Jupytext-style interactive analysis
 
 # Options
 fortrun -v file.f90           # Verbose output
