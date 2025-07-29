@@ -226,14 +226,56 @@ contains
         mlir = indent_str//"// HLFIR I/O operations are built-in - no runtime declarations needed"//new_line('a')
     end function generate_io_runtime_decls
 
-    ! HLFIR I/O runtime declarations
+    ! HLFIR I/O runtime declarations - Generate FIR runtime function declarations
     function generate_hlfir_io_runtime_decls(backend, indent_str) result(mlir)
         class(mlir_backend_t), intent(inout) :: backend
         character(len=*), intent(in) :: indent_str
         character(len=:), allocatable :: mlir
         
-        ! HLFIR I/O operations are built into the dialect
-        mlir = indent_str//"// HLFIR I/O operations are built into the HLFIR dialect"//new_line('a')
+        ! HLFIR-compliant FIR runtime function declarations using proper !fir.* types
+        mlir = ""
+        
+        ! FIR runtime function for beginning external list output
+        mlir = mlir//indent_str//"func.func private @_FortranAioBeginExternalListOutput("// &
+               "i32, !fir.ref<!fir.char<1,0>>, i32) -> !fir.llvm_ptr"//new_line('a')
+        
+        ! FIR runtime function for ending I/O statement
+        mlir = mlir//indent_str//"func.func private @_FortranAioEndIoStatement("// &
+               "!fir.llvm_ptr) -> i32"//new_line('a')
+        
+        ! FIR runtime function for outputting character data
+        mlir = mlir//indent_str//"func.func private @_FortranAioOutputCharacter("// &
+               "!fir.llvm_ptr, !fir.ref<!fir.char<1,?>>, i64) -> i1"//new_line('a')
+        
+        ! FIR runtime function for beginning external list input
+        mlir = mlir//indent_str//"func.func private @_FortranAioBeginExternalListInput("// &
+               "i32, !fir.ref<!fir.char<1,0>>, i32) -> !fir.llvm_ptr"//new_line('a')
+        
+        ! FIR runtime function for inputting character data
+        mlir = mlir//indent_str//"func.func private @_FortranAioInputCharacter("// &
+               "!fir.llvm_ptr, !fir.ref<!fir.char<1,?>>, i64) -> i1"//new_line('a')
+        
+        ! Additional FIR runtime functions for integer and real I/O
+        mlir = mlir//indent_str//"func.func private @_FortranAioOutputInteger32("// &
+               "!fir.llvm_ptr, i32) -> i1"//new_line('a')
+        
+        mlir = mlir//indent_str//"func.func private @_FortranAioOutputReal32("// &
+               "!fir.llvm_ptr, f32) -> i1"//new_line('a')
+        
+        mlir = mlir//indent_str//"func.func private @_FortranAioOutputReal64("// &
+               "!fir.llvm_ptr, f64) -> i1"//new_line('a')
+        
+        mlir = mlir//indent_str//"func.func private @_FortranAioInputInteger32("// &
+               "!fir.llvm_ptr, !fir.ref<i32>) -> i1"//new_line('a')
+        
+        mlir = mlir//indent_str//"func.func private @_FortranAioInputReal32("// &
+               "!fir.llvm_ptr, !fir.ref<f32>) -> i1"//new_line('a')
+        
+        mlir = mlir//indent_str//"func.func private @_FortranAioInputReal64("// &
+               "!fir.llvm_ptr, !fir.ref<f64>) -> i1"//new_line('a')
+        
+        ! Add blank line after declarations
+        mlir = mlir//new_line('a')
     end function generate_hlfir_io_runtime_decls
 
     ! Generate print runtime calls using HLFIR

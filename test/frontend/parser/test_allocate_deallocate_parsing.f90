@@ -52,7 +52,7 @@ contains
         close(10)
 
         ! Try to parse the source
-        call compile_source(source_file, opts, arena, prog_idx, error_msg)
+        call compile_source(source_file, opts, error_msg)
 
         if (len_trim(error_msg) == 0 .and. prog_idx > 0) then
             ! Check if allocate statement was parsed correctly  
@@ -91,7 +91,7 @@ contains
         close(10)
 
         ! Try to parse the source
-        call compile_source(source_file, opts, arena, prog_idx, error_msg)
+        call compile_source(source_file, opts, error_msg)
 
         if (len_trim(error_msg) == 0 .and. prog_idx > 0) then
             ! Check if array allocate statement was parsed correctly  
@@ -131,7 +131,7 @@ contains
         close(10)
 
         ! Try to parse the source
-        call compile_source(source_file, opts, arena, prog_idx, error_msg)
+        call compile_source(source_file, opts, error_msg)
 
         if (len_trim(error_msg) == 0 .and. prog_idx > 0) then
             ! Check if allocate with stat was parsed correctly  
@@ -170,7 +170,7 @@ contains
         close(10)
 
         ! Try to parse the source
-        call compile_source(source_file, opts, arena, prog_idx, error_msg)
+        call compile_source(source_file, opts, error_msg)
 
         if (len_trim(error_msg) == 0 .and. prog_idx > 0) then
             ! Check if deallocate statement was parsed correctly  
@@ -210,7 +210,7 @@ contains
         close(10)
 
         ! Try to parse the source
-        call compile_source(source_file, opts, arena, prog_idx, error_msg)
+        call compile_source(source_file, opts, error_msg)
 
         if (len_trim(error_msg) == 0 .and. prog_idx > 0) then
             ! Check if deallocate with stat was parsed correctly  
