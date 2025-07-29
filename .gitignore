@@ -6,6 +6,28 @@ packages/*/
 *.mod
 *.smod
 
+# Object files and executables
+*.o
+*.a
+*.so
+*.exe
+# Executables without extension
+test_hlfir_*
+test_simple_*
+test_print_*
+test_read_*
+test_write_*
+output_exec
+
+# Generated output files
+*.mlir
+*.ll
+*.xml
+
+# Python scripts (one-off fixes)
+*_hlfir_*.py
+fix_*.py
+
 # Compiled/generated Fortran and JSON files in project root
 /*.f90
 /*.f
