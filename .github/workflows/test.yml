@@ -74,12 +74,18 @@ jobs:
       uses: msys2/setup-msys2@v2
       with:
         msystem: MINGW64
-        update: true
-        install: |
+        update: false
+        path-type: inherit
+        install: >-
           mingw-w64-x86_64-gcc-fortran
           mingw-w64-x86_64-gcc
-          make
           git
+
+    - name: Add MinGW to PATH
+      run: |
+        echo "C:\msys64\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+        echo "C:\msys64\usr\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      shell: pwsh
 
     - name: Install FPM
       shell: pwsh
@@ -91,7 +97,9 @@ jobs:
     - name: Run all tests
       shell: msys2 {0}
       run: |
-        export PATH="/mingw64/bin:$PATH"
+        # Verify FPM is accessible
+        which fpm
+        fpm --version
         # Clear build directory to avoid module version conflicts
         rm -rf build
         # Run all tests
