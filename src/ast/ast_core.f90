@@ -236,6 +236,9 @@ module ast_core
         character(len=:), allocatable :: unit_spec     ! Unit specifier (e.g., "10", "*")
         character(len=:), allocatable :: format_spec   ! Optional format
         integer, allocatable :: arg_indices(:)         ! Arguments to write
+        integer :: iostat_var_index = 0                 ! Optional iostat variable index
+        integer :: err_label_index = 0                  ! Optional err label index
+        integer :: end_label_index = 0                  ! Optional end label index
     contains
         procedure :: accept => write_statement_accept
         procedure :: to_json => write_statement_to_json
@@ -246,6 +249,9 @@ module ast_core
         character(len=:), allocatable :: unit_spec     ! Unit specifier (e.g., "10", "*")
         character(len=:), allocatable :: format_spec   ! Optional format
         integer, allocatable :: var_indices(:)         ! Variables to read into
+        integer :: iostat_var_index = 0                 ! Optional iostat variable index
+        integer :: err_label_index = 0                  ! Optional err label index
+        integer :: end_label_index = 0                  ! Optional end label index
     contains
         procedure :: accept => read_statement_accept
         procedure :: to_json => read_statement_to_json

@@ -1035,4 +1035,92 @@ contains
         complex_index = arena%size
     end function push_complex_literal
 
+    ! Extended I/O statement functions with iostat/err/end specifiers
+    function push_write_statement_with_iostat(arena, unit_spec, arg_indices, format_spec, &
+                                            iostat_var, line, column, parent_index) result(write_index)
+        type(ast_arena_t), intent(inout) :: arena
+        character(len=*), intent(in) :: unit_spec, format_spec
+        integer, intent(in) :: arg_indices(:), iostat_var
+        integer, intent(in), optional :: line, column, parent_index
+        integer :: write_index
+        type(write_statement_node) :: write_stmt
+
+        write_stmt%unit_spec = unit_spec
+        write_stmt%format_spec = format_spec
+        write_stmt%arg_indices = arg_indices
+        write_stmt%iostat_var_index = iostat_var
+
+        if (present(line)) write_stmt%line = line
+        if (present(column)) write_stmt%column = column
+
+        call arena%push(write_stmt, "write_statement", parent_index)
+        write_index = arena%size
+    end function push_write_statement_with_iostat
+
+    function push_read_statement_with_err(arena, unit_spec, var_indices, format_spec, &
+                                        err_label, line, column, parent_index) result(read_index)
+        type(ast_arena_t), intent(inout) :: arena
+        character(len=*), intent(in) :: unit_spec, format_spec
+        integer, intent(in) :: var_indices(:), err_label
+        integer, intent(in), optional :: line, column, parent_index
+        integer :: read_index
+        type(read_statement_node) :: read_stmt
+
+        read_stmt%unit_spec = unit_spec
+        read_stmt%format_spec = format_spec
+        read_stmt%var_indices = var_indices
+        read_stmt%err_label_index = err_label
+
+        if (present(line)) read_stmt%line = line
+        if (present(column)) read_stmt%column = column
+
+        call arena%push(read_stmt, "read_statement", parent_index)
+        read_index = arena%size
+    end function push_read_statement_with_err
+
+    function push_read_statement_with_end(arena, unit_spec, var_indices, format_spec, &
+                                        end_label, line, column, parent_index) result(read_index)
+        type(ast_arena_t), intent(inout) :: arena
+        character(len=*), intent(in) :: unit_spec, format_spec
+        integer, intent(in) :: var_indices(:), end_label
+        integer, intent(in), optional :: line, column, parent_index
+        integer :: read_index
+        type(read_statement_node) :: read_stmt
+
+        read_stmt%unit_spec = unit_spec
+        read_stmt%format_spec = format_spec
+        read_stmt%var_indices = var_indices
+        read_stmt%end_label_index = end_label
+
+        if (present(line)) read_stmt%line = line
+        if (present(column)) read_stmt%column = column
+
+        call arena%push(read_stmt, "read_statement", parent_index)
+        read_index = arena%size
+    end function push_read_statement_with_end
+
+    function push_read_statement_with_all_specifiers(arena, unit_spec, var_indices, format_spec, &
+                                                    iostat_var, err_label, end_label, &
+                                                    line, column, parent_index) result(read_index)
+        type(ast_arena_t), intent(inout) :: arena
+        character(len=*), intent(in) :: unit_spec, format_spec
+        integer, intent(in) :: var_indices(:), iostat_var, err_label, end_label
+        integer, intent(in), optional :: line, column, parent_index
+        integer :: read_index
+        type(read_statement_node) :: read_stmt
+
+        read_stmt%unit_spec = unit_spec
+        read_stmt%format_spec = format_spec
+        read_stmt%var_indices = var_indices
+        read_stmt%iostat_var_index = iostat_var
+        read_stmt%err_label_index = err_label
+        read_stmt%end_label_index = end_label
+
+        if (present(line)) read_stmt%line = line
+        if (present(column)) read_stmt%column = column
+
+        call arena%push(read_stmt, "read_statement", parent_index)
+        read_index = arena%size
+    end function push_read_statement_with_all_specifiers
+
 end module ast_factory
