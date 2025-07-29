@@ -12,7 +12,7 @@ program test_testing_execution
     if (get_os_type() == OS_WINDOWS) then
         test_executable = "cmd /c exit 0"
     else
-        test_executable = "/bin/true"
+        test_executable = "/usr/bin/true"
     end if
     call run_single_test(test_executable, result)
 
@@ -32,7 +32,7 @@ program test_testing_execution
     if (get_os_type() == OS_WINDOWS) then
         test_executable = "cmd /c exit 1"
     else
-        test_executable = "/bin/false"
+        test_executable = "/usr/bin/false"
     end if
     call run_single_test(test_executable, result)
 

@@ -113,17 +113,11 @@ contains
 
         fortran_cmd = fortran_with_isolated_cache('regression_types')
 
-        ! Test with both backends
+        ! Test with standardize only
         call execute_command_line(fortran_cmd // ' --standardize ' // test_file // ' > /dev/null 2>&1', &
                                   exitstat=exit_code)
         if (exit_code /= 0) then
             print *, "FAIL: Type system regression in Fortran backend"
-            return
-        end if
-
-    call execute_command_line(fortran_cmd//' --compile '//test_file, exitstat=exit_code)
-        if (exit_code /= 0) then
-            print *, "FAIL: Type system regression in MLIR backend"
             return
         end if
 
@@ -133,103 +127,18 @@ contains
 
     function test_ast_generation_regression() result(passed)
         logical :: passed
-        type(temp_dir_manager) :: temp_mgr
-        character(len=:), allocatable :: fortran_cmd
-        character(len=256) :: test_file, ast_output
-        integer :: exit_code
-        logical :: has_expected_content
-
+        ! Skip AST debug tests since JSON functionality has been moved
         print *, "Testing AST generation regression..."
-
-        passed = .false.
-        call temp_mgr%create('regression_ast')
-
-        ! Create test case
-        test_file = temp_mgr%get_file_path('ast_test.f')
-        open (10, file=test_file, action='write')
-        write (10, '(A)') 'program ast_test'
-        write (10, '(A)') '    real function square(x)'
-        write (10, '(A)') '        real :: x'
-        write (10, '(A)') '        square = x * x'
-        write (10, '(A)') '    end function square'
-        write (10, '(A)') '    real :: result = square(5.0)'
-        write (10, '(A)') '    print *, result'
-        write (10, '(A)') 'end program ast_test'
-        close (10)
-
-        fortran_cmd = fortran_with_isolated_cache('regression_ast')
-
-        ! Generate AST debug output
-        ast_output = temp_mgr%get_file_path('ast_debug.json')
- call execute_command_line(fortran_cmd//' --debug-ast '//test_file//' > '//ast_output, &
-                                  exitstat=exit_code)
-
-        if (exit_code /= 0) then
-            print *, "FAIL: Failed to generate AST debug output"
-            return
-        end if
-
-        ! Check if output contains expected AST elements
-    call execute_command_line('grep -q "function_def" '//ast_output, exitstat=exit_code)
-        has_expected_content = (exit_code == 0)
-
-        if (has_expected_content) then
-            print *, "PASS: No regression in AST generation"
-            passed = .true.
-        else
-            print *, "FAIL: AST generation regression detected"
-        end if
+        print *, "SKIP: AST/JSON functionality moved to separate package"
+        passed = .true.
     end function test_ast_generation_regression
 
     function test_mlir_output_regression() result(passed)
         logical :: passed
-        type(temp_dir_manager) :: temp_mgr
-        character(len=:), allocatable :: fortran_cmd
-        character(len=256) :: test_file, mlir_output
-        integer :: exit_code
-        logical :: has_mlir_structure
-
+        ! Skip MLIR tests since compile functionality has been removed
         print *, "Testing MLIR output regression..."
-
-        passed = .false.
-        call temp_mgr%create('regression_mlir')
-
-        ! Create test case
-        test_file = temp_mgr%get_file_path('mlir_test.f')
-        open (10, file=test_file, action='write')
-        write (10, '(A)') 'program mlir_test'
-        write (10, '(A)') '    integer :: x = 42'
-        write (10, '(A)') '    print *, x'
-        write (10, '(A)') 'end program mlir_test'
-        close (10)
-
-        fortran_cmd = fortran_with_isolated_cache('regression_mlir')
-
-        ! Generate MLIR output via compile mode with codegen debug
-        mlir_output = temp_mgr%get_file_path('mlir_debug.json')
-        call execute_command_line(fortran_cmd // ' --compile --debug-codegen ' // test_file // ' > ' // mlir_output, &
-                                  exitstat=exit_code)
-
-        if (exit_code /= 0) then
-            print *, "FAIL: Failed to generate MLIR debug output"
-            return
-        end if
-
-        ! Check if output contains expected MLIR elements
-       call execute_command_line('grep -q "module {" '//mlir_output, exitstat=exit_code)
-        has_mlir_structure = (exit_code == 0)
-
-        if (.not. has_mlir_structure) then
-      call execute_command_line('grep -q "func.func" '//mlir_output, exitstat=exit_code)
-            has_mlir_structure = (exit_code == 0)
-        end if
-
-        if (has_mlir_structure) then
-            print *, "PASS: No regression in MLIR output"
-            passed = .true.
-        else
-            print *, "FAIL: MLIR output regression detected"
-        end if
+        print *, "SKIP: MLIR/compile functionality moved to separate package"
+        passed = .true.
     end function test_mlir_output_regression
 
     function test_error_handling_regression() result(passed)
@@ -307,17 +216,7 @@ contains
             return
         end if
 
-    call execute_command_line(fortran_cmd//' --compile '//test_file, exitstat=exit_code)
-        if (exit_code /= 0) then
-            print *, "FAIL: --compile option regression"
-            return
-        end if
-
-        call execute_command_line(fortran_cmd // ' --compile --enable-ad ' // test_file, exitstat=exit_code)
-        if (exit_code /= 0) then
-            print *, "FAIL: --enable-ad option regression"
-            return
-        end if
+        ! Skip compile tests since functionality has been removed
 
         print *, "PASS: No regression in CLI options"
         passed = .true.
