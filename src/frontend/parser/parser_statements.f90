@@ -17,6 +17,7 @@ module parser_statements_module
     public :: parse_typed_parameters
     public :: parse_stop_statement, parse_return_statement
     public :: parse_cycle_statement, parse_exit_statement
+    public :: parse_allocate_statement, parse_deallocate_statement
 
 contains
 
@@ -1761,5 +1762,187 @@ value_index = push_literal(arena, token%text, LITERAL_INTEGER, token%line, token
         prog_index = push_program(arena, program_name, body_indices, line, column)
 
     end function parse_program_statement
+
+    ! Parse allocate statement: allocate(var1, var2(size), stat=status)
+    function parse_allocate_statement(parser, arena) result(allocate_index)
+        type(parser_state_t), intent(inout) :: parser
+        type(ast_arena_t), intent(inout) :: arena
+        integer :: allocate_index
+        
+        type(token_t) :: token
+        integer, allocatable :: var_indices(:)
+        integer, allocatable :: shape_indices(:)
+        integer :: stat_var_index, line, column
+        
+        ! Initialize
+        stat_var_index = 0
+        line = 0
+        column = 0
+        
+        ! Consume 'allocate' keyword
+        token = parser%consume()
+        line = token%line
+        column = token%column
+        
+        ! Expect opening parenthesis
+        token = parser%peek()
+        if (token%kind == TK_OPERATOR .and. token%text == "(") then
+            token = parser%consume()  ! consume '('
+            
+            ! Parse variable list and optional dimensions
+            do
+                ! Parse variable (potentially with array dimensions)
+                call parse_allocate_variable(parser, arena, var_indices, shape_indices)
+                
+                ! Check for comma (more variables) or special keywords
+                token = parser%peek()
+                if (token%kind == TK_OPERATOR .and. token%text == ",") then
+                    token = parser%consume()  ! consume ','
+                    
+                    ! Check if next token is 'stat=' keyword
+                    token = parser%peek()
+                    if (token%kind == TK_IDENTIFIER .and. token%text == "stat") then
+                        token = parser%consume()  ! consume 'stat'
+                        
+                        ! Expect '='
+                        token = parser%peek()
+                        if (token%kind == TK_OPERATOR .and. token%text == "=") then
+                            token = parser%consume()  ! consume '='
+                            
+                            ! Parse status variable
+                            stat_var_index = parse_comparison(parser, arena)
+                        end if
+                        exit
+                    end if
+                    ! Continue parsing more variables
+                else
+                    exit
+                end if
+            end do
+            
+            ! Expect closing parenthesis
+            token = parser%peek()
+            if (token%kind == TK_OPERATOR .and. token%text == ")") then
+                token = parser%consume()  ! consume ')'
+            end if
+        end if
+        
+        ! Create allocate statement node
+        allocate_index = push_allocate(arena, var_indices, shape_indices, stat_var_index)
+        
+    end function parse_allocate_statement
+    
+    ! Parse deallocate statement: deallocate(var1, var2, stat=status)
+    function parse_deallocate_statement(parser, arena) result(deallocate_index)
+        type(parser_state_t), intent(inout) :: parser
+        type(ast_arena_t), intent(inout) :: arena
+        integer :: deallocate_index
+        
+        type(token_t) :: token
+        integer, allocatable :: var_indices(:)
+        integer :: stat_var_index, line, column
+        
+        ! Initialize
+        stat_var_index = 0
+        line = 0
+        column = 0
+        
+        ! Consume 'deallocate' keyword
+        token = parser%consume()
+        line = token%line
+        column = token%column
+        
+        ! Expect opening parenthesis
+        token = parser%peek()
+        if (token%kind == TK_OPERATOR .and. token%text == "(") then
+            token = parser%consume()  ! consume '('
+            
+            ! Parse variable list
+            do
+                ! Parse variable identifier
+                token = parser%peek()
+                if (token%kind == TK_IDENTIFIER) then
+                    var_indices = [var_indices, parse_comparison(parser, arena)]
+                end if
+                
+                ! Check for comma (more variables) or special keywords
+                token = parser%peek()
+                if (token%kind == TK_OPERATOR .and. token%text == ",") then
+                    token = parser%consume()  ! consume ','
+                    
+                    ! Check if next token is 'stat=' keyword
+                    token = parser%peek()
+                    if (token%kind == TK_IDENTIFIER .and. token%text == "stat") then
+                        token = parser%consume()  ! consume 'stat'
+                        
+                        ! Expect '='
+                        token = parser%peek()
+                        if (token%kind == TK_OPERATOR .and. token%text == "=") then
+                            token = parser%consume()  ! consume '='
+                            
+                            ! Parse status variable
+                            stat_var_index = parse_comparison(parser, arena)
+                        end if
+                        exit
+                    end if
+                    ! Continue parsing more variables
+                else
+                    exit
+                end if
+            end do
+            
+            ! Expect closing parenthesis
+            token = parser%peek()
+            if (token%kind == TK_OPERATOR .and. token%text == ")") then
+                token = parser%consume()  ! consume ')'
+            end if
+        end if
+        
+        ! Create deallocate statement node
+        deallocate_index = push_deallocate(arena, var_indices, stat_var_index)
+        
+    end function parse_deallocate_statement
+    
+    ! Helper subroutine to parse allocate variable with optional dimensions
+    subroutine parse_allocate_variable(parser, arena, var_indices, shape_indices)
+        type(parser_state_t), intent(inout) :: parser
+        type(ast_arena_t), intent(inout) :: arena
+        integer, allocatable, intent(inout) :: var_indices(:)
+        integer, allocatable, intent(inout) :: shape_indices(:)
+        
+        type(token_t) :: token
+        integer :: var_index
+        
+        ! Parse variable identifier
+        token = parser%peek()
+        if (token%kind == TK_IDENTIFIER) then
+            var_index = parse_comparison(parser, arena)
+            var_indices = [var_indices, var_index]
+            
+            ! Check for array dimensions: var(size1, size2, ...)
+            token = parser%peek()
+            if (token%kind == TK_OPERATOR .and. token%text == "(") then
+                token = parser%consume()  ! consume '('
+                
+                ! Parse dimension expressions
+                do
+                    shape_indices = [shape_indices, parse_comparison(parser, arena)]
+                    
+                    token = parser%peek()
+                    if (token%kind == TK_OPERATOR .and. token%text == ",") then
+                        token = parser%consume()  ! consume ','
+                    else
+                        exit
+                    end if
+                end do
+                
+                ! Expect closing parenthesis
+                token = parser%peek()
+                if (token%kind == TK_OPERATOR .and. token%text == ")") then
+                    token = parser%consume()  ! consume ')'
+                end if
+            end if
+        end if
+    end subroutine parse_allocate_variable
 
 end module parser_statements_module

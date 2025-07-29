@@ -121,10 +121,12 @@
   - Array pointer declarations working
   - Derived type pointer members working
   - Generates proper MLIR with memref<1x!llvm.ptr<T>> for pointers
-- ✅ Allocate/deallocate statements - BACKEND IMPLEMENTATION CORRECT: Already uses fir.allocmem/fir.freemem
+- ✅ Allocate/deallocate statements - COMPLETE: Backend and parser both implemented correctly
   - ✅ CORRECT: Backend correctly uses fir.allocmem/fir.freemem for memory operations
-  - ❌ MISSING: Parser does not recognize allocate/deallocate statements (not implemented in parser)
-  - ❌ MISSING: Need to implement allocate_statement and deallocate_statement parsing
+  - ✅ COMPLETE: Parser now recognizes allocate/deallocate statements (added to parser_statements.f90)
+  - ✅ COMPLETE: Implemented parse_allocate_statement and parse_deallocate_statement functions
+  - ✅ COMPLETE: Added integration to parser_dispatcher.f90 for "allocate" and "deallocate" keywords
+  - ✅ COMPLETE: Added support for stat parameter, variable lists, and complex expressions
   - ✅ FIXED: Array dimensions implementation now uses HLFIR-compliant operations
   - **UPDATED: Array dimensions implementation now HLFIR-compliant**
     - ✅ FIXED: generate_array_size_calculation now uses fir.shape operations
