@@ -16,18 +16,75 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    - name: Setup Fortran
+    - name: Setup Fortran (macOS)
+      if: matrix.os == 'macos-latest'
+      uses: mamba-org/setup-micromamba@v2
+      with:
+        micromamba-version: 'latest'
+        environment-name: ci-env
+        create-args: >-
+          python=3.11
+          fpm
+          gfortran
+        init-shell: bash
+        cache-environment: true
+        channels: conda-forge
+
+    - name: Setup Fortran (Ubuntu/Windows)
+      if: matrix.os != 'macos-latest'
       uses: fortran-lang/setup-fortran@v1
       with:
         compiler: gfortran
 
-    - name: Setup FPM
+    - name: Setup FPM (Ubuntu/Windows)
+      if: matrix.os != 'macos-latest'
       uses: fortran-lang/setup-fpm@v5
 
-    - name: Build
+    - name: Build (macOS)
+      if: matrix.os == 'macos-latest'
+      shell: bash -el {0}
+      run: |
+        # Workaround for FPM bug: https://github.com/fortran-lang/fpm/issues/1159
+        if command -v gcc-15 &> /dev/null; then
+          export FPM_CC=gcc-15
+        elif command -v gcc-14 &> /dev/null; then
+          export FPM_CC=gcc-14
+        elif command -v gcc-13 &> /dev/null; then
+          export FPM_CC=gcc-13
+        else
+          GCC_PATH=$(which gcc)
+          if [ -n "$GCC_PATH" ]; then
+            export FPM_CC=$GCC_PATH
+          fi
+        fi
+        echo "Using FPM_CC=$FPM_CC"
+        fpm build
+
+    - name: Build (Ubuntu/Windows)
+      if: matrix.os != 'macos-latest'
       run: fpm build
 
-    - name: Test
+    - name: Test (macOS)
+      if: matrix.os == 'macos-latest'
+      shell: bash -el {0}
+      run: |
+        # Set FPM_CC for test runs too
+        if command -v gcc-15 &> /dev/null; then
+          export FPM_CC=gcc-15
+        elif command -v gcc-14 &> /dev/null; then
+          export FPM_CC=gcc-14
+        elif command -v gcc-13 &> /dev/null; then
+          export FPM_CC=gcc-13
+        else
+          GCC_PATH=$(which gcc)
+          if [ -n "$GCC_PATH" ]; then
+            export FPM_CC=$GCC_PATH
+          fi
+        fi
+        fpm test
+
+    - name: Test (Ubuntu/Windows)
+      if: matrix.os != 'macos-latest'
       run: fpm test
 
     - name: Generate Coverage (Ubuntu only)
