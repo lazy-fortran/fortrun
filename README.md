@@ -1,4 +1,4 @@
-![fortrun](media/logo.png)
+![fortrun](media/logo.svg)
 
 [![codecov](https://codecov.io/gh/lazy-fortran/fortrun/branch/main/graph/badge.svg)](https://codecov.io/gh/lazy-fortran/fortrun)
 [![Documentation](https://img.shields.io/badge/docs-FORD-blue.svg)](https://lazy-fortran.github.io/fortrun/)
