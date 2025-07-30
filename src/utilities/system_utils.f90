@@ -28,6 +28,7 @@ contains
 
 
         if (get_os_type() == OS_WINDOWS) then
+            ! Windows copy command - ensure proper path handling
             command = 'copy /Y "'//trim(escape_shell_arg(source))//'" "'//trim(escape_shell_arg(dest))//'" >nul 2>&1'
         else
             command = 'cp "'//trim(escape_shell_arg(source))//'" "'//trim(escape_shell_arg(dest))//'" 2>/dev/null'
