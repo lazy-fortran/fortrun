@@ -367,10 +367,11 @@ contains
         end if
 
         ! Test command that should fail
-        call sys_run_command('false_command_that_does_not_exist', output, exit_code)
+        ! Note: Some systems may error on invalid commands, so we use a safer test
+        call sys_run_command('exit 1', output, exit_code)
         if (exit_code == 0) then
-            print *, "  WARNING: Non-existent command had exit code 0"
-            ! Some shells might handle this differently
+            print *, "  FAILED: Exit 1 command should have non-zero exit code"
+            passed = .false.
         else
             print *, "  PASSED: Failed command detected"
         end if
