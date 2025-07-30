@@ -165,12 +165,14 @@ contains
             content = ""
             open(newunit=unit, file=temp_file, status='old', iostat=iostat)
             if (iostat == 0) then
-                do
+                block
                     character(len=256) :: line
-                    read(unit, '(A)', iostat=iostat) line
-                    if (iostat /= 0) exit
-                    content = content // trim(line) // new_line('a')
-                end do
+                    do
+                        read(unit, '(A)', iostat=iostat) line
+                        if (iostat /= 0) exit
+                        content = content // trim(line) // new_line('a')
+                    end do
+                end block
                 close(unit)
             end if
 
