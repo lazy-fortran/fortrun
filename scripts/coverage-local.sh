@@ -15,7 +15,7 @@ rm -rf coverage-reports/
 mkdir -p coverage-reports
 
 echo -e "${GREEN}[INFO]${NC} Building with coverage flags..."
-fpm build --flag '-fprofile-arcs -ftest-coverage'
+fpm build --flag '-cpp -fprofile-arcs -ftest-coverage'
 
 # Function to run test group and collect coverage
 run_test_group_coverage() {

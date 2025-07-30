@@ -4,7 +4,7 @@
 ARGS ?=
 
 # FPM flags
-FPM_FLAGS =
+FPM_FLAGS = --flag '-cpp'
 
 .PHONY: all build test clean help coverage install debug example
 
@@ -17,14 +17,14 @@ build:
 
 # Run all tests
 test:
-	fpm test $(ARGS)
+	fpm test $(FPM_FLAGS) $(ARGS)
 
 # Generate coverage report
 coverage:
 	@echo "Building with coverage flags..."
-	@fpm build --flag '-fprofile-arcs -ftest-coverage'
+	@fpm build --flag '-cpp -fprofile-arcs -ftest-coverage'
 	@echo "Running tests with coverage..."
-	@fpm test --flag '-fprofile-arcs -ftest-coverage' || true
+	@fpm test --flag '-cpp -fprofile-arcs -ftest-coverage' || true
 	@echo "Generating coverage report..."
 	@mkdir -p coverage
 	@gcovr --root . \
