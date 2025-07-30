@@ -1,6 +1,6 @@
 program test_temp_utils
     use temp_utils
-    use system_utils, only: sys_file_exists, sys_dir_exists
+    use system_utils, only: sys_file_exists, sys_dir_exists, sys_remove_dir
     use fpm_filesystem, only: join_path
     use fpm_environment, only: get_os_type, OS_WINDOWS
     implicit none
