@@ -560,11 +560,11 @@ call execute_command_line('test -d "'//trim(escape_quotes(dir_path))//'"', exits
 
         ! Build command with XDG_CACHE_HOME set
         if (get_os_type() == OS_WINDOWS) then
-            ! Windows: use set command inline
-            command_prefix = 'cmd /c "set XDG_CACHE_HOME=' // trim(cache_dir) // ' && fpm run fortrun --'
+            ! Windows: use set command inline with proper escaping
+            command_prefix = 'cmd /c "set XDG_CACHE_HOME='//trim(escape_quotes(cache_dir))//' && fpm run fortrun --'
         else
             ! Unix: use environment variable prefix
-            command_prefix = 'XDG_CACHE_HOME="'//trim(cache_dir)//'" fpm run fortrun --'
+            command_prefix = 'XDG_CACHE_HOME="'//trim(escape_quotes(cache_dir))//'" fpm run fortrun --'
         end if
 
     end function fortran_with_isolated_cache
@@ -576,11 +576,11 @@ call execute_command_line('test -d "'//trim(escape_quotes(dir_path))//'"', exits
 
         ! Build command with XDG_CACHE_HOME set
         if (get_os_type() == OS_WINDOWS) then
-            ! Windows: use set command inline
-            command_prefix = 'cmd /c "set XDG_CACHE_HOME=' // trim(cache_dir) // ' && fpm run fortrun --'
+            ! Windows: use set command inline with proper escaping
+            command_prefix = 'cmd /c "set XDG_CACHE_HOME='//trim(escape_quotes(cache_dir))//' && fpm run fortrun --'
         else
             ! Unix: use environment variable prefix
-            command_prefix = 'XDG_CACHE_HOME="'//trim(cache_dir)//'" fpm run fortrun --'
+            command_prefix = 'XDG_CACHE_HOME="'//trim(escape_quotes(cache_dir))//'" fpm run fortrun --'
         end if
 
     end function fortran_with_cache_dir
