@@ -16,7 +16,7 @@ test = false
 [dependencies]
 openmp = "*"
 stdlib = "*"
-fpm = { git = "https://github.com/fortran-lang/fpm.git", tag = "v0.10.0" }
+fpm = { git = "https://github.com/krystophny/fpm.git", branch = "main" }
 fortfront = { git = "https://github.com/lazy-fortran/fortfront.git", branch = "main" }
 
 [fortran]
