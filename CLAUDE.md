@@ -1,48 +1,111 @@
-# Fortran Compiler Project Guidelines
+# CLAUDE.md
 
-## Compilation Mode Guidelines
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-### New --compile Command
-The `--compile` command triggers compilation of parsed and analyzed AST to object code (.o) or executable files via MLIR and LLVM:
+## Project Overview
 
+Fortrun is a Fortran runner with automatic dependency resolution, intelligent caching, and frontend analysis support. It supports two execution modes:
+- **Standard Fortran** (`.f90` files): Modern Fortran with no opinionated changes
+- **lowercase fortran** (`.f` files): Compiler frontend with automatic type inference via fortfront
+
+## Common Development Commands
+
+### Building and Running
 ```bash
-# Generate object file
-fortran --compile program.f90
+# Build the project
+make build
+fpm build --flag '-cpp'
 
-# Generate executable
-fortran --compile -o program program.f90
+# Run a Fortran file
+fpm run fortrun -- file.f90
+fpm run fortrun -- file.f  # lowercase fortran mode
+
+# Run with verbose output
+fpm run fortrun -- -v file.f90
+
+# Run with custom cache directory
+fpm run fortrun -- --cache-dir /path/to/cache file.f90
 ```
 
-### Backend Selection
-- **Default behavior**: All existing paths use the Fortran codegen backend
-- **--compile mode**: Automatically selects the MLIR backend with HLFIR targeting
-- **Architecture**: Pipeline orchestrator handles backend selection based on CLI flags
+### Testing
+```bash
+# Run all tests
+make test
+fpm test --flag '-cpp'
 
-### HLFIR Implementation Priority
-**CRITICAL**: All MLIR backend development must target HLFIR (High-Level Fortran IR) instead of FIR directly.
+# Run tests with specific options
+OMP_NUM_THREADS=24 fpm run fortran -- --test
 
-1. **CPU-only**: Start with HLFIR-based CPU target implementation
-2. **Optimization**: Add HLFIR optimization passes before lowering to FIR
-3. **GPU support**: Extend HLFIR to GPU targets
-4. **Autodiff**: Integrate automatic differentiation via Enzyme at HLFIR level
+# Run specific test group (CI groups)
+make test-core
+make test-utilities
+make test-cache
 
-### HLFIR Benefits
-- Higher-level abstraction for better optimization
-- Simplified expression handling with `!hlfir.expr` types
-- Enhanced array operation support via `hlfir.elemental`
-- More semantic preservation for Fortran-specific optimizations
+# Run a single test file
+fpm test test_name
+```
+
+### Coverage
+```bash
+# Generate coverage report
+make coverage
+
+# Generate coverage for specific group
+make coverage-group GROUP=cache
+
+# Local coverage with specific tests
+./scripts/coverage-local.sh
+```
+
+### Cache Management
+```bash
+# View cache info
+fpm run fortrun -- --cache-info
+
+# Clear all cache
+fpm run fortrun -- --clear-cache
+
+# Clear cache and run
+fpm run fortrun -- --clear-cache file.f90
+```
+
+## High-Level Architecture
+
+### Core Components
+
+1. **Frontend Integration** (`src/runner/runner.f90`)
+   - Integrates with fortfront for lowercase fortran (.f) files
+   - Handles compilation through frontend pipeline: lexer → parser → semantic → codegen
+   - Type inference via Hindley-Milner Algorithm W
+
+2. **Cache System** (`src/cache/`)
+   - Content-based hashing for intelligent caching
+   - File locking mechanism to prevent race conditions
+   - Cache isolation utilities for parallel test execution
+
+3. **Module Scanner** (`src/module/module_scanner.f90`)
+   - Scans Fortran files for module dependencies
+   - Builds dependency graph for automatic resolution
+   - Integrates with FPM package manager
+
+4. **Registry Resolver** (`src/registry/registry_resolver.f90`)
+   - Resolves external module dependencies to git repositories
+   - Manages registry cache for faster resolution
+   - Supports FPM-compatible packages
+
+5. **Test Runner** (`src/testing/`)
+   - Parallel test execution framework
+   - Test discovery and group management
+   - Integration with coverage tools
+
+### Pipeline Architecture
+
+The system uses a pipeline orchestrator pattern where:
+- CLI arguments determine the execution path
+- Frontend transformations are applied for .f files
+- Caching is applied at multiple levels for performance
 
 ## Testing Guidelines
-
-### Test Execution
-The correct commands to run tests are:
-```bash
-# Run all tests using fpm
-fpm test
-
-# Run tests using the fortran executable with specific options
-OMP_NUM_THREADS=24 fpm run fortran -- --test
-```
 
 ### Test Isolation Requirements
 **IMPORTANT**: Each test MUST run in its own isolated cache and temp directory to avoid race conditions during parallel execution.
@@ -76,14 +139,6 @@ The codebase provides tooling for test isolation:
    ! Automatically cleaned up when temp_mgr goes out of scope
    ```
 
-### Common Test Patterns
-
-When writing tests that use caching or temporary files:
-1. Create isolated cache/temp directories for each test function
-2. Use `temp_dir_manager` for automatic cleanup
-3. Never share cache directories between tests
-4. Use `fortran_with_isolated_cache` when running fortran subprocess commands
-
 ### Test Directory Structure
 
 **IMPORTANT**: All test files MUST be organized in subdirectories by category.
@@ -116,10 +171,6 @@ test/
 1. All test files MUST start with `test_` prefix
 2. Test files MUST have `.f90` extension
 3. Test file names should be descriptive: `test_<feature>_<aspect>.f90`
-4. Examples:
-   - `test_cache_isolation.f90`
-   - `test_parser_expressions.f90`
-   - `test_cli_json_options.f90`
 
 #### Test Groups for CI:
 Tests are organized into groups for parallel CI execution:
@@ -135,19 +186,21 @@ Tests are organized into groups for parallel CI execution:
 - **integration**: Heavy integration tests (run with OMP_NUM_THREADS=4)
 - **quick**: Subset of fast tests for rapid feedback
 
-#### Running Test Groups:
-```bash
-# Run specific test group
-make test-core
-make test-cache
-make test-utilities
+### Common Test Patterns
 
-# Run all tests in parallel
-make test
+When writing tests that use caching or temporary files:
+1. Create isolated cache/temp directories for each test function
+2. Use `temp_dir_manager` for automatic cleanup
+3. Never share cache directories between tests
+4. Use `fortran_with_isolated_cache` when running fortran subprocess commands
 
-# Generate coverage for specific group
-make coverage-group GROUP=cache
-```
+### Adding New Tests
+When adding new tests:
+1. Place the test in the appropriate subdirectory
+2. Follow the `test_*.f90` naming convention
+3. Add the test to the appropriate group in `scripts/run-test-group.sh`
+4. Update the CI workflow if creating a new test group
+5. Ensure the test uses proper cache isolation
 
 ## Code Style Guidelines
 
@@ -165,14 +218,6 @@ The CI system runs test groups in parallel across multiple jobs:
 - Each test group runs in its own GitHub Actions job
 - Coverage is collected separately for each group
 - Coverage reports are merged at the end
-
-### Adding New Tests
-When adding new tests:
-1. Place the test in the appropriate subdirectory
-2. Follow the `test_*.f90` naming convention
-3. Add the test to the appropriate group in `scripts/run-test-group.sh`
-4. Update the CI workflow if creating a new test group
-5. Ensure the test uses proper cache isolation
 
 ### Coverage Requirements
 - Minimum coverage threshold: 45%
