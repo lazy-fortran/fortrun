@@ -145,12 +145,12 @@ contains
         print *, "Testing check_stdin_available..."
         passed = .true.
 
-        stdin_available = check_stdin_available()
+        call check_stdin_available(stdin_available)
         
         ! We can't easily test this without actual stdin
         ! Just verify it returns a boolean
         print *, "  INFO: stdin_available = ", stdin_available
-        print *, "  PASSED: Function returns boolean value"
+        print *, "  PASSED: Subroutine returns boolean value"
 
     end function test_check_stdin_available
 
