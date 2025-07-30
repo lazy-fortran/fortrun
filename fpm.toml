@@ -17,7 +17,6 @@ test = false
 openmp = "*"
 stdlib = "*"
 fpm = { git = "https://github.com/krystophny/fpm.git", branch = "main" }
-json-fortran = { git = "https://github.com/jacobwilliams/json-fortran.git", tag = "8.3.0" }
 fortfront = { git = "https://github.com/lazy-fortran/fortfront.git", branch = "main" }
 
 [fortran]
