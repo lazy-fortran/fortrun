@@ -33,6 +33,16 @@ contains
 
         ! Format using fprettify
         output_file = get_temp_file_path(temp_dir, 'output.f90')
+        
+        ! Check if fprettify is available first
+        call execute_command_line('which fprettify > /dev/null 2>&1', exitstat=iostat)
+        if (iostat /= 0) then
+            ! fprettify not available, return original code
+            formatted_code = code
+            call cleanup_temp_dir(temp_dir)
+            return
+        end if
+        
         write(command, '(A)') 'fprettify "'//trim(escape_shell_arg(input_file))//'" > "'// &
                               trim(escape_shell_arg(output_file))//'" 2>/dev/null'
         call execute_command_line(trim(command), exitstat=iostat)
@@ -79,6 +89,14 @@ contains
         logical, intent(out) :: success
         character(len=4096) :: command
         integer :: iostat
+
+        ! Check if fprettify is available first
+        call execute_command_line('which fprettify > /dev/null 2>&1', exitstat=iostat)
+        if (iostat /= 0) then
+            ! fprettify not available
+            success = .false.
+            return
+        end if
 
         ! Format file in place
         write (command, '(A)') 'fprettify "'//trim(escape_shell_arg(filename))//'" 2>/dev/null'
