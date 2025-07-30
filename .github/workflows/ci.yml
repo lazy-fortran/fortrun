@@ -104,8 +104,6 @@ jobs:
         fpm --version
         # Clear build directory to avoid module version conflicts
         rm -rf build
-        # Update dependencies to ensure compatibility
-        fpm update
         # Run all tests
         fpm test --flag '-cpp'
 
@@ -137,9 +135,6 @@ jobs:
         gcc-15 --version
         gfortran-15 --version
         fpm --version
-        
-        # Update dependencies to ensure compatibility
-        fpm update
         
         # Run all tests
         fpm test --flag '-cpp'
